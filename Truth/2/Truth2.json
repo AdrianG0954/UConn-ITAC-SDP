@@ -1,0 +1,32 @@
+{
+    "Balance Forward":-123466.90,
+    "Billing Period Start Date":"01/03/2024",
+    "Billing Period End Date":"02/01/2024",
+    "kWh Usage (On-Peak)":null,
+    "kWh Usage (Off-Peak)":null,
+    "kWh Usage Total":9450,
+    "kW Usage":59.80,
+    "kVA Usage":null,
+    "Power Factor":null,
+    "Supply Charges (kWh)":{
+        "Supply": 1316.39
+    },
+    "Supply Charges (KW/kVA)":null,
+    "Delivery Charges (kWh)":{
+        "Local Delivery":174.16,
+        "Revenue Devoupling":7.56,
+        "FMCC Charge":27.22,
+        "Comb Public Benefit Chrg":71.82
+    },
+    "Delivery Charges (KW/kVA)":{
+        "Tranmission Demand Chrg":604.59,
+        "Local Delivery Demand Chrg":529.45,
+        "Local Delivery Improvements":131.21,
+        "CTA Demand Chrg":-7.51
+    },
+    "Sales Tax":174.55,
+    "Late Fees":null,
+    "Fixed Fees":44.00,
+    "Misc":null,
+    "Total Current Charges":126540.34
+}
