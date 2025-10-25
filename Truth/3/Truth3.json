@@ -1,0 +1,20 @@
+{
+    "Balance Forward":24697.85,
+    "Billing Period Start Date":"03/04/2024",
+    "Billing Period End Date":"04/02/2024",
+    "kWh Usage (On-Peak)":14208,
+    "kWh Usage (Off-Peak)":40320,
+    "kWh Usage Total":54528,
+    "kW Usage":114,
+    "kVA Usage":null,
+    "Power Factor":null,
+    "Supply Charges (kWh)":7595.75,
+    "Supply Charges (KW/kVA)":null,
+    "Delivery Charges (kWh)":1452.99,
+    "Delivery Charges (KW/kVA)":1897.39,
+    "Sales Tax":702.70,
+    "Late Fees":246.98,
+    "Fixed Fees":270.00,
+    "Misc":null,
+    "Total Current Charges":12165.81
+}
