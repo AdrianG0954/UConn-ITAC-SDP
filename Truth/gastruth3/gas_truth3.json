@@ -1,0 +1,14 @@
+{
+    "balance_forward":1516.21,
+    "billing_period_start_date":"03/01/2024",
+    "billing_period_end_date":"03/31/2024",
+    "unit":"mmbtu",
+    "monthly_use":117.50,
+    "charges":{
+        "commodity":1036.47
+    },
+    "sales_tax":123.80,
+    "late_fees":null,
+    "misc":null,
+    "total_current_charges":1160.27
+}

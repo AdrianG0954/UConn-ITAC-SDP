@@ -1,21 +1,21 @@
 {   
-    "Balance Forward":12517.75,
-    "Billing Period Start Date":"06/03/2024",
-    "Billing Period End Date":"07/03/2024",
-    "kWh Usage (On-Peak)":18432,
-    "kWh Usage (Off-Peak)":48384,
-    "kWh Usage Total":66816,
-    "kW Usage":150.90,
-    "kVA Usage":null,
-    "Power Factor":null,
-    "Supply Charges (kWh)":{
-        "Supply 06/03/24": 8376.72,
-        "Supply 07/03/24": 930.75
+    "balance_forward":12517.75,
+    "billing_period_start_date":"06/03/2024",
+    "billing_period_end_date":"07/03/2024",
+    "kwh_usage_on_peak":18432.0,
+    "kwh_usage_off_peak":48384.0,
+    "kwh_usage_total":66816,
+    "total_demand_use_kw":150.90,
+    "kva_usage":null,
+    "power_factor":null,
+    "supply_charges_kwh":{
+        "Supply (06/03/24-06/30/24)": 8376.72,
+        "Supply (06/30/24-07/03/24)": 930.75
     },
-    "Supply Charges (KW/kVA)":null,
-    "Delivery Charges (kWh)":{
-        "Tranmission Peak (06/03/24-06/30/24)":622.91,
-        "Tranmission Off-Peak (06/03/24-06/30/24)":366.65,
+    "supply_charges_kw_kva":null,
+    "delivery_charges_kwh":{
+        "Transmission Peak (06/03/24-06/30/24)":622.91,
+        "Transmission Off-Peak (06/03/24-06/30/24)":366.65,
         "Revenue Decoupling Peak (06/03/24-06/30/24)":13.27,
         "Revenue Decoupling Off-Peak (06/03/24-06/30/24)":34.84,
         "FMCC Charge Peak (06/03/24-06/30/24)":98.87,
@@ -29,7 +29,7 @@
         "FMCC Charge Off-Peak (06/30/24-07/03/24)":86.08,
         "Comb Public Benefit Chrg (06/30/24-07/03/24)":122.87
     },
-    "Delivery Charges (KW/kVA)":{
+    "delivery_charges_kw_kva":{
         "Prod/Trans Dmd Chrg (06/03/24-06/30/24)":806.71,
         "Local Delivery Improvements (06/03/24-06/30/24)":180.63,
         "Local Delivery Demand Chrg (06/03/24-06/30/24)":1180.19,
@@ -39,10 +39,9 @@
         "Local Delivery Demand Chrg (06/30/24-07/03/24)4":131.13,
         "Prod/Trans CTA Dmd Chrg (06/30/24-07/03/24)":1.96
     },
-    "Sales Tax":882.99,
-    "Late Fees":125.18,
-    "Fixed Fees":270.00,
-    "Misc":null,
-    "Total Current Charges":15063.55
-
+    "sales_tax":882.99,
+    "late_fees":125.18,
+    "fixed_fees":270.00,
+    "misc":null,
+    "total_current_charges":15063.55
 }
