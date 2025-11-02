@@ -1,0 +1,17 @@
+{
+    "balance_foward": -25.64,
+    "billing_period_start_date": "06/19/24",
+    "billing_period_end_date": "07/19/24",
+    "unit": "gallons",
+    "usage": 2000,
+    "costs_supply": 9.90,
+    "costs_sewer": null,
+    "taxes": null,
+    "late_fees": null,
+    "other_charges": {
+        "Daily Basic Service": 19.74,
+        "WICA": -0.04,
+        "WRA": -0.63
+    },
+    "total_current_charges": 28.97
+}
