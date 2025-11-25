@@ -62,19 +62,18 @@ def filter_by_last_12_months(json_list: list):
     # Binary search to find all dates within range
     left_idx = 0 
     right_idx = len(json_list) - 1
-
+    boundary_idx = len(json_list)
     # Use binary search to get all bills within last 12 months
     while (left_idx <= right_idx):
         mid_idx = (left_idx + right_idx) // 2 
-        if json_list[mid_idx]['billing_period_end_date'] < time_scale:
+        if json_list[mid_idx]['billing_period_end_date'] <= time_scale:
             left_idx = mid_idx + 1
-        elif json_list[mid_idx]['billing_period_end_date'] > time_scale:
-            right_idx = mid_idx - 1
         else:
-            break 
+            boundary_idx = mid_idx
+            right_idx = mid_idx - 1
     
     # Filter json_list
-    json_list = json_list[0:mid_idx+1]
+    json_list = json_list[0:boundary_idx]
 
 def convert_back_to_str(json_list: list):
     for j in json_list:
