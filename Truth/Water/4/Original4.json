@@ -1,0 +1,17 @@
+{
+    "balance_forward": 22.34,
+    "billing_period_start_date": "09/28/24",
+    "billing_period_end_date": "12/27/24",
+    "unit": null,
+    "usage": null,
+    "costs_supply": null,
+    "costs_sewer": null,
+    "sales_tax": null,
+    "late_fees": 26.40,
+    "other_charges": {
+        "Fire Protection": 869.13,
+        "WICA": 29.82,
+        "WRA": -18.34
+    },
+    "total_current_charges": 907.01
+}
