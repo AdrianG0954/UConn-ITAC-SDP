@@ -1,43 +1,43 @@
-# Using the LLM to parse the text output
+# filepath: /Users/adriangarcia/Desktop/cse_uconn/senior_design_project/SDP_13/backend/core/bill_parser.py
+import os
 import time
 from collections import defaultdict
-import pymupdf
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from backend.models.prompts import MODEL
-from backend.utils.helpers import determine_bill_type
-"""
-jobs example:
-jobs = {
-    "Electric": [
-        "pdf_name"
-    ],
-    "Water": [
-        "pdf_name"
-    ],
-    "Gas": [
-        "pdf_name"
-    ],
-    "Other": [
-        "pdf_name"
-    ]
-}
+from io import BytesIO
 
-parsedBills = {
-    "Electric": {
-        "pdf_name": (parsed_bill, total_time, input_tokens, output_tokens),
-        ...
-        },
-    "Water": {
-        "pdf_name": (parsed_bill, total_time, input_tokens, output_tokens)
-        },
-    "Gas": {
-        "pdf_name": (parsed_bill, total_time, input_tokens, output_tokens)
-        },
-    "Other": {
-        "pdf_name": (parsed_bill, total_time, input_tokens, output_tokens)
-    }
-}
-"""
+import numpy as np
+import pymupdf
+from dotenv import load_dotenv
+from paddleocr import PaddleOCR
+from PIL import Image
+
+from backend.utils.helpers import determine_bill_type
+from backend.models.prompts import MODEL
+
+load_dotenv()
+API_KEY = os.getenv("API_KEY")
+
+# Initialize PaddleOCR once at module level for better performance
+OCR_ENGINE = PaddleOCR(lang='en', text_rec_score_thresh=0.8)
+
+def resize_image_if_needed(image: Image.Image, max_dimension: int = 1500) -> Image.Image:
+    """
+    Resize image if either dimension exceeds max_dimension while maintaining aspect ratio.
+    
+    Args:
+        image: PIL Image object
+        max_dimension: Maximum width or height in pixels
+    
+    Returns:
+        Resized PIL Image object (or original if no resize needed)
+    """
+    width, height = image.size
+    if width > max_dimension or height > max_dimension:
+        ratio = max_dimension / max(width, height)
+        new_size = (int(width * ratio), int(height * ratio))
+        return image.resize(new_size, Image.Resampling.LANCZOS)
+    return image
+
 def multithread(client, jobs):
     '''
     simulate cache fetch for embedded text.
@@ -55,7 +55,7 @@ def multithread(client, jobs):
             for pdfName in billList:
                 # simulate cache fetch
                 pdfPath = pdfName # TODO: replace with path to pdf locally
-                text = fetch_embedded_text(pdfPath)
+                text = process_pdf(pdfPath)
                 bill_schema, template = determine_bill_type(billType)
                 future = ex.submit(parse_bill, client, text, bill_schema, template)
                 future_to_metadata[future] = (billType, pdfName)
@@ -100,15 +100,70 @@ def parse_bill(client, text, bill_schema, template):
         result.usage.output_tokens,
     )
 
-def fetch_embedded_text(pdfPath, userId=None, pdfName=None) -> str:
-    # simulate fetch from cache/storage
+def process_pdf(pdfPath, userId=None, pdfName=None) -> str:
     doc = pymupdf.open(pdfPath)
-    return extract_embedded_text(doc=doc)
+    return extract_pdf_text(doc=doc, dpi=150)
 
-def extract_embedded_text(doc: pymupdf.Document) -> str:
-    finalText = ""
+
+def extract_pdf_text(doc: pymupdf.Document, dpi: int = 200) -> str:
+    """
+    Extract text from PDF by trying embedded text first, then falling back to OCR.
+    
+    Args:
+        doc: PyMuPDF Document object
+        dpi: DPI for rendering pages (higher = better quality)
+    
+    Returns:
+        Extracted text from all pages
+    """
+    final_text = ""
+    max_dimensions = 1500  
+    
     for page in doc:
-        text = page.get_text(sort=True).strip() 
-        finalText += text + "\n"
+        embedded_text = page.get_text(sort=True).strip() # type: ignore
+        ocr_result = []
+        
+        if embedded_text:
+            final_text += embedded_text + "\n"
+            images = page.get_images(full=True)
 
-    return finalText
+            for img_info in images:
+                xref = img_info[0]  # the XREF of the image
+                base_image = doc.extract_image(xref)  # extract the image
+                image_bytes = base_image["image"]     # the actual bytes
+                
+                image = Image.open(BytesIO(image_bytes)).convert("RGB")
+                image = resize_image_if_needed(image, max_dimensions)
+
+                # Perform OCR on the image
+                img_array = np.array(image)
+                res = OCR_ENGINE.predict(img_array)[0]['rec_texts']
+                ocr_result.extend(res)
+        else:
+            # Render page as image and use OCR
+            pix = page.get_pixmap(dpi=dpi) # type: ignore
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            image = resize_image_if_needed(image, max_dimensions)
+                
+            # Perform OCR on the image
+            img_array = np.array(image)
+            ocr_result = OCR_ENGINE.predict(img_array)[0]['rec_texts']            
+        
+        final_text += " ".join(ocr_result) + "\n"
+
+    return final_text
+
+if __name__ == "__main__":
+    # Test with sample bill
+    pdf_path = "/Users/adriangarcia/Desktop/cse_uconn/senior_design_project/SDP_13/sample_bills/CMP-MAY.pdf"
+    doc = pymupdf.open(pdf_path)
+    
+    # Extract text
+    text = extract_pdf_text(doc, dpi=150)
+    
+    # Print results
+    print("\n" + "="*80)
+    print("EXTRACTED TEXT:")
+    print("="*80)
+    print(text)
+    print("="*80)
