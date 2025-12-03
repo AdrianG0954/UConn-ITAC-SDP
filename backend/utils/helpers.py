@@ -1,6 +1,8 @@
 from backend.models.schemas import ElectricityBill, GasBill, WaterBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
+import pymupdf
 
+# TODO: update with Ryans code
 def determine_bill_type(billType):
     if billType == "Electric":
         bill_schema = ElectricityBill
