@@ -1,0 +1,18 @@
+{
+    "billing_period_start_date": "02/14/2024",
+    "billing_period_end_date": "03/15/2024",
+    "unit": "gallons",
+    "usage": 20000,
+    "costs":{
+        "supply": 99,
+        "sewer": null
+    },
+    "sales_tax": null,
+    "late_fees": null,
+    "other_charges": {
+        "Daily Basic Service": 63.21,
+        "WICA": 11.97,
+        "Revenue Adjustment Credit": -8.06
+    },
+    "total_current_charges": 166.12
+}

@@ -48,6 +48,10 @@ def filter_by_last_12_months(json_list: list):
     Output: None
     """
 
+    # Error handling 
+    if json_list is None:
+        return
+    
     # Get most recent bill
     start_date = json_list[0]['billing_period_start_date'] 
 
@@ -84,7 +88,7 @@ def convert_back_to_str(json_list: list):
     
        
 if __name__ == '__main__':
-    json_list = load_jsons(json_dir='../../Truth/Water')
+    json_list = load_jsons(json_dir='../../Truth/Electric')
 
     sort(json_list=json_list)
     filter_by_last_12_months(json_list=json_list)  # Note: we do not return anything since we are modifying the argumented list which is mutable
