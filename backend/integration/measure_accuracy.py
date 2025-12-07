@@ -1,18 +1,31 @@
-import pandas as pd
-from collections import defaultdict
-import statistics
 import json
-import pymupdf
 import os
-import openai
-from backend.utils.helpers import determine_bill_type
-from backend.core.bill_parser import parse_bill, extract_embedded_text
-from pydantic import BaseModel
+import statistics
+import time
+from collections import defaultdict
+
 import matplotlib.pyplot as plt
+import pandas as pd
+import pymupdf
+from pydantic import BaseModel
 
-client = openai.OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+from backend.core.bill_parser import extract_pdf_text
+from backend.models.prompts import MODEL
+from backend.utils.helpers import determine_bill_type
+from backend.core.config import OPENAI_CLIENT
 
-def get_bill_accuracy(jsonFile, bill) -> dict: # {field: accuracy}
+
+def get_bill_accuracy(jsonFile, bill) -> dict:
+    """
+    Compares parsed bill data against ground truth JSON data to calculate accuracy.
+
+    Args:
+        jsonFile: Path to the ground truth JSON file.
+        bill: The parsed bill data as a Pydantic BaseModel.
+
+    Returns:
+        A dictionary containing accuracy for each field and overall accuracy percentage.
+    """
 
     def is_empty(val):
         return val == None or val == 0.0
@@ -91,9 +104,23 @@ def get_bill_accuracy(jsonFile, bill) -> dict: # {field: accuracy}
 
 def gather_truth(truthPath: str, includeTypes: list) -> defaultdict:
     '''
-    Used to test locally. Gathers all PDFs based
-    on the truth directory, and returns a dict of
+    Used to test locally. Gathers all PDFs based on the truth directory, and returns a dict of
     bill types to list of (pdf_name, pdf_path, truth_path, extracted_text).
+
+    IMPORTANT:
+        - I updated "extract_embedded_text" to "extract_pdf_text" in bill_parser.py to better reflect its purpose
+        - This code will no longer work as we need to handle multiple bills in a single PDF
+    
+    Args:
+        truthPath: path to directory containing ground truth data
+        includeTypes: list of bill types to include (e.g., ["Electric", "Water ", "Gas"])
+    
+    Returns:
+        groundTruth: {billType: [(pdf_name, pdf_path, truth_path, extracted_text), ...]}
+
+    TODO: 
+        - error handling for file reading issues
+        - support for multiple bills in a single PDF
     '''
     groundTruth = defaultdict(list)
     for root, _, files in os.walk(truthPath):
@@ -108,7 +135,7 @@ def gather_truth(truthPath: str, includeTypes: list) -> defaultdict:
                 pdfName = name
                 currPdf = os.path.join(root, name)
                 doc = pymupdf.open(currPdf)
-                finalText = extract_embedded_text(doc=doc)
+                finalText = extract_pdf_text(doc=doc)
             elif name.endswith(".json"):
                 currTruth = os.path.join(root, name)
 
@@ -126,10 +153,50 @@ def gather_truth(truthPath: str, includeTypes: list) -> defaultdict:
 
     return groundTruth
 
-def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5):
+def measure_accuracy_parse_bill(text, bill_schema, template):
+    """
+    Sends request to OpenAI to parse bill depending on Bill type.
+
+    Args:
+        text: extracted text from bill
+        bill_schema: BaseModel schema for bill type
+        template: prompt template for bill type
+
+    Returns:
+        parsed bill data as per schema
+
+    TODO: 
+        - error handling for OpenAI request failures
+    """
+    start_time = time.time()
+    result = OPENAI_CLIENT.responses.parse(
+        model=MODEL,
+        input=[
+            {"role": "system", "content": template},
+            {"role": "user", "content": text},
+        ],
+        text_format=bill_schema
+    )
+    total_time = time.time() - start_time
+
+    if not result:
+        raise ValueError("No response from OpenAI API")
+
+    return (
+        result.output_parsed,
+        total_time,
+        result.usage.input_tokens, # type: ignore
+        result.usage.output_tokens, # type: ignore
+    )
+
+def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5) -> tuple:
     """
     Runs parsing experiments on bills multiple times to gather accuracy data.
-    
+
+    Args:
+        groundTruth: The ground truth data for the bills.
+        number_of_runs: The number of times to run the parsing experiment.
+
     Returns:
         parsedBills: {billType: {pdfName: [parsed_bill_objects]}}
         latency: {billType: {pdfName: avg_latency_in_seconds}}
@@ -146,7 +213,7 @@ def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5):
 
             for run in range(number_of_runs):
                 try:
-                    parsedBill, totalTime, inputTokens, outputTokens = parse_bill(client, text, schema, template)
+                    parsedBill, totalTime, inputTokens, outputTokens = measure_accuracy_parse_bill(text, schema, template)
 
                     curr_latency += totalTime
                     parsedBills[billType][pdf_name].append(parsedBill)
@@ -166,7 +233,15 @@ def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5):
 
 
 def calculate_token_statistics(tokens: defaultdict) -> dict:
-    """Calculate token statistics across all bills."""
+    """
+    Calculate token statistics across all bills.
+
+    Args:
+        tokens: {billType: {pdfName: [(input_tokens, output_tokens), ...]}}
+
+    Returns:
+        A dictionary with max, avg, and total input/output tokens.
+    """
     all_input_tokens = []
     all_output_tokens = []
     
@@ -185,8 +260,19 @@ def calculate_token_statistics(tokens: defaultdict) -> dict:
         'total_output': sum(all_output_tokens)
     }
 
-def create_accuracy_plot(bill_type: str, pdfs: list, accuracy_data: list, std_dev_data: list):
-    """Create accuracy plot for a specific bill type."""
+def create_accuracy_plot(bill_type: str, pdfs: list, accuracy_data: list, std_dev_data: list) -> None:
+    """
+    Create an accuracy plot for a specific bill type.
+
+    Args:
+        bill_type: The type of bill (e.g., "Electric", "Water", "Gas").
+        pdfs: List of PDF names.
+        accuracy_data: List of accuracy percentages corresponding to each PDF.
+        std_dev_data: List of standard deviation values corresponding to each PDF.
+
+    Returns:
+        None, simply shows the plot.
+    """
     import matplotlib.pyplot as plt
     
     df = pd.DataFrame({
@@ -240,8 +326,18 @@ def create_field_accuracy_plot(bill_type: str, field_accuracies: defaultdict):
     plt.tight_layout()
     plt.show()
 
-def create_latency_plot(bill_type: str, pdfs: list, latency_data: list):
-    """Create latency plot for a specific bill type."""
+def create_latency_plot(bill_type: str, pdfs: list, latency_data: list) -> None:
+    """
+    Create latency plot for a specific bill type.
+
+    Args:
+        bill_type: The type of bill (e.g., "Electric", "Water", "Gas").
+        pdfs: List of PDF names.
+        latency_data: List of average latency values corresponding to each PDF.
+
+    Returns:
+        None, simply shows the plot.
+    """
     
     latency_df = pd.DataFrame({
         'pdfs': pdfs, 
@@ -266,10 +362,19 @@ def create_latency_plot(bill_type: str, pdfs: list, latency_data: list):
     plt.tight_layout()
     plt.show()
 
-def graph_accuracy_by_bill_type(groundTruth: defaultdict, bills: defaultdict, latency: defaultdict, tokens: defaultdict):
+def graph_accuracy_by_bill_type(groundTruth: defaultdict, bills: defaultdict, latency: defaultdict, tokens: defaultdict) -> None:
     """
     Graphs the accuracy, field accuracies, and latency for each bill type separately
     based on the parsed bills and ground truth data.
+
+    Args:
+        groundTruth: The ground truth data for the bills.
+        bills: The parsed bills data.
+        latency: The latency data for each bill.
+        tokens: The token usage data for each bill.
+
+    Returns:
+        None, calls all plot functions to display the graphs.
     """
     # Calculate overall token statistics
     token_stats = calculate_token_statistics(tokens)
