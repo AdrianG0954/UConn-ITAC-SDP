@@ -1,6 +1,10 @@
 from abc import ABC, abstractmethod
 
 """
+Code used to calculate rates needed for eventual AirTable Storage
+
+VERY SUBJECT TO CHANGE lol
+
 The rates (supply rate, consumption rate, demand rate) should be aggregated across the 24 bills. 
 The totals (kWh consumed, peak kW), should be per-account and aggregated. 
 """

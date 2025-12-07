@@ -1,23 +1,25 @@
-# testing batch processing with openai api
+import os
 import json
 from time import sleep
-from openai import OpenAI
 from pprint import pprint
-import os
-from dotenv import load_dotenv
-from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
+
+
+from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE, MODEL
 from backend.models.schemas import ElectricityBill, GasBill, WaterBill, ElectricityBillJson
 from backend.integration.measure_accuracy import gather_truth
-from backend.utils.helpers import determine_bill_type
 
-load_dotenv()
-API_KEY = os.getenv("API_KEY")
-BATCH_API_KEY = os.getenv("BATCH_API_KEY")
-MODEL = "gpt-5-mini"
-client = OpenAI(api_key=BATCH_API_KEY)
+from backend.core.config import BATCH_OPENAI_CLIENT
 
 # generates a jsonl file from a list of dictionaries
 def generate_json_file(data, filename="requests.jsonl"):
+    """
+    Generates the JSONL files OpenAI requires for sending batch requests.
+
+    Args: 
+        data (dict): A dictionary where keys are bill types and values are lists of tuples containing
+                        (pdfName, currPdf, currTruth, finalText).
+        filename (str): The name of the output JSONL file.
+    """
     for billType, billList in data.items():
         with open(filename, 'w') as f:
             for i, (pdfName, currPdf, currTruth, finalText) in enumerate(billList):
@@ -36,7 +38,7 @@ def generate_json_file(data, filename="requests.jsonl"):
                     "method": "POST",
                     "url": "/v1/responses",
                     "body": {
-                        "model": "gpt-5-mini",
+                        "model": MODEL,
                         "input": [
                             {"role": "system", "content": template},
                             {"role": "user", "content": finalText}
@@ -55,14 +57,14 @@ def generate_json_file(data, filename="requests.jsonl"):
                 f.write(f"{json.dumps(request_dict)}\n")
 
 def batch_request(json_file):
-    batch_input_file = client.files.create(
+    batch_input_file = BATCH_OPENAI_CLIENT().files.create(
         file=open(json_file, "rb"),
         purpose="batch"
     )
 
     batch_input_file_id = batch_input_file.id
     pprint(batch_input_file_id)
-    batch = client.batches.create(
+    batch = BATCH_OPENAI_CLIENT().batches.create(
         input_file_id=batch_input_file_id,
         endpoint="/v1/responses",
         completion_window="24h",
@@ -75,7 +77,7 @@ def batch_request(json_file):
 
 def poll_batch(batch_id):
     while True:
-        batch = client.batches.retrieve(batch_id)
+        batch = BATCH_OPENAI_CLIENT().batches.retrieve(batch_id)
         pprint(f"current batch status: {batch.status}")
         if batch.status == "completed":
             return batch
