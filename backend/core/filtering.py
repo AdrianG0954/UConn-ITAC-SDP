@@ -49,7 +49,7 @@ def filter_by_last_12_months(json_list: list):
         json_list: List containing jsons 
     
     Returns:
-        List containing bills from last 12 months    
+        List containing bills from last 12 months  
     """
 
     # Error handling 
