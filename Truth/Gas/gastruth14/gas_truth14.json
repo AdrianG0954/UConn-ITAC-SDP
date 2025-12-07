@@ -1,0 +1,11 @@
+{
+    "billing_period_start_date":"10/31/2024",
+    "billing_period_end_date":"11/30/2024",
+    "unit":"ccf",
+    "monthly_usage": 1071,
+    "total_usage_charges":892.25,
+    "sales_tax":null,
+    "late_fees":7.13,
+    "other_charges":null,
+    "total_current_charges": 899.38
+}

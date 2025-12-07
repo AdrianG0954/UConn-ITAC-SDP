@@ -15,6 +15,8 @@ Required packages:
 - `pydantic` - Data validation
 - `openai` - OpenAI API integration
 - `pytest` - Testing framework
+- `python-dateutil` - Date Manipulation
+
 
 **NOTE:** 
 - more might be missing (I forgot some lol)

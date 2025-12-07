@@ -1,0 +1,18 @@
+{
+    "billing_period_start_date": "12/28/2023",
+    "billing_period_end_date": "03/28/2024",
+    "unit": "gallons",
+    "usage": null,
+    "costs":{
+        "supply": null,
+        "sewer": null
+    },
+    "sales_tax": null,
+    "late_fees": 12.42,
+    "other_charges": {
+        "Fire Protection": 808.19,
+        "WICA": 59.65,
+        "Revenue Adjustment Credit": -40.16
+    },
+    "total_current_charges": 840.10
+}
