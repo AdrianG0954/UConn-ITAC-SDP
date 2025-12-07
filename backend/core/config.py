@@ -1,0 +1,38 @@
+import os
+
+from dotenv import load_dotenv
+from openai import OpenAI
+from paddleocr import PaddleOCR
+
+load_dotenv()
+
+# Lazy loading - clients are initialized only when first accessed
+_openai_client = None
+_batch_openai_client = None
+_ocr_client = None
+
+def get_openai_client():
+    """Get or create the OpenAI client (lazy loaded)"""
+    global _openai_client
+    if _openai_client is None:
+        _openai_client = OpenAI(api_key=os.getenv("API_KEY"))
+    return _openai_client
+
+def get_batch_openai_client():
+    """Get or create the batch OpenAI client (lazy loaded)"""
+    global _batch_openai_client
+    if _batch_openai_client is None:
+        _batch_openai_client = OpenAI(api_key=os.getenv("BATCH_API_KEY"))
+    return _batch_openai_client
+
+def get_ocr_client():
+    """Get or create the OCR client (lazy loaded)"""
+    global _ocr_client
+    if _ocr_client is None:
+        _ocr_client = PaddleOCR(use_angle_cls=True, lang='en')
+    return _ocr_client
+
+# For backward compatibility - these work as module attributes
+OPENAI_CLIENT = get_openai_client
+BATCH_OPENAI_CLIENT = get_batch_openai_client
+OCR_CLIENT = get_ocr_client  

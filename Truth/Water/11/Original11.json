@@ -1,11 +1,12 @@
 {
-    "balance_foward": 0,
-    "billing_period_start_date": "07/23/24",
-    "billing_period_end_date": "08/23/24",
+    "billing_period_start_date": "07/23/2024",
+    "billing_period_end_date": "08/23/2024",
     "unit": "gallons",
     "usage": 406000,
-    "costs_supply": 2253.30,
-    "costs_sewer": null,
+    "costs":{
+        "supply": 2253.30,
+        "sewer": null
+    },
     "taxes": null,
     "late_fees": 48.06,
     "other_charges": {

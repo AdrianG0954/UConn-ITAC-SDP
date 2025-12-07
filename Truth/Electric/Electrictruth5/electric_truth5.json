@@ -1,0 +1,42 @@
+{
+    "billing_period_start_date": "10/31/2024",
+    "billing_period_end_date": "12/03/2024",
+    "monthly_kwh_usage": {
+        "on_peak":15360.0,
+        "off_peak":43392.0,
+        "total":58752.0
+    },
+    "total_demand_use_kw": 120.2,
+    "monthly_kva_usage": null,
+    "power_factor": null,
+    "supply_charges":{
+        "kwh":{
+            "Supply": 8184.15
+        },
+        "kw": null,
+        "kva": null
+    },
+    "delivery_charges":{
+        "kwh":{
+            "Transmission Peak": 476.93,
+            "Transmission Off-Peak": 302.01,
+            "Revenue Decoupling Peak": 29.95,
+            "Revenue Decoupling Off-Peak": 84.61,
+            "FMCC Charge Peak": 1337.86,
+            "FMCC Charge Off-Peak": 847.88,
+            "Comb Public Benefit Chrg": 1080.45
+        },
+        "kw":{
+            "Prod/Trans Dmd Chrg": 565.63,
+            "Local Delivery Demand Chrg": 1311.32,
+            "Local Delivery Improvements": 324.44,
+            "Prod/Trans CTA Dmd Chrg": 14.98
+        },
+        "kva":null
+    },
+    "sales_tax": 932.19,
+    "late_fees": 141.41,
+    "fixed_fees": 270.0,
+    "other_charges": null,
+    "total_current_charges": 15903.81
+}

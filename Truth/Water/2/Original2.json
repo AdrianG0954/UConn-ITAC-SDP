@@ -1,12 +1,13 @@
 {
-    "balance_foward": 21.1,
-    "billing_period_start_date": "02/14/24",
-    "billing_period_end_date": "03/15/24",
+    "billing_period_start_date": "02/14/2024",
+    "billing_period_end_date": "03/15/2024",
     "unit": "gallons",
     "usage": 20000,
-    "costs_supply": 99,
-    "costs_sewer": null,
-    "taxes": null,
+    "costs":{
+        "supply": 99,
+        "sewer": null
+    },
+    "sales_tax": null,
     "late_fees": null,
     "other_charges": {
         "Daily Basic Service": 63.21,
