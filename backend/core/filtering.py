@@ -4,48 +4,67 @@ from dateutil.relativedelta import relativedelta
 import os 
 import json 
 
+# TODO: Finalize what input should be when filtering
 
 def load_jsons(json_dir: str):
     """ 
-    Purpose: Loads in jsons from Truth folder 
-    Input: String containing json directory path
-    Output: List contaning all jsons     
+    Loads in jsons from Truth folder 
+    
+    Args:
+        json_dir: String containing json directory path
+    
+    Returns:
+        List contaning all jsons      
     """
 
     json_list = []
+    # Walk for Json directory paty and load in json file
     for dirpath, dirnames, filenames in os.walk(json_dir):
         for file in filenames:
             if file.endswith(".json"):
                 with open(f'{dirpath}/{file}', 'r') as f:
                     json_file = json.load(f) 
-                    # Convert billing_period_start_date to dateime objects for comparing 
-                    json_file['billing_period_start_date'] = datetime.strptime(json_file['billing_period_start_date'], "%m/%d/%Y")
-                    json_file['billing_period_end_date'] = datetime.strptime(json_file['billing_period_end_date'], "%m/%d/%Y")
                     json_list.append(json_file)
-
     return json_list
 
+def convert_to_date_objects(date_list: list):
+    """ 
+    Converts billing period dates to datetime.date objects
+    
+    Args:
+        date_list: List containing jsons 
+    
+    Returns:
+        None (Modifies list in place)     
+    """
 
+    # Convert billing_period_start_date to date objects for comparing 
+    for date in date_list:
+        date['billing_period_start_date'] = datetime.strptime(date['billing_period_start_date'], "%m/%d/%Y").date()
+        date['billing_period_end_date'] = datetime.strptime(date['billing_period_end_date'], "%m/%d/%Y").date()
 
 def sort(json_list: list):
     """ 
-    Purpose: Sorts json list by billing_period_start_date
-    Input: List containting list of jsons
-    Output: None
+    Sorts json_list by billing_period_start_date
+    
+    Args:
+        json_list: List containing jsons 
+    
+    Returns:
+        None (Modifies list in place)     
     """
 
-    print()
-    print("------Sorting by datetime--------") 
-    print()
     json_list.sort(key=lambda x: x['billing_period_start_date'])
-    print("------Sorting finished--------")
-    print()
 
 def filter_by_last_12_months(json_list: list):
     """ 
-    Purpose: Sorts json list by billing_period_start_date 
-    Input: List containing json files
-    Output: None
+    Filters json_list by last 12 months
+    
+    Args:
+        json_list: List containing jsons 
+    
+    Returns:
+        List containing bills from last 12 months    
     """
 
     # Error handling 
@@ -72,30 +91,34 @@ def filter_by_last_12_months(json_list: list):
             boundary_idx = mid_idx
             right_idx = mid_idx - 1
     
-    # Filter json_list
-    json_list = json_list[0:boundary_idx]
+    # Return filtered json_list
+    return json_list[0:boundary_idx]
+    
 
 def convert_back_to_str(json_list: list):
+    """ 
+    Convert billing period related keys back to strings
+    
+    Args:
+        json_list: List containing jsons 
+    
+    Returns:
+        None (Modifies list in place)     
     """
-    Purpose: Convert billing period related keys back to strings
-    Input: List containing jsons
-    Output: None
-    """
+     
     for j in json_list:
         j['billing_period_start_date'] = datetime.strftime(j['billing_period_start_date'], "%m/%d/%Y")
         j['billing_period_end_date'] = datetime.strftime(j['billing_period_end_date'], "%m/%d/%Y")
                
-    
        
 if __name__ == '__main__':
-    json_list = load_jsons(json_dir='../../Truth/Electric')
-
+    json_list = load_jsons(json_dir='Truth/Gas')
+    convert_to_date_objects(json_list)
     sort(json_list=json_list)
-    filter_by_last_12_months(json_list=json_list)  # Note: we do not return anything since we are modifying the argumented list which is mutable
-   
+    json_list=filter_by_last_12_months(json_list=json_list)  
     # For debugging purposes
     convert_back_to_str(json_list=json_list)
 
     for j in json_list:
         #print(json.dumps(j, indent=5))
-        print((j['billing_period_start_date'], j['billing_period_end_date']))
+        print({'billing_period_start_date': j['billing_period_start_date'], 'billing_period_end_date': j['billing_period_end_date']})
