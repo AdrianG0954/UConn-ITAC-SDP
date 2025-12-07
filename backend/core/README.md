@@ -19,6 +19,7 @@ Centralized configuration and client management. Lazy-loads OpenAI and OCR clien
 ### `batch_test.py`
 Batch processing utilities and testing helpers for concurrent bill parsing operations. (Currently benched due to OpenAI support issues)
 
+
 ### `filtering.py` 
 Filters bills to include only those from the past 12 months, accommodating one or multiple PDFs per billing period.
 
@@ -73,7 +74,6 @@ We will have to split PDFs containing multiple bills and display to the user whe
 		- The fields should be editable
 	- We should organize the output by account number and retrieve all bills that together represent a full 12-month period for each account
 		- This does not necessarily mean there will be exactly 12 bills in a year. A company may choose to split a billing period (e.g., 01/01/2024–01/15/2024 and 01/15/2024–01/31/2024) or issue quarterly bills instead, depending on their billing policies
-		
 - We should also show (before clicking) whether we are confident in an output.
 	- we can determine this by checking if all required fields add up to the ```total_current_charges```
 - At the bottom of modal, we should display the summary statistics. 

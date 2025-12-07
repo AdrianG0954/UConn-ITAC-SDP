@@ -115,19 +115,28 @@ def find_account_number(page_text: str) -> Optional[str]:
     keywords = ['account number', 'account #', 'account no', 'account num']
     lines = page_text.split('\n')
     
+    # Common pattern: captures account numbers (digits with spaces/hyphens)
+    # Stops when it detects non-account-number data:
+    # - Dates: digits followed by / (e.g., "12/12/13")
+    # - Amounts: digits followed by $, ., or , (e.g., "$123", "123.00", "1,234")
+    # - Text: any non-digit/space/hyphen character (e.g., "(123)", "#456", etc.)
+    # Limitation: "23321-32323 23" is ambiguous (could be part of account or trailing data)
+    account_num_pattern = r'(\d+(?:[\s-]+\d+)*?)(?=\s+(?:\d+[/.$,]|[^\d\s-])|\s*$)'
+    
     for keyword in keywords:
         for i, line in enumerate(lines):
             line_lower = line.lower().strip()            
      
             if keyword in line_lower:
-                same_line_match = re.search(rf'{re.escape(keyword)}\s*:?\s*(\d+(?:[\s-]+\d+)*)', line, re.IGNORECASE)
+                # Try to find account number on same line
+                same_line_match = re.search(rf'{re.escape(keyword)}\s*:?\s*{account_num_pattern}', line, re.IGNORECASE)
                 if same_line_match:
                     return same_line_match.group(1).strip()
                 
                 # If not found on same line, check next line (multiline format)
                 if i + 1 < len(lines):
                     next_line = lines[i + 1].strip()
-                    next_line_match = re.match(r'^(\d+(?:[\s-]+\d+)*)$', next_line)
+                    next_line_match = re.search(rf'^{account_num_pattern}', next_line)
                     if next_line_match:
                         return next_line_match.group(1).strip()
 
