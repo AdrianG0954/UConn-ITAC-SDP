@@ -1,35 +1,51 @@
 # SDP_13
 
-## Requirements
+Bill parsing and processing system with OCR capabilities.
 
-Install all dependencies using pip:
+## Setup
+
+### 1. Install Dependencies
+
+Required packages:
+- `numpy` - Numerical operations
+- `pymupdf` - PDF processing
+- `python-dotenv` - Environment variable management
+- `paddleocr` - OCR text extraction
+- `pillow` - Image processing
+- `pydantic` - Data validation
+- `openai` - OpenAI API integration
+- `pytest` - Testing framework
+
+**NOTE:** 
+- more might be missing (I forgot some lol)
+- if you see some I forgot please add them above
+
+### 2. Environment Variables
+
+Create a `.env` file in the project root:
 
 ```bash
-pip install numpy pymupdf python-dotenv paddleocr pillow pydantic openai
+API_KEY=your_openai_api_key_here
 ```
 
-Or create a `requirements.txt` file with:
+## Testing
 
-```
-numpy
-pymupdf
-python-dotenv
-paddleocr
-pillow
-pydantic
-openai
-```
-
-Then install with:
-
+Run all tests:
 ```bash
-pip install -r requirements.txt
+python -m pytest tests/ -v
 ```
 
-## Environment Setup
-
-Create a `.env` file in the project root with your API key:
-
+Run specific test file:
+```bash
+python -m pytest tests/test_bill_parser.py -v
 ```
-API_KEY=your_api_key_here
+
+Run specific test:
+```bash
+python -m pytest tests/test_bill_parser.py::test_find_account_number -v
 ```
+
+**Options:**
+- `-v` - Verbose output (shows each test name)
+- `-s` - Show print statements
+- `-x` - Stop on first failure
