@@ -4,8 +4,6 @@ from dateutil.relativedelta import relativedelta
 import os 
 import json 
 
-# TODO: Finalize what input should be when filtering
-
 def load_jsons(json_dir: str):
     """ 
     Loads in jsons from Truth folder 

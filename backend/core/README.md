@@ -20,7 +20,7 @@ Centralized configuration and client management. Lazy-loads OpenAI and OCR clien
 Batch processing utilities and testing helpers for concurrent bill parsing operations. (Currently benched due to OpenAI support issues)
 
 ### `filtering.py` 
-Filters bills by only getting ones from the last 12 months which include 1 or multiple pdfs per month 
+Filters bills to include only those from the past 12 months, accommodating one or multiple PDFs per billing period.
 
 ## Architectural Decisions
 
