@@ -11,7 +11,6 @@ from datetime import datetime, date
 from backend.core.filtering import (
     load_jsons,
     convert_to_date_objects,
-    sort,
     filter_by_last_12_months,
     convert_back_to_str
 )
@@ -100,7 +99,7 @@ def test_sort_orders_by_start_date(all_sample_data):
     # Loop through all samples and confirm they were sorted correctly
     for sample in all_sample_data:
         convert_to_date_objects(sample)
-        sort(sample)
+        sample.sort(key=lambda x: x['billing_period_start_date'])
         sorted_dates_sample_data = [item["billing_period_start_date"] for item in sample]
         assert sorted_dates_sample_data == sorted(sorted_dates_sample_data)
 
@@ -127,7 +126,7 @@ def test_filtering_with_1pdf_per_month_with_no_json(sample_data1):
     # Convert billing period keys to date objects, sort data, filter, and convert keys back to 
     # strings for easier comparison
     convert_to_date_objects(sample_data1) 
-    sort(sample_data1)
+    sample_data1.sort(key=lambda x: x['billing_period_start_date'])
     test = filter_by_last_12_months(sample_data1)
     convert_back_to_str(sample_data1) 
 
@@ -154,7 +153,7 @@ def test_filtering_with_1pdf_per_month_with_no_json(sample_data2):
     # Convert billing period keys to date objects, sort data, filter, and convert keys back to 
     # strings for easier comparison
     convert_to_date_objects(sample_data2) 
-    sort(sample_data2)
+    sample_data2.sort(key=lambda x: x['billing_period_start_date'])
     test = filter_by_last_12_months(sample_data2)
     convert_back_to_str(sample_data2) 
 
@@ -182,7 +181,7 @@ def test_actual_electric_bills(electric_data):
     # Convert billing period keys to date objects, sort data, filter, and convert keys back to 
     # strings for easier comparison
     convert_to_date_objects(electric_data) 
-    sort(electric_data)
+    electric_data.sort(key=lambda x: x['billing_period_start_date'])
     test = filter_by_last_12_months(electric_data)
     convert_back_to_str(electric_data) 
 
@@ -221,7 +220,7 @@ def test_actual_gas_bills(gas_data):
     # Convert billing period keys to date objects, sort data, filter, and convert keys back to 
     # strings for easier comparison
     convert_to_date_objects(gas_data) 
-    sort(gas_data)
+    gas_data.sort(key=lambda x: x['billing_period_start_date'])
     test = filter_by_last_12_months(gas_data)
     convert_back_to_str(gas_data) 
 
@@ -261,7 +260,7 @@ def test_actual_water_bills(water_data):
     # Convert billing period keys to date objects, sort data, filter, and convert keys back to 
     # strings for easier comparison
     convert_to_date_objects(water_data) 
-    sort(water_data)
+    water_data.sort(key=lambda x: x['billing_period_start_date'])
     test = filter_by_last_12_months(water_data)
     convert_back_to_str(water_data) 
 

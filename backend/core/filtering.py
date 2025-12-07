@@ -41,19 +41,6 @@ def convert_to_date_objects(date_list: list):
         date['billing_period_start_date'] = datetime.strptime(date['billing_period_start_date'], "%m/%d/%Y").date()
         date['billing_period_end_date'] = datetime.strptime(date['billing_period_end_date'], "%m/%d/%Y").date()
 
-def sort(json_list: list):
-    """ 
-    Sorts json_list by billing_period_start_date
-    
-    Args:
-        json_list: List containing jsons 
-    
-    Returns:
-        None (Modifies list in place)     
-    """
-
-    json_list.sort(key=lambda x: x['billing_period_start_date'])
-
 def filter_by_last_12_months(json_list: list):
     """ 
     Filters json_list by last 12 months
@@ -112,7 +99,7 @@ def convert_back_to_str(json_list: list):
 if __name__ == '__main__':
     json_list = load_jsons(json_dir='Truth/Gas')
     convert_to_date_objects(json_list)
-    sort(json_list=json_list)
+    json_list.sort(key=lambda x: x['billing_period_start_date'])
     json_list=filter_by_last_12_months(json_list=json_list)  
     # For debugging purposes
     convert_back_to_str(json_list=json_list)

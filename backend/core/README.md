@@ -71,7 +71,7 @@ We will have to split PDFs containing multiple bills and display to the user whe
 - we receive the bills and their parsed inputs (grouped by account numbers and by dates?).
 	- We should allow a user to click into any bill and be showed its result paired with the actual pdf. 
 		- The fields should be editable
-	- We should group outputs by account number and also only fetch every bill that makes up a year
+	- We should organize the output by account number and retrieve all bills that together represent a full 12-month period for each account
 		- This does not necessarily mean there will be exactly 12 bills in a year. A company may choose to split a billing period (e.g., 01/01/2024–01/15/2024 and 01/15/2024–01/31/2024) or issue quarterly bills instead, depending on their billing policies
 		
 - We should also show (before clicking) whether we are confident in an output.
