@@ -334,18 +334,15 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
                                           prev_account_number,
                                           prev_amount_due)
         
-        print(f"Page {curr_page}: Amount Due: {curr_amount_due}, Account Number: {curr_account_number}")
-
         if split_info:
             page_start, page_end = split_info
             
             # determine bill type here (To be updated)
             # bill_type = determine_bill_type(bill_text)
 
-            print(f"Detected bill split: Pages {page_start + 1} to {page_end + 1}")
             bill_splits[f"Bill_{len(bill_splits)}"] = {
                     "split": (page_start, page_end),
-                    "text": bill_text,
+                    # "text": bill_text, might be too large to return all text
                     "type": "bill_type (to be updated)"
                 }
             start_page = curr_page
@@ -365,7 +362,7 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
         # bill_type = determine_bill_type(bill_text)
         bill_splits[f"Bill_{len(bill_splits)}"] = {
                 "split": (start_page, curr_page - 1),
-                "text": bill_text,
+                # "text": bill_text,
                 "type": "bill_type (to be updated)"
             }
 
