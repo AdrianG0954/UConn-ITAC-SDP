@@ -1,19 +1,35 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import Response, JSONResponse
-from backend.core.bill_parser import process_pdf
-from pathlib import Path
 import os
 import uuid as uuid4
+from pathlib import Path
+from typing import Dict
 
-BASE_DIR = Path(__file__).resolve().parent
-DIRECTORY = BASE_DIR / "../../mock_object_storage"
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import FileResponse, Response
+
+from backend.core.bill_parser import process_pdf, multithread
+from backend.endpoints.schemas import ProcessPdfResponse, ProcessJobResponse, ParseBillResponse
+from backend.core.config import DIRECTORY
+
 app = FastAPI()
 
-@app.post("/job")
+@app.get("/pdf/{pdf_name}")
+def get_pdf(pdf_name: str):
+    """
+    retrieves a pdf from mock object storage (local directory)
+
+    TODO:
+        - replace with real object storage retrieval
+    """
+    file_path = Path(os.path.join(DIRECTORY, pdf_name))
+    if file_path.exists():
+        return FileResponse(path=file_path, filename=pdf_name, media_type='application/pdf', status_code=200)
+    raise HTTPException(status_code=404, detail=f"File {pdf_name} not found")
+
+@app.post("/job", response_model=ProcessJobResponse, status_code=207)
 def create_job(files: list[UploadFile] = File(...)):
     """
-    Endpoint responsible for creating a new job upon pdfs being uploaded.
-    We are not yet storing any job info, that is after LLM parsing.
+    responsible for creating a new job upon pdfs being uploaded.
+    We are not yet storing any job info; that is after LLM parsing.
 
     Returns:
         JSON response with
@@ -21,43 +37,62 @@ def create_job(files: list[UploadFile] = File(...)):
         - value containing proposed page splits for that pdf
             and billtype for each split
     """
-    resp = {}
+    resp: Dict[str, ProcessPdfResponse] = {}
     for file in files:
-        file_name = Path(file.filename).name if file.filename else f"unknown{uuid4.uuid4()}"   
-        if file_name == "unknown" or file.content_type != "application/pdf":
-            resp[file_name] = {"status": "invalid file"}
+        pdf_name = Path(file.filename).name if file.filename else f"unknown{uuid4.uuid4()}"
+        if file.content_type != "application/pdf" or "unknown" in pdf_name:
+            resp[pdf_name] = ProcessPdfResponse(error=True, data="invalid file type")
             continue
         
         # ignore already existing files for now (mock object storage with local directory)
-        complete_path = os.path.join(DIRECTORY, file_name)
-        if os.path.exists(complete_path):
-            resp[file_name] = {"status": "already exists"}
+        complete_path = Path(DIRECTORY) / pdf_name
+        if complete_path.exists():
+            resp[pdf_name] = ProcessPdfResponse(error=True, data="file already exists")
             continue
 
-        try:
-            with open(complete_path, "wb") as f:
-                while chunk := file.file.read(1024 * 1024):
-                    f.write(chunk)
+        with open(complete_path, "wb") as f:
+            while chunk := file.file.read(1024 * 1024):
+                f.write(chunk)
 
-            # initial process of pdf.
-            ayo = process_pdf(complete_path)
-            resp[file_name] = ayo
+        res = process_file(complete_path)
+        resp[pdf_name] = res
+        file.file.close()
 
-        except Exception as e:
-            # remove the file upon error
-            if os.path.exists(complete_path):
-                os.remove(complete_path)
+    return ProcessJobResponse(resp)
 
-            resp[file_name] = {"status": "processing error", "detail": str(e)}
-        finally:
-            file.file.close()
+def process_file(path: Path) -> ProcessPdfResponse:
+    try:
+        res = process_pdf(path)
+        return ProcessPdfResponse(error=False, data=res)
+    except Exception as e:
+        return ProcessPdfResponse(error=True, data=str(e))
 
-    return JSONResponse(content=resp, status_code=200)
+@app.post("/parse", response_model=ParseBillResponse, status_code=207)
+async def parse_bills(req: Dict) -> ParseBillResponse:
+    """
+    Args:
+        req (ParseBillRequest): Request containing files to be parsed.
+    
+    Returns:
+        ParseBillResponse: Response containing parsed data or error message.
+    """
+    try: 
+        res: ParseBillResponse = await multithread(req)
+        return res
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/llm")
-async def parse_bill():
-    pass
+@app.delete("/pdf/{pdf_name}")
+def delete_pdf(pdf_name: str):
+    """
+    deletes a pdf from mock object storage (local directory for now)
 
-@app.get("/pdf/{pdf_name}")
-async def get_pdf(pdf_name: str):
-    pass
+    TODO:
+        - replace with real object storage deletion
+    """
+    file_path = Path(DIRECTORY) / pdf_name
+    if file_path.exists():
+        file_path.unlink()
+    
+    return Response(status_code=204)
+  
