@@ -1,20 +1,23 @@
-from collections import defaultdict
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
 
 import numpy as np
-from typing import Optional
-from typing import Dict, Any
+import json
+from collections import defaultdict
+from typing import Optional, Dict
 import re
-
+from pymupdf import Document
+from pathlib import Path
 import pymupdf
 from PIL import Image
 
 from backend.utils.helpers import determine_bill_type
 from backend.models.prompts import MODEL
-from backend.core.config import get_openai_client, get_ocr_client
+from backend.core.config import get_openai_client, get_ocr_client, DIRECTORY
+from backend.endpoints.schemas import ParseBillResponse, ParsedBillData
 
-def resize_image_if_needed(image: Image.Image, max_dimension: int = 1500) -> Image.Image:
+def resize_image_if_needed(image: Image.Image, max_dimensions: int = 1500) -> Image.Image:
     """
     Resize image if either dimension exceeds max_dimension while maintaining aspect ratio.
     Not resizing can cause additional latency for the OCR process.
@@ -27,8 +30,8 @@ def resize_image_if_needed(image: Image.Image, max_dimension: int = 1500) -> Ima
         Resized PIL Image object (or original if no resize needed)
     """
     width, height = image.size
-    if width > max_dimension or height > max_dimension:
-        ratio = max_dimension / max(width, height)
+    if width > max_dimensions or height > max_dimensions:
+        ratio = max_dimensions / max(width, height)
         new_size = (int(width * ratio), int(height * ratio))
         return image.resize(new_size, Image.Resampling.LANCZOS)
     return image
@@ -110,8 +113,6 @@ def find_account_number(page_text: str) -> Optional[str]:
     TODO: 
         - are the keywords enough?
     """
-
-    # Keywords to find account number 
     keywords = ['account number', 'account #', 'account no', 'account num']
     lines = page_text.split('\n')
     
@@ -120,7 +121,6 @@ def find_account_number(page_text: str) -> Optional[str]:
     # - Dates: digits followed by / (e.g., "12/12/13")
     # - Amounts: digits followed by $, ., or , (e.g., "$123", "123.00", "1,234")
     # - Text: any non-digit/space/hyphen character (e.g., "(123)", "#456", etc.)
-    # Limitation: "23321-32323 23" is ambiguous (could be part of account or trailing data)
     account_num_pattern = r'(\d+(?:[\s-]+\d+)*?)(?=\s+(?:\d+[/.$,]|[^\d\s-])|\s*$)'
     
     for keyword in keywords:
@@ -128,18 +128,15 @@ def find_account_number(page_text: str) -> Optional[str]:
             line_lower = line.lower().strip()            
      
             if keyword in line_lower:
-                # Try to find account number on same line
                 same_line_match = re.search(rf'{re.escape(keyword)}\s*:?\s*{account_num_pattern}', line, re.IGNORECASE)
                 if same_line_match:
                     return same_line_match.group(1).strip()
                 
-                # If not found on same line, check next line (multiline format)
                 if i + 1 < len(lines):
                     next_line = lines[i + 1].strip()
                     next_line_match = re.search(rf'^{account_num_pattern}', next_line)
                     if next_line_match:
                         return next_line_match.group(1).strip()
-
     return None
 
 def determine_bill_split(page_text: str, start_page: int, curr_page: int, prev_account_number: Optional[str], prev_amount_due: Optional[str]) -> tuple[Optional[tuple], Optional[str], Optional[str]]:
@@ -172,7 +169,7 @@ def determine_bill_split(page_text: str, start_page: int, curr_page: int, prev_a
 
     return None, amount_due, account_number
 
-def multithread(jobs):
+async def multithread(jobs: Dict) -> ParseBillResponse:
     """
     using multithreading, this code sends multiple requests to OpenAPI
     to parse bills concurrently.
@@ -188,42 +185,36 @@ def multithread(jobs):
     TODO:
         - implement error handling for failed requests
     """
-    parsedBills = defaultdict(dict)
+    res = defaultdict(dict)
     with ThreadPoolExecutor(max_workers=10) as ex:
-         # list of requests
         futures = []
-        
-        # map future to metadata output
-        future_to_metadata = {} 
+        future_to_metadata = {}
 
-        for billType, billList in jobs.items():
-            for pdfName in billList:
-                # simulate cache fetch
-                pdfPath = pdfName # TODO: replace with path to pdf locally
-                text = process_pdf(pdfPath)
-                bill_schema, template = determine_bill_type(billType)
-                future = ex.submit(parse_bill, text, bill_schema, template)
-                future_to_metadata[future] = (billType, pdfName)
+        for file_name, file_info in jobs.items():
+            for bill_id, bill_data in file_info.items():
+                splits = bill_data['split']
+                bill_schema, bill_template = determine_bill_type(bill_data['type'])
+
+                # fetch pdf (mock object storage with local directory)
+                pdf_path = Path(os.path.join(DIRECTORY, file_name))
+
+                # extract text using the splits (maybe in the future use a cache?)
+                text = process_pdf(pdf_path, pages=splits)
+
+                future = ex.submit(parse_bill, text, bill_schema, bill_template)
+                future_to_metadata[future] = (file_name, bill_id)
                 futures.append(future)
-
+        
         for f in as_completed(futures):
-            if f.exception():
-                # ERROR PROCESSING WOULD BE HERE
-                # POSSIBLE PROPAGATION TO THE USER/LOGGING
-                print(f"Error processing bill: {f.exception()}")
-                continue
-
+            file_name, bill_id = future_to_metadata[f]
             try:
-                parsedBill, totalTime, inputTokens, outputTokens = f.result()
-                billType, pdfName = future_to_metadata[f]
-                parsedBills[billType][pdfName] = (parsedBill, totalTime, inputTokens, outputTokens)
-            except Exception as e:
-                # ERROR PROCESSING WOULD BE HERE
-                # POSSIBLE PROPAGATION TO THE USER/LOGGING
-                print(f"Error processing bill: {e}")
-                continue
+                parsedBill = f.result()
 
-    return parsedBills
+                res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, parsed_bill=parsedBill)
+            except Exception as e:
+                res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, parsed_bill=str(e))
+
+    return ParseBillResponse(data=res)
 
 def parse_bill(text, bill_schema, template):
     """
@@ -240,31 +231,32 @@ def parse_bill(text, bill_schema, template):
     TODO: 
         - error handling for OpenAI request failures
     """
-    result = get_openai_client().responses.parse(
-        model=MODEL,
-        input=[
-            {"role": "system", "content": template},
-            {"role": "user", "content": text},
-        ],
-        text_format=bill_schema
-    )
+    try:
+        result = get_openai_client().responses.parse(
+            model=MODEL,
+            input=[
+                {"role": "system", "content": template},
+                {"role": "user", "content": text},
+            ],
+            text_format=bill_schema
+        )
+    except Exception as e:
+        raise e
     
-    # return (
-    #     result.output_parsed,
-    #     total_time,
-    #     result.usage.input_tokens,
-    #     result.usage.output_tokens,
-    # )
-    return result.output_parsed
-    
+    # TODO: deal with refused responses/invalid responses
+    if result.output_parsed is None:
+        raise Exception("Failed to parse bill with OpenAI.")
 
-def process_pdf(pdfPath) -> Dict[str, Dict[str, Any]]:
+    return json.loads(result.output_parsed.json())
+
+def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
     """
     takes in the path to the user uploaded pdf, and extracts text using
     a seperate function.
 
     Args:
         pdfPath: path to pdf file
+        pages: optional tuple indicating specific pages to extract text from
 
     Returns:
         A dict mapping bills to their page split, text, and type. (to return to user)
@@ -273,11 +265,14 @@ def process_pdf(pdfPath) -> Dict[str, Dict[str, Any]]:
         - is this function necessary? (it might be better to just call extract_pdf_text directly)
         - error handling for file not found, invalid pdf, etc.
     """
-    doc = pymupdf.open(pdfPath)
-    return extract_pdf_text(doc=doc, dpi=300, max_dimensions=1500)
+    doc = pymupdf.open(pdf_path)
+    dpi, max_dimensions = 300, 1500
 
+    if pages:
+        return extract_text_from_pages(doc, pages, dpi, max_dimensions)
+    return extract_pdf_text(doc, dpi, max_dimensions)
 
-def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict[str, Dict[str, Any]]:
+def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
     """
     Extract text from PDF by trying embedded text first, then falling back to OCR.
     
@@ -289,7 +284,7 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
         A dict mapping bills to their page split, text, and type.
 
     TODO:
-        - how should we include pdf name in the dict?
+        - We should multithread this.
         - determine bill type code...
     """
     bill_splits = {}
@@ -313,8 +308,7 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
                 
                 image = Image.open(BytesIO(image_bytes)).convert("RGB")
                 image = resize_image_if_needed(image, max_dimensions)
-
-                # Perform OCR on the image
+                
                 img_array = np.array(image)
                 res = get_ocr_client().predict(img_array)[0]['rec_texts']
                 ocr_result.extend(res)
@@ -324,7 +318,6 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
             image = resize_image_if_needed(image, max_dimensions)
                 
-            # Perform OCR on the image
             img_array = np.array(image)
             ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
 
@@ -333,19 +326,13 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
         split_info, curr_amount_due, curr_account_number = determine_bill_split(page_text, start_page, curr_page,
                                           prev_account_number,
                                           prev_amount_due)
-        
-        print(f"Page {curr_page}: Amount Due: {curr_amount_due}, Account Number: {curr_account_number}")
-
+                
         if split_info:
             page_start, page_end = split_info
-            
             # determine bill type here (To be updated)
-            # bill_type = determine_bill_type(bill_text)
 
-            print(f"Detected bill split: Pages {page_start + 1} to {page_end + 1}")
             bill_splits[f"Bill_{len(bill_splits)}"] = {
                     "split": (page_start, page_end),
-                    "text": bill_text,
                     "type": "bill_type (to be updated)"
                 }
             start_page = curr_page
@@ -365,14 +352,54 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
         # bill_type = determine_bill_type(bill_text)
         bill_splits[f"Bill_{len(bill_splits)}"] = {
                 "split": (start_page, curr_page - 1),
-                "text": bill_text,
                 "type": "bill_type (to be updated)"
             }
 
     return bill_splits
 
-# if __name__ == "__main__":
-#     # Example usage
-#     pdf_path = "/Users/adriangarcia/Desktop/cse_uconn/senior_design_project/SDP_13/sample_bills/elec_bill.pdf"  # Replace with actual PDF path
-#     doc = pymupdf.open(pdf_path)
-#     bills = extract_pdf_text(doc)
+def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 300, max_dimensions: int = 1500) -> str:
+    """
+    Extract text from specified pages of a PDF using embedded text and OCR as needed.
+
+    Args:
+        - doc: Document object representing the PDF
+        - pages: Tuple indicating the start and end page numbers (inclusive)
+    Returns:
+        - Extracted text as a single string
+
+    TODO: 
+        - we should multithread this
+    """
+    text = ""
+    for page_num in range(pages[0], pages[1] + 1):
+        page = doc.load_page(page_num)
+        embedded_text = page.get_text(sort=True).strip() # type: ignore
+
+        if embedded_text:
+            text += embedded_text + "\n"
+            images = page.get_images(full=True)
+
+            for img_info in images:
+                xref = img_info[0]  # the XREF of the image
+                base_image = doc.extract_image(xref)  # extract the image
+                image_bytes = base_image["image"]     # the actual bytes
+                
+                image = Image.open(BytesIO(image_bytes)).convert("RGB")
+                image = resize_image_if_needed(image, max_dimensions=1500)
+
+                # Perform OCR on the image
+                img_array = np.array(image)
+                res = get_ocr_client().predict(img_array)[0]['rec_texts']
+                text += " ".join(res) + "\n"
+
+        else:
+            # Render page as image and use OCR
+            pix = page.get_pixmap(dpi=dpi) # type: ignore
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            image = resize_image_if_needed(image, max_dimensions=max_dimensions)
+
+            # Perform OCR on the image
+            img_array = np.array(image)
+            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
+            text += " ".join(ocr_result) + "\n"
+    return text

@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -29,10 +30,14 @@ def get_ocr_client():
     """Get or create the OCR client (lazy loaded)"""
     global _ocr_client
     if _ocr_client is None:
-        _ocr_client = PaddleOCR(use_angle_cls=True, lang='en')
+        _ocr_client = PaddleOCR(use_textline_orientation=True, text_rec_score_thresh=0.5, lang='en')
     return _ocr_client
 
 # For backward compatibility - these work as module attributes
 OPENAI_CLIENT = get_openai_client
 BATCH_OPENAI_CLIENT = get_batch_openai_client
 OCR_CLIENT = get_ocr_client  
+
+# we are using a local directory as mock object storage (FOR NOW)
+BASE_DIR = Path(__file__).resolve().parent
+DIRECTORY = BASE_DIR / "../../mock_object_storage"

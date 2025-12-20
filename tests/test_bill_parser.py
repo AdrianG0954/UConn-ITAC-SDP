@@ -5,7 +5,6 @@ Run with: pytest Tests/test_bill_parser.py -v
 
 import os
 import sys
-import pytest
 
 # Add parent directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -15,8 +14,6 @@ from backend.core.bill_parser import (
     find_account_number,
     determine_bill_split,
 )
-from PIL import Image
-
 
 def test_find_amount_due():
     """Test amount extraction with various formats"""

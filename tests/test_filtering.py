@@ -146,8 +146,8 @@ def test_filtering_with_1pdf_per_month_with_no_json(sample_data1):
     ]
     assert test == truth 
 
-    
-def test_filtering_with_1pdf_per_month_with_no_json(sample_data2):
+
+def test_filtering_with_many_pdf_per_month_with_no_json(sample_data2):
     """ Tests filtering where input can contains multiple pdfs per month """
     
     # Convert billing period keys to date objects, sort data, filter, and convert keys back to 
