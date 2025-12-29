@@ -49,9 +49,10 @@ def find_amount_due(page_text: str) -> Optional[str]:
                 same_line_match = re.search(rf'{re.escape(keyword)}\s*:?\s*({dollar_pattern})', line, re.IGNORECASE)
                 if same_line_match:
                     match = same_line_match
-                elif i + 1 < len(lines):
+                # check next line if line ends with keyword pattern
+                elif i + 1 < len(lines) and re.search(rf'{re.escape(keyword)}\s*:?\s*$', line, re.IGNORECASE):
                     next_line = lines[i + 1].strip()
-                    next_line_match = re.search(rf'^{dollar_pattern}', next_line)
+                    next_line_match = re.search(rf'^\s*{dollar_pattern}', next_line)
                     if next_line_match:
                         match = next_line_match
             if match:
@@ -84,9 +85,10 @@ def find_account_number(page_text: str) -> Optional[str]:
                 same_line_match = re.search(rf'{re.escape(keyword)}\s*:?\s*{account_num_pattern}', line, re.IGNORECASE)
                 if same_line_match:
                     match = same_line_match
-                elif i + 1 < len(lines):
+                # check next line if line ends with keyword pattern
+                elif i + 1 < len(lines) and re.search(rf'{re.escape(keyword)}\s*:?\s*$', line, re.IGNORECASE):
                     next_line = lines[i + 1].strip()
-                    next_line_match = re.search(rf'^{account_num_pattern}', next_line)
+                    next_line_match = re.search(rf'^\s*{account_num_pattern}', next_line)
                     if next_line_match:
                         match = next_line_match
             if match:
@@ -119,22 +121,24 @@ def find_bill_date(page_text: str) -> Optional[datetime.date]:
     for keyword in keywords:
         for i, line in enumerate(lines):
             line = line.strip()
-            pattern = rf'{re.escape(keyword)}\s*:?\s*{bill_date_pattern}'
-            if match := re.search(pattern, line, re.IGNORECASE):
-                try:
-                    currDate = dateutil.parser.parse(match.group(1))
-                    return currDate
-                except ValueError:
-                    return None
-                
-            if i + 1 < len(lines):
-                next_line = lines[i + 1].strip()
-                if match := re.search(bill_date_pattern, next_line):
+            if keyword in line:
+                pattern = rf'{re.escape(keyword)}\s*:?\s*{bill_date_pattern}'
+                if match := re.search(pattern, line, re.IGNORECASE):
                     try:
                         currDate = dateutil.parser.parse(match.group(1))
                         return currDate
                     except ValueError:
                         return None
+                    
+                # check next line if line ends with keyword pattern
+                if i + 1 < len(lines) and re.search(rf'{re.escape(keyword)}\s*:?\s*$', line, re.IGNORECASE):
+                    next_line = lines[i + 1].strip()
+                    if match := re.search(rf'^\s*{bill_date_pattern}', next_line):
+                        try:
+                            currDate = dateutil.parser.parse(match.group(1))
+                            return currDate
+                        except ValueError:
+                            return None
     return None
 
 """
@@ -171,14 +175,14 @@ def determine_bill_split(
 
     # strong signal
     if "continued from previous page" in page_text:
-        score += 5
+        return None, amount_due, account_number, page_numbers, statement_date
 
     # strong signal
     if page_numbers and prev_page_numbers:
         curr_num, curr_total = page_numbers
         prev_num, prev_total = prev_page_numbers
 
-        if curr_total == prev_total and curr_num == prev_num + 1:
+        if curr_total == prev_total and curr_num > prev_num:
             return None, amount_due, account_number, page_numbers, statement_date
 
         if curr_num == 1 and (prev_num > 1 or prev_total == 1):
@@ -188,9 +192,9 @@ def determine_bill_split(
     if account_number and prev_account_number and prev_account_number != account_number:
         score += 5
 
-    # strong signal
+    # moderate signal
     if amount_due and prev_amount_due and prev_amount_due != amount_due:
-        score += 5
+        score += 3
 
     # moderate signal
     if statement_date and prev_statement_date and prev_statement_date != statement_date:
@@ -262,8 +266,6 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
         split_info, curr_amount_due, curr_account_number, curr_page_numbers, curr_statement_date = determine_bill_split(page_text.lower(), start_page, curr_page,
                                           prev_account_number,
                                           prev_amount_due, prev_page_numbers, prev_statement_date)
-        print(f"Page {curr_page}: split_info={split_info}, curr_amount_due={curr_amount_due}, curr_account_number={curr_account_number}, curr_page_numbers={curr_page_numbers}, curr_statement_date={curr_statement_date}")
-
         if split_info:
             page_start, page_end = split_info
             # determine bill type here (To be updated)
@@ -424,9 +426,3 @@ def parse_bill(text, bill_schema, template):
         raise Exception("Failed to parse bill with OpenAI.")
 
     return json.loads(result.output_parsed.json())
-
-if __name__ == "__main__":
-    pdf1 = Path("/Users/adriangarcia/Desktop/cse_uconn/senior_design_project/SDP_13/sample_bills/CMP-MAY.pdf")
-    
-    res = process_pdf(pdf1)
-    print(res)
