@@ -72,8 +72,9 @@ class TestCreateJobEndpointHTTP:
             mock_service.return_value = ProcessJobResponse({"test.pdf": ProcessPdfResponse(error=False, data={})})
             
             response = client.post(
-                "/job/test-key-123",
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                "/job",
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": "test-key-123"}
             )
             
             assert response.status_code == 207
@@ -84,8 +85,9 @@ class TestCreateJobEndpointHTTP:
             mock_service.return_value = ProcessJobResponse({"test.pdf": ProcessPdfResponse(error=False, data={})})
             
             response = client.post(
-                "/job/test-key-456",
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                "/job",
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": "test-key-456"}
             )
             
             data = response.json()
@@ -97,8 +99,9 @@ class TestCreateJobEndpointHTTP:
             mock_service.return_value = ProcessJobResponse({"myfile.pdf": ProcessPdfResponse(error=False, data={})})
             
             response = client.post(
-                "/job/test-key-789",
-                files={"files": ("myfile.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                "/job",
+                files={"files": ("myfile.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": "test-key-789"}
             )
             
             data = response.json()
@@ -113,11 +116,12 @@ class TestCreateJobEndpointHTTP:
             })
             
             response = client.post(
-                "/job/test-key-multi",
+                "/job",
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                ]
+                ],
+                headers={"Idempotency-Key": "test-key-multi"}
             )
             
             assert response.status_code == 207
@@ -131,8 +135,9 @@ class TestCreateJobEndpointHTTP:
             mock_service.return_value = ProcessJobResponse({"test.pdf": ProcessPdfResponse(error=False, data={})})
             
             response = client.post(
-                "/job/test-key-fields",
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                "/job",
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": "test-key-fields"}
             )
             
             data = response.json()
@@ -146,8 +151,9 @@ class TestCreateJobEndpointHTTP:
             mock_service.side_effect = Exception("Service error")
             
             response = client.post(
-                "/job/test-key-exception",
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                "/job",
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": "test-key-exception"}
             )
             
             assert response.status_code == 500
@@ -236,8 +242,9 @@ class TestResponseHeadersAndContentType:
             mock_service.return_value = ProcessJobResponse({"test.pdf": ProcessPdfResponse(error=False, data={})})
             
             response = client.post(
-                "/job/test-key-multipart",
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                "/job",
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": "test-key-multipart"}
             )
             
             assert response.status_code == 207 

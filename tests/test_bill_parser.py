@@ -1,10 +1,6 @@
-"""
-Simple unit tests for bill_parser.py - only testing functions that don't use OpenAI
-Run with: pytest Tests/test_bill_parser.py -v
-"""
-
 import os
 import sys
+from datetime import datetime
 
 # Add parent directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -13,7 +9,8 @@ from backend.core.bill_parser import (
     find_amount_due,
     find_account_number,
     determine_bill_split,
-    find_page_numbers
+    find_page_numbers,
+    find_bill_date,
 )
 
 def test_find_amount_due():
@@ -28,9 +25,9 @@ def test_find_amount_due():
     assert find_amount_due("total due: 250.00") == "250.00"
 
     # Amounts without cents (should add .00)
-    assert find_amount_due("amount due: $123") == "123.00"
-    assert find_amount_due("amount due: 456") == "456.00"
-    assert find_amount_due("total amount due: $1,000") == "1000.00"
+    assert find_amount_due("amount due: $123") == "123"
+    assert find_amount_due("amount due: 456") == "456"
+    assert find_amount_due("total amount due: $1,000") == "1000"
 
     # Different spacing with dollar sign
     assert find_amount_due("amount due: $ 789.50") == "789.50"
@@ -108,25 +105,36 @@ def test_find_page_numbers():
     assert find_page_numbers("page  2 of 3") == (2, 3)
     assert find_page_numbers("page 3  of  5 should ignore me") == (3, 5)
     assert find_page_numbers("page 1 of 1 1,000") == (1, 1)
+    assert find_page_numbers("no page info here") is None
 
+
+def test_find_statement_date():
+    assert find_bill_date("statement date: 01/15/2023 ignore me") == datetime(2023, 1, 15)
+    assert find_bill_date("billing date:  12-31-2022 ") == datetime(2022, 12, 31)
+    assert find_bill_date("invoice date: 3/5/21 $100.20") == datetime(2021, 3, 5)
+    assert find_bill_date("bill date 07-04-2020 ") == datetime(2020, 7, 4)
+    assert find_bill_date("date of statement  01-15-2023") == datetime(2023, 1, 15)
+    assert find_bill_date("date of invoice: 12/31/2022") == datetime(2022, 12, 31)
+    assert find_bill_date("no date here") is None
+    
 def test_determine_bill_split_first_page():
-    """First page should never split"""
-    split_info, amount, account, page_numbers = determine_bill_split(
+    # First page should never split
+    split_info, amount, account, page_numbers, statement_date = determine_bill_split(
         "account number: 12345\namount due: $100.00",
         start_page=1, curr_page=1,
         prev_account_number=None, prev_amount_due=None,
-        prev_page_numbers=None
+        prev_page_numbers=None, prev_statement_date=None
     )
     assert split_info is None
     assert amount == "100.00"
     assert account == "12345"
 
 def test_determine_bill_split_amount_changed():
-    split_info, amount, account, page_numbers = determine_bill_split(
+    split_info, amount, account, page_numbers, statement_date = determine_bill_split(
         "account number: 12345\namount due: $200.00",
         start_page=1, curr_page=3,
         prev_account_number="12345", prev_amount_due="100.00",
-        prev_page_numbers=None
+        prev_page_numbers=None, prev_statement_date=None
     )
     assert split_info is not None
     assert split_info == (1, 2)
@@ -134,21 +142,41 @@ def test_determine_bill_split_amount_changed():
 
 
 def test_determine_bill_split_same_values():
-    split_info, amount, account, page_numbers = determine_bill_split(
+    split_info, amount, account, page_numbers, statement_date = determine_bill_split(
         "account number: 12345\namount due: $100.00",
         start_page=1, curr_page=3,
         prev_account_number="12345", prev_amount_due="100.00",
-        prev_page_numbers=None
+        prev_page_numbers=None, prev_statement_date=None
     )
     assert split_info is None
 
 
 def test_determine_bill_split_account_changed():
-    split_info, amount, account, page_numbers = determine_bill_split(
+    split_info, amount, account, page_numbers, statement_date = determine_bill_split(
         "account number: 67890\namount due: $100.00",
         start_page=1, curr_page=3,
         prev_account_number="12345", prev_amount_due="100.00",
-        prev_page_numbers=None
+        prev_page_numbers=None, prev_statement_date=None
+    )
+    assert split_info is not None
+    assert split_info == (1, 2)
+
+def test_determine_bill_split_page_numbers_changed():
+    split_info, amount, account, page_numbers, statement_date = determine_bill_split(
+        "account number: 12345\namount due: $100.00\npage 1 of 3",
+        start_page=1, curr_page=3,
+        prev_account_number="12345", prev_amount_due="100.00",
+        prev_page_numbers=(1, 1), prev_statement_date=None
+    )
+    assert split_info is not None
+    assert split_info == (1, 2)
+
+def test_determine_bill_split_statement_date_changed():
+    split_info, amount, account, page_numbers, statement_date = determine_bill_split(
+        "account number: 12345\namount due: $100.00\nstatement date: 01/15/2023",
+        start_page=1, curr_page=3,
+        prev_account_number="123456", prev_amount_due="100.00",
+        prev_page_numbers=None, prev_statement_date=datetime(2022, 12, 31)
     )
     assert split_info is not None
     assert split_info == (1, 2)

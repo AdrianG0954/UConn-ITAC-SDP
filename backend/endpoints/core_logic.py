@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Dict
 import asyncio
 
-from fastapi import FastAPI, UploadFile, HTTPException
+from fastapi import FastAPI, UploadFile, HTTPException, Header
 from fastapi.responses import FileResponse, Response
 
 from backend.core.bill_parser import multithread
@@ -36,13 +36,15 @@ def get_pdf(pdf_name: str):
     - each name of the uploaded pdf (as key)
     - value containing proposed page splits for that pdf and billtype for each split
 """
-@app.post("/job/{idempotency_key}", response_model=ProcessJobResponse, status_code=207)
-async def create_job(idempotency_key: str, files: list[UploadFile]) -> ProcessJobResponse:
+@app.post("/job", response_model=ProcessJobResponse, status_code=207)
+async def create_job(files: list[UploadFile], idempotency_key: str = Header(alias="Idempotency-Key")) -> ProcessJobResponse:
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
+    
     async with lock:
         if idempotency_key not in idempotency_map:
             task = asyncio.create_task(create_job_service(files))
             idempotency_map[idempotency_key] = task
-            
     try:
         res = await idempotency_map[idempotency_key]
         return res
