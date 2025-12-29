@@ -64,10 +64,9 @@ def find_amount_due(page_text: str) -> Optional[str]:
                 r'([\d,]+)(?=\s|$|\n)',      # 123 (standalone number)
             ]
     
-    text_lower = page_text.lower()
     for keyword in keywords:
-        keyword_pos = text_lower.find(keyword)
-        if keyword_pos != -1:            
+        keyword_pos = page_text.find(keyword)
+        if keyword_pos != -1:
             text_after_keyword = page_text[keyword_pos:]
             
             for pattern in dollar_patterns:
@@ -84,33 +83,12 @@ def find_amount_due(page_text: str) -> Optional[str]:
     
     return None
 
-def determine_bill_type_new(page_text: str) -> Optional[str]:
-    """
-    Uses regex or keyword matching to determine the bill type on the current page of the pdf.
-    If not found, returns None.
-
-    Args:
-        page_text: text content of the pdf page
-
-    Returns:
-        extracted bill type or None if not found
-
-    """
-    pass
-
-
 def find_account_number(page_text: str) -> Optional[str]:
     """
     Uses regex to find the account number on the current page of the pdf.
     If not found, returns None.
 
-    Args:
-        page_text: text content of the pdf page
-
-    Returns:
-        extracted account number or None if not found
-
-    TODO: 
+    TODO:
         - are the keywords enough?
     """
     keywords = ['account number', 'account #', 'account no', 'account num']
@@ -125,9 +103,9 @@ def find_account_number(page_text: str) -> Optional[str]:
     
     for keyword in keywords:
         for i, line in enumerate(lines):
-            line_lower = line.lower().strip()            
-     
-            if keyword in line_lower:
+            line = line.strip()
+
+            if keyword in line:
                 same_line_match = re.search(rf'{re.escape(keyword)}\s*:?\s*{account_num_pattern}', line, re.IGNORECASE)
                 if same_line_match:
                     return same_line_match.group(1).strip()
@@ -139,35 +117,206 @@ def find_account_number(page_text: str) -> Optional[str]:
                         return next_line_match.group(1).strip()
     return None
 
-def determine_bill_split(page_text: str, start_page: int, curr_page: int, prev_account_number: Optional[str], prev_amount_due: Optional[str]) -> tuple[Optional[tuple], Optional[str], Optional[str]]:
-    """
+"""
+    Extract page numbering like "Page 2 of 5".
+    Returns (current_page, total_pages) or None.
+"""
+def find_page_numbers(page_text: str) -> Optional[tuple[int, int]]:
+    if match := re.search(r'page\s+(\d+)\s+of\s+(\d+)', page_text):
+        return (int(match.group(1)), int(match.group(2)))
+    
+    return None
+
+"""
     Returns a tuple indicating the start and end page of the bill.
     None is returned if no bill boundary is detected.
 
     Args:
-        page_text: text content of the pdf page
-        start_page: starting page number of the current bill being processed
+    - page_text: text content of the pdf page
+    - start_page: starting page number of the current bill being processed
 
     Returns:
-        tuple of (start_page, end_page) if bill boundary detected, else None
+    - tuple of (start_page, end_page) if bill boundary detected, else None
     
     TODO:
-        - maybe we dont need curr_page as page.number could be none?
-    """
+    - maybe we dont need curr_page as page.number could be none?
+"""
+def determine_bill_split(
+        page_text: str,
+        start_page: int,
+        curr_page: int,
+        prev_account_number: Optional[str],
+        prev_amount_due: Optional[str],
+        prev_page_numbers: Optional[tuple[int, int]]
+) -> tuple[Optional[tuple], Optional[str], Optional[str], Optional[tuple[int, int]]]:
+    page_numbers = find_page_numbers(page_text)
     amount_due = find_amount_due(page_text)
     account_number = find_account_number(page_text)
 
-    if (prev_account_number is None and prev_amount_due is None):
-        return None, amount_due, account_number
+    # skip first page
+    if prev_account_number is None and prev_amount_due is None:
+        return None, amount_due, account_number, page_numbers
+    
+    if "continued from previous page" in page_text:
+        return None, amount_due, account_number, page_numbers
+
+    if page_numbers and prev_page_numbers:
+        curr_num, curr_total = page_numbers
+        prev_num, prev_total = prev_page_numbers
+
+        if curr_total == prev_total and curr_num == prev_num + 1:
+            return None, amount_due, account_number, page_numbers
+        
+        if curr_num == 1 and (prev_num > 1 or prev_total == 1):
+            return (start_page, curr_page - 1), amount_due, account_number, page_numbers
+        
+    if account_number and prev_account_number and prev_account_number != account_number:
+        return (start_page, curr_page - 1), amount_due, account_number, page_numbers
 
     if amount_due and prev_amount_due and prev_amount_due != amount_due:
-        return (start_page, curr_page - 1), amount_due, account_number
+        return (start_page, curr_page - 1), amount_due, account_number, page_numbers
 
-    # in the event amount dues are the same, use account number as a tie breaker.
-    if account_number and prev_account_number and prev_account_number != account_number:
-        return (start_page, curr_page - 1), amount_due, account_number
+    return None, amount_due, account_number, page_numbers
 
-    return None, amount_due, account_number
+"""
+    Returns:
+        A dict mapping bills to their page split, text, and type. (to return to user)
+    """
+def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
+    doc = pymupdf.open(pdf_path)
+    dpi, max_dimensions = 300, 1500
+
+    if pages:
+        return extract_text_from_pages(doc, pages, dpi, max_dimensions)
+    return extract_pdf_text(doc, dpi, max_dimensions)
+
+"""    
+    Returns:
+    - A dict mapping bills to their page split, text, and type.
+
+    TODO:
+    - We should multithread this.
+    - determine bill type code...
+"""
+def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
+    bill_splits = {}
+    bill_text = ""
+    start_page, curr_page = 0, 0
+    prev_amount_due, prev_account_number, prev_page_numbers = None, None, None
+
+    for page in doc:
+        embedded_text = page.get_text(sort=True).strip() # type: ignore
+        page_text = ""
+        ocr_result = []
+        
+        if embedded_text:
+            page_text += embedded_text + "\n"
+            images = page.get_images(full=True)
+
+            for img_info in images:
+                xref = img_info[0]  # the XREF of the image
+                base_image = doc.extract_image(xref)  # extract the image
+                image_bytes = base_image["image"]     # the actual bytes
+                
+                image = Image.open(BytesIO(image_bytes)).convert("RGB")
+                image = resize_image_if_needed(image, max_dimensions)
+                
+                img_array = np.array(image)
+                res = get_ocr_client().predict(img_array)[0]['rec_texts']
+                ocr_result.extend(res)
+        else:
+            # Render page as image and use OCR
+            pix = page.get_pixmap(dpi=dpi) # type: ignore
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            image = resize_image_if_needed(image, max_dimensions)
+                
+            img_array = np.array(image)
+            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
+
+        page_text += " ".join(ocr_result) + "\n"
+
+        split_info, curr_amount_due, curr_account_number, curr_page_numbers = determine_bill_split(page_text.lower(), start_page, curr_page,
+                                          prev_account_number,
+                                          prev_amount_due, prev_page_numbers)
+                
+        if split_info:
+            page_start, page_end = split_info
+            # determine bill type here (To be updated)
+
+            bill_splits[f"Bill_{len(bill_splits)}"] = {
+                    "split": (page_start, page_end),
+                    "type": "bill_type (to be updated)"
+                }
+            start_page = curr_page
+            bill_text = page_text
+        else:
+            bill_text += page_text 
+
+        if curr_amount_due is not None:
+            prev_amount_due = curr_amount_due
+        if curr_account_number is not None:
+            prev_account_number = curr_account_number
+        if curr_page_numbers is not None:
+            prev_page_numbers = curr_page_numbers
+
+        curr_page += 1
+
+    # capturing last bill 
+    if bill_text.strip():
+        # bill_type = determine_bill_type(bill_text)
+        bill_splits[f"Bill_{len(bill_splits)}"] = {
+                "split": (start_page, curr_page - 1),
+                "type": "bill_type (to be updated)"
+            }
+
+    return bill_splits
+
+def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 300, max_dimensions: int = 1500) -> str:
+    """
+    Extract text from specified pages of a PDF using embedded text and OCR as needed.
+
+    Args:
+        - doc: Document object representing the PDF
+        - pages: Tuple indicating the start and end page numbers (inclusive)
+    Returns:
+        - Extracted text as a single string
+
+    TODO: 
+        - we should multithread this
+    """
+    text = ""
+    for page_num in range(pages[0], pages[1] + 1):
+        page = doc.load_page(page_num)
+        embedded_text = page.get_text(sort=True).strip() # type: ignore
+
+        if embedded_text:
+            text += embedded_text + "\n"
+            images = page.get_images(full=True)
+
+            for img_info in images:
+                xref = img_info[0]  # the XREF of the image
+                base_image = doc.extract_image(xref)  # extract the image
+                image_bytes = base_image["image"]     # the actual bytes
+                
+                image = Image.open(BytesIO(image_bytes)).convert("RGB")
+                image = resize_image_if_needed(image, max_dimensions=1500)
+
+                # Perform OCR on the image
+                img_array = np.array(image)
+                res = get_ocr_client().predict(img_array)[0]['rec_texts']
+                text += " ".join(res) + "\n"
+
+        else:
+            # Render page as image and use OCR
+            pix = page.get_pixmap(dpi=dpi) # type: ignore
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            image = resize_image_if_needed(image, max_dimensions=max_dimensions)
+
+            # Perform OCR on the image
+            img_array = np.array(image)
+            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
+            text += " ".join(ocr_result) + "\n"
+    return text
 
 async def multithread(jobs: Dict) -> ParseBillResponse:
     """
@@ -248,158 +397,3 @@ def parse_bill(text, bill_schema, template):
         raise Exception("Failed to parse bill with OpenAI.")
 
     return json.loads(result.output_parsed.json())
-
-def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
-    """
-    takes in the path to the user uploaded pdf, and extracts text using
-    a seperate function.
-
-    Args:
-        pdfPath: path to pdf file
-        pages: optional tuple indicating specific pages to extract text from
-
-    Returns:
-        A dict mapping bills to their page split, text, and type. (to return to user)
-
-    TODO:
-        - is this function necessary? (it might be better to just call extract_pdf_text directly)
-        - error handling for file not found, invalid pdf, etc.
-    """
-    doc = pymupdf.open(pdf_path)
-    dpi, max_dimensions = 300, 1500
-
-    if pages:
-        return extract_text_from_pages(doc, pages, dpi, max_dimensions)
-    return extract_pdf_text(doc, dpi, max_dimensions)
-
-def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
-    """
-    Extract text from PDF by trying embedded text first, then falling back to OCR.
-    
-    Args:
-        doc: PyMuPDF Document object
-        dpi: DPI for rendering pages (higher = better quality)
-    
-    Returns:
-        A dict mapping bills to their page split, text, and type.
-
-    TODO:
-        - We should multithread this.
-        - determine bill type code...
-    """
-    bill_splits = {}
-    bill_text = ""
-    start_page, curr_page = 0, 0
-    prev_amount_due, prev_account_number = None, None
-    
-    for page in doc:
-        embedded_text = page.get_text(sort=True).strip() # type: ignore
-        page_text = ""
-        ocr_result = []
-        
-        if embedded_text:
-            page_text += embedded_text + "\n"
-            images = page.get_images(full=True)
-
-            for img_info in images:
-                xref = img_info[0]  # the XREF of the image
-                base_image = doc.extract_image(xref)  # extract the image
-                image_bytes = base_image["image"]     # the actual bytes
-                
-                image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                image = resize_image_if_needed(image, max_dimensions)
-                
-                img_array = np.array(image)
-                res = get_ocr_client().predict(img_array)[0]['rec_texts']
-                ocr_result.extend(res)
-        else:
-            # Render page as image and use OCR
-            pix = page.get_pixmap(dpi=dpi) # type: ignore
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image = resize_image_if_needed(image, max_dimensions)
-                
-            img_array = np.array(image)
-            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
-
-        page_text += " ".join(ocr_result) + "\n"
-
-        split_info, curr_amount_due, curr_account_number = determine_bill_split(page_text, start_page, curr_page,
-                                          prev_account_number,
-                                          prev_amount_due)
-                
-        if split_info:
-            page_start, page_end = split_info
-            # determine bill type here (To be updated)
-
-            bill_splits[f"Bill_{len(bill_splits)}"] = {
-                    "split": (page_start, page_end),
-                    "type": "bill_type (to be updated)"
-                }
-            start_page = curr_page
-            bill_text = page_text
-        else:
-            bill_text += page_text 
-
-        if curr_amount_due is not None:
-            prev_amount_due = curr_amount_due
-        if curr_account_number is not None:
-            prev_account_number = curr_account_number
-
-        curr_page += 1
-
-    # capturing last bill 
-    if bill_text.strip():
-        # bill_type = determine_bill_type(bill_text)
-        bill_splits[f"Bill_{len(bill_splits)}"] = {
-                "split": (start_page, curr_page - 1),
-                "type": "bill_type (to be updated)"
-            }
-
-    return bill_splits
-
-def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 300, max_dimensions: int = 1500) -> str:
-    """
-    Extract text from specified pages of a PDF using embedded text and OCR as needed.
-
-    Args:
-        - doc: Document object representing the PDF
-        - pages: Tuple indicating the start and end page numbers (inclusive)
-    Returns:
-        - Extracted text as a single string
-
-    TODO: 
-        - we should multithread this
-    """
-    text = ""
-    for page_num in range(pages[0], pages[1] + 1):
-        page = doc.load_page(page_num)
-        embedded_text = page.get_text(sort=True).strip() # type: ignore
-
-        if embedded_text:
-            text += embedded_text + "\n"
-            images = page.get_images(full=True)
-
-            for img_info in images:
-                xref = img_info[0]  # the XREF of the image
-                base_image = doc.extract_image(xref)  # extract the image
-                image_bytes = base_image["image"]     # the actual bytes
-                
-                image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                image = resize_image_if_needed(image, max_dimensions=1500)
-
-                # Perform OCR on the image
-                img_array = np.array(image)
-                res = get_ocr_client().predict(img_array)[0]['rec_texts']
-                text += " ".join(res) + "\n"
-
-        else:
-            # Render page as image and use OCR
-            pix = page.get_pixmap(dpi=dpi) # type: ignore
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image = resize_image_if_needed(image, max_dimensions=max_dimensions)
-
-            # Perform OCR on the image
-            img_array = np.array(image)
-            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
-            text += " ".join(ocr_result) + "\n"
-    return text

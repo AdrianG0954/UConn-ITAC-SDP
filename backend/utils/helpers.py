@@ -6,14 +6,14 @@ from backend.models.schemas import ElectricityBill, GasBill, WaterBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
 
 # TODO: update with Ryans code
-def determine_bill_type(billType):
-    if billType == "Electric":
+def determine_bill_type(billType: str) -> tuple:
+    if billType.lower() == "electric":
         bill_schema = ElectricityBill
         template = ELECTRIC_LLM_TEMPLATE
-    elif billType == "Water":
+    elif billType.lower() == "water":
         bill_schema = WaterBill
         template = WATER_LLM_TEMPLATE
-    elif billType == "Gas":
+    elif billType.lower() == "gas":
         bill_schema = GasBill
         template = GAS_LLM_TEMPLATE
     else:
