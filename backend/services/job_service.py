@@ -1,19 +1,38 @@
 import asyncio
 from pathlib import Path
-from typing import Dict
+from typing import Dict, List, Tuple
 import uuid
 
 from fastapi import UploadFile
 
 from backend.core.bill_parser import process_pdf
 from backend.endpoints.schemas import ProcessPdfResponse, ProcessJobResponse
-from backend.core.config import DIRECTORY
+from backend.core.config import DIRECTORY, _process_pool_executor
 
-async def create_job_service(files: list[UploadFile]) -> ProcessJobResponse:
-    resp: Dict[str, ProcessPdfResponse] = {}
-    for file in files:
+# runs the process_file function in a separate process 
+async def run_ocr_pipeline(pdfs: list[UploadFile]):
+    # TODO: replace list of files with keys for fetching from object storage
+    file_data_list: List[Tuple[str, bytes | None]] = []
+
+    for file in pdfs:
         pdf_name = Path(file.filename).name if file.filename else f"unknown{uuid.uuid4()}"
-        if file.content_type != "application/pdf" or "unknown" in pdf_name:
+        if not pdf_name.lower().endswith('.pdf') or file.content_type != "application/pdf":
+            file_content = None
+        else:
+            file_content = await file.read()
+
+        file_data_list.append((pdf_name, file_content))
+
+    event_loop = asyncio.get_event_loop()
+    result = await event_loop.run_in_executor(_process_pool_executor, create_job_service, file_data_list)
+    return result
+
+
+def create_job_service(file_data_list: List[Tuple[str, bytes | None]]) -> ProcessJobResponse:
+    resp: Dict[str, ProcessPdfResponse] = {}
+    
+    for pdf_name, file_content in file_data_list:
+        if file_content is None:
             resp[pdf_name] = ProcessPdfResponse(error=True, data="invalid file type")
             continue
         
@@ -24,11 +43,9 @@ async def create_job_service(files: list[UploadFile]) -> ProcessJobResponse:
             continue
 
         with open(complete_path, "wb") as f:
-            while chunk := await file.read(1024 * 1024):
-                f.write(chunk)
+            f.write(file_content)
 
-        await file.close()
-        res = await asyncio.to_thread(process_file, complete_path)
+        res = process_file(complete_path)
         resp[pdf_name] = res
 
     return ProcessJobResponse(resp)
@@ -38,4 +55,5 @@ def process_file(path: Path) -> ProcessPdfResponse:
         res = process_pdf(path)
         return ProcessPdfResponse(error=False, data=res)
     except Exception as e:
+        path.unlink(missing_ok=True)
         return ProcessPdfResponse(error=True, data=str(e))

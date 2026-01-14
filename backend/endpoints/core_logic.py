@@ -1,18 +1,25 @@
 import os
-import uuid as uuid4
 from pathlib import Path
 from typing import Dict
 import asyncio
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, UploadFile, HTTPException, Header
 from fastapi.responses import FileResponse, Response
 
-from backend.core.bill_parser import multithread
-from backend.services.job_service import create_job_service
+from backend.services.parse_service import multithread
+from backend.services.job_service import run_ocr_pipeline
 from backend.endpoints.schemas import ProcessJobResponse, ParseBillResponse
-from backend.core.config import DIRECTORY
+from backend.core.config import DIRECTORY, _process_pool_executor
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    yield
+    # Shutdown
+    _process_pool_executor.shutdown(wait=True)
+
+app = FastAPI(lifespan=lifespan)
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
 
@@ -43,7 +50,8 @@ async def create_job(files: list[UploadFile], idempotency_key: str = Header(alia
     
     async with lock:
         if idempotency_key not in idempotency_map:
-            task = asyncio.create_task(create_job_service(files))
+            # task = asyncio.create_task(sample_function(files))
+            task = asyncio.create_task(run_ocr_pipeline(files))
             idempotency_map[idempotency_key] = task
     try:
         res = await idempotency_map[idempotency_key]

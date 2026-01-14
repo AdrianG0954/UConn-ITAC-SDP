@@ -4,8 +4,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 from paddleocr import PaddleOCR
+from concurrent.futures import ProcessPoolExecutor
 
 load_dotenv()
+
+max_workers = max(2, min((os.cpu_count() or 4) // 2, 4))
+_process_pool_executor = ProcessPoolExecutor(max_workers=max_workers)
 
 # Lazy loading - clients are initialized only when first accessed
 _openai_client = None
@@ -41,3 +45,4 @@ OCR_CLIENT = get_ocr_client
 # we are using a local directory as mock object storage (FOR NOW)
 BASE_DIR = Path(__file__).resolve().parent
 DIRECTORY = BASE_DIR / "../../mock_object_storage"
+MODEL = "gpt-5-mini"
