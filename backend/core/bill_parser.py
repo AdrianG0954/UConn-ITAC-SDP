@@ -72,7 +72,6 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
                                           prev_amount_due, prev_page_numbers, prev_statement_date)
         if split_info:
             page_start, page_end = split_info
-            # determine bill type here (To be updated)
             bill_type, confidence = determine_bill_type(bill_text.lower())
 
             bill_splits[f"Bill_{len(bill_splits)}"] = {

@@ -39,12 +39,12 @@ python -m pytest tests/ -v
 
 Run specific test file:
 ```bash
-python -m pytest tests/test_bill_parser.py -v
+python -m pytest tests/backend/core/test_bill_parser.py -v
 ```
 
 Run specific test:
 ```bash
-python -m pytest tests/test_bill_parser.py::test_find_account_number -v
+python -m pytest tests/backend/core/test_bill_parser.py::test_find_account_number -v
 ```
 
 **Options:**

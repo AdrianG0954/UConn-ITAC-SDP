@@ -44,14 +44,30 @@ def get_pdf(pdf_name: str):
     - value containing proposed page splits for that pdf and billtype for each split
 """
 @app.post("/job", response_model=ProcessJobResponse, status_code=207)
-async def create_job(files: list[UploadFile], idempotency_key: str = Header(alias="Idempotency-Key")) -> ProcessJobResponse:
+async def create_job(files: list[UploadFile]) -> ProcessJobResponse:    
+    try:
+        res = await asyncio.create_task(run_ocr_pipeline(files))
+        return res
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+"""
+    Args:
+    - req (dict): Request containing files to be parsed.
+    
+    Returns:
+    - ParseBillResponse: Response containing parsed data or error message. 
+
+    TODO:
+    - add idempotency key handling (same as above to handle duplicate requests)
+"""
+@app.post("/parse", response_model=ParseBillResponse, status_code=207)
+async def parse_bills(req: Dict, idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillResponse:
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
-    
+
     async with lock:
         if idempotency_key not in idempotency_map:
-            # task = asyncio.create_task(sample_function(files))
-            task = asyncio.create_task(run_ocr_pipeline(files))
+            task = asyncio.create_task(multithread(req))
             idempotency_map[idempotency_key] = task
     try:
         res = await idempotency_map[idempotency_key]
@@ -61,23 +77,6 @@ async def create_job(files: list[UploadFile], idempotency_key: str = Header(alia
     finally:
         async with lock:
             idempotency_map.pop(idempotency_key, None)
-"""
-    Args:
-    - req (ParseBillRequest): Request containing files to be parsed.
-    
-    Returns:
-    - ParseBillResponse: Response containing parsed data or error message. 
-
-    TODO:
-    - add idempotency key handling
-"""
-@app.post("/parse", response_model=ParseBillResponse, status_code=207)
-async def parse_bills(req: Dict) -> ParseBillResponse:
-    try: 
-        res: ParseBillResponse = await multithread(req)
-        return res
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 """
     deletes a pdf from mock object storage (local directory for now)

@@ -6,6 +6,7 @@ class UtilityType(Enum):
     GAS = 'gas'
     UNKNOWN = 'unknown'
 
+# TODO: should we add an additional map for nomalizing keywords?
 electricity_bill_keywords = {
     "kwh": 5, 
     "kw": 5, 

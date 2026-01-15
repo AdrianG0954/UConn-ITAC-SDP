@@ -10,6 +10,11 @@ from backend.models.bill_keywords import (
     gas_bill_keywords,
 )
 
+# sorted keywords for faster matching
+ELEC_KEYS = sorted(electricity_bill_keywords.keys(), key=len, reverse=True)
+WATER_KEYS = sorted(water_bill_keywords.keys(), key=len, reverse=True)
+GAS_KEYS = sorted(gas_bill_keywords.keys(), key=len, reverse=True)
+
 def determine_bill_schema(billType: UtilityType) -> tuple:
     if billType == UtilityType.ELECTRICITY:
         return ElectricityBill, ELECTRIC_LLM_TEMPLATE
@@ -21,27 +26,27 @@ def determine_bill_schema(billType: UtilityType) -> tuple:
         raise ValueError("Unsupported bill type")
 
 def determine_bill_type(page_text: str) -> tuple[UtilityType, float]:
-    elec_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in sorted(electricity_bill_keywords.keys(), key=len, reverse=True)])
-    water_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in sorted(water_bill_keywords.keys(), key=len, reverse=True)])
-    gas_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in sorted(gas_bill_keywords.keys(), key=len, reverse=True)])
+    elec_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in ELEC_KEYS])
+    water_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in WATER_KEYS])
+    gas_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in GAS_KEYS])
 
-    # "clean" the text for matching: remove - newlines, extra spaces, etc.
-    cleaned_text = re.sub(r"[-·/]|[^a-z0-9\s]", " ", page_text)
+    cleaned_text = re.sub(r"[-·/]|[^a-z0-9\s]", " ", page_text, re.IGNORECASE)
     cleaned_text = re.sub(r"\s+", " ", cleaned_text).strip()
 
     elec_score = 0
     water_score = 0
     gas_score = 0
 
-    elec_matches = re.findall(elec_regex, cleaned_text, re.IGNORECASE)
+    # Text is already lowercase, so no need for re.IGNORECASE
+    elec_matches = re.findall(elec_regex, cleaned_text)
     for match in elec_matches:
         elec_score += electricity_bill_keywords.get(match, 0)
 
-    water_matches = re.findall(water_regex, cleaned_text, re.IGNORECASE)
+    water_matches = re.findall(water_regex, cleaned_text)
     for match in water_matches:
         water_score += water_bill_keywords.get(match, 0)
 
-    gas_matches = re.findall(gas_regex, cleaned_text, re.IGNORECASE)
+    gas_matches = re.findall(gas_regex, cleaned_text)
     for match in gas_matches:
         gas_score += gas_bill_keywords.get(match, 0)
 

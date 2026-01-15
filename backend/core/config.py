@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
+# TODO: update to use gpu if present
 from paddleocr import PaddleOCR
 from concurrent.futures import ProcessPoolExecutor
 
