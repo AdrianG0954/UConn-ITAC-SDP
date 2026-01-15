@@ -7,9 +7,8 @@ Run with: pytest tests/backend/endpoints/test_core_logic.py -v
 
 import os
 import sys
-import asyncio
 from io import BytesIO
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch, AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
@@ -167,4 +166,3 @@ class TestParseBillsEndpointHTTP:
             assert "error" in split_data
             assert "retryable" in split_data
             assert "parsed_bill" in split_data
-            

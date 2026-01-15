@@ -26,11 +26,12 @@ def determine_bill_schema(billType: UtilityType) -> tuple:
         raise ValueError("Unsupported bill type")
 
 def determine_bill_type(page_text: str) -> tuple[UtilityType, float]:
+    page_text = page_text.lower()
     elec_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in ELEC_KEYS])
     water_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in WATER_KEYS])
     gas_regex = "|".join([fr"\b{re.escape(keyword)}\b" for keyword in GAS_KEYS])
 
-    cleaned_text = re.sub(r"[-·/]|[^a-z0-9\s]", " ", page_text, re.IGNORECASE)
+    cleaned_text = re.sub(r"[-·/]|[^a-z0-9\s]", " ", page_text)
     cleaned_text = re.sub(r"\s+", " ", cleaned_text).strip()
 
     elec_score = 0
@@ -56,7 +57,9 @@ def determine_bill_type(page_text: str) -> tuple[UtilityType, float]:
 
     if elec_score > water_score and elec_score > gas_score:
         return UtilityType.ELECTRICITY, elec_score / total_score
-    elif water_score > gas_score:
+    elif water_score > gas_score and water_score > elec_score:
         return UtilityType.WATER, water_score / total_score
-    else:
+    elif gas_score > water_score and gas_score > elec_score:
         return UtilityType.GAS, gas_score / total_score
+    else:
+        return UtilityType.UNKNOWN, 0.0

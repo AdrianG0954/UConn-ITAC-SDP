@@ -27,9 +27,9 @@ def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
 
     if pages:
         return extract_text_from_pages(doc, pages, dpi, max_dimensions)
-    return extract_pdf_text(doc, dpi, max_dimensions)
+    return extract_text_from_pdf(doc, dpi, max_dimensions)
 
-def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
+def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -72,7 +72,7 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
                                           prev_amount_due, prev_page_numbers, prev_statement_date)
         if split_info:
             page_start, page_end = split_info
-            bill_type, confidence = determine_bill_type(bill_text.lower())
+            bill_type, confidence = determine_bill_type(bill_text)
 
             bill_splits[f"Bill_{len(bill_splits)}"] = {
                     "split": (page_start, page_end),
@@ -99,7 +99,7 @@ def extract_pdf_text(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int 
 
     # capturing last bill 
     if bill_text.strip():
-        bill_type, confidence = determine_bill_type(bill_text.lower())
+        bill_type, confidence = determine_bill_type(bill_text)
         bill_splits[f"Bill_{len(bill_splits)}"] = {
                 "split": (start_page, curr_page - 1),
                 "bill_type": {
