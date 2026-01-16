@@ -1,6 +1,3 @@
-# LLM prompts
-MODEL = "gpt-5-mini"
-
 ELECTRIC_LLM_TEMPLATE = """
 You will receive an electric utility bill as text, read in natural reading order (left-to-right, top-to-bottom).
 
