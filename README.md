@@ -16,6 +16,7 @@ Required packages:
 - `openai` - OpenAI API integration
 - `pytest` - Testing framework
 - `python-dateutil` - Date Manipulation
+- `fastapi` - Frontend/Backend API integration
 
 
 **NOTE:** 

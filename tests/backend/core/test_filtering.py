@@ -137,7 +137,7 @@ class TestFilterByLast12Months:
     def test_filtering_with_1pdf_per_month(self, sample_data1):
         """Test filtering where input contains 1 pdf per month"""
         convert_to_date_objects(sample_data1) 
-        sample_data1.sort(key=lambda x: x['billing_period_start_date'])
+        sample_data1.sort(key=lambda x: (x['billing_period_start_date'],x['billing_period_end_date']))
         test = filter_by_last_12_months(sample_data1)
         convert_back_to_str(sample_data1) 
 
@@ -160,7 +160,8 @@ class TestFilterByLast12Months:
     def test_filtering_with_many_pdf_per_month(self, sample_data2):
         """Test filtering where input can contain multiple pdfs per month"""
         convert_to_date_objects(sample_data2) 
-        sample_data2.sort(key=lambda x: x['billing_period_start_date'])
+        sample_data2.sort(key=lambda x: (x['billing_period_start_date'],x['billing_period_end_date']))
+
         test = filter_by_last_12_months(sample_data2)
         convert_back_to_str(sample_data2) 
 
@@ -185,7 +186,8 @@ class TestFilterByLast12Months:
     def test_actual_electric_bills(self, electric_data):
         """Test filtering on Electric bills"""
         convert_to_date_objects(electric_data) 
-        electric_data.sort(key=lambda x: x['billing_period_start_date'])
+        electric_data.sort(key=lambda x: (x['billing_period_start_date'],x['billing_period_end_date']))
+
         test = filter_by_last_12_months(electric_data)
         convert_back_to_str(electric_data) 
 
@@ -221,7 +223,10 @@ class TestFilterByLast12Months:
         """Test filtering on Gas bills"""
         convert_to_date_objects(gas_data) 
         gas_data.sort(key=lambda x: x['billing_period_start_date'])
+        gas_data.sort(key=lambda x: (x['billing_period_start_date'],x['billing_period_end_date']))
+
         test = filter_by_last_12_months(gas_data)
+
         convert_back_to_str(gas_data) 
 
         # Get only billing_period_start_date and billing_period_end_date keys from json
@@ -256,6 +261,8 @@ class TestFilterByLast12Months:
         """Test filtering on Water bills"""
         convert_to_date_objects(water_data) 
         water_data.sort(key=lambda x: x['billing_period_start_date'])
+        water_data.sort(key=lambda x: (x['billing_period_start_date'],x['billing_period_end_date']))
+
         test = filter_by_last_12_months(water_data)
         convert_back_to_str(water_data) 
 
