@@ -30,70 +30,77 @@ def convert_to_date_objects(data: dict):
     Converts billing period dates to datetime.date objects
     
     Args:
-        data: Dictionary containing jsons 
+        data: Dictionary containing LLM outputs 
     
     Returns:
-        None (Modifies list in place)     
+        Dictionary containing LLM outputs with billing period values as datetime.date objects     
     """
-
+    
     # Convert billing_period_start_date to date objects for comparing 
-    for _, date in data.items():
-        date['billing_period_start_date'] = datetime.strptime(date['billing_period_start_date'], "%m/%d/%Y").date()
-        date['billing_period_end_date'] = datetime.strptime(date['billing_period_end_date'], "%m/%d/%Y").date()
+    for file_name, file_info in data.items():
+            for bill_id, bill_data in file_info.items():
+                bill_data.parsed_bill['billing_period_start_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y").date()
+                bill_data.parsed_bill['billing_period_end_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y").date()
 
-def filter_by_last_12_months(json_list: list):
+    return data 
+
+def filter_by_last_12_months(data: list):
     """ 
-    Filters json_list by last 12 months
+    Filters data by last 12 months
     
     Args:
-        json_list: List containing jsons 
+        data: Sorted list containing LLM outputs
     
     Returns:
         List containing bills from last 12 months  
     """
 
     # Error handling 
-    if json_list is None:
+    if data is None:
         return
     
-    # Get most recent bill
-    start_date = json_list[0]['billing_period_start_date'] 
 
+    # Get most recent bill
+    start_date = data[0][2].parsed_bill['billing_period_start_date']
+    
     # Get time filter for 12 months 
     time_scale = start_date + relativedelta(months=12)
 
     # Binary search to find all dates within range
     left_idx = 0 
-    right_idx = len(json_list) - 1
-    boundary_idx = len(json_list)
+    right_idx = len(data) - 1
+    boundary_idx = len(data)
     
     # Use binary search to get all bills within last 12 months
     while (left_idx <= right_idx):
         mid_idx = (left_idx + right_idx) // 2 
-        if json_list[mid_idx]['billing_period_end_date'] <= time_scale:
+        if data[mid_idx][2].parsed_bill['billing_period_end_date'] <= time_scale:
             left_idx = mid_idx + 1
         else:
             boundary_idx = mid_idx
             right_idx = mid_idx - 1
     
-    # Return filtered json_list
-    return json_list[0:boundary_idx]
+    # Return filtered data
+    return data[0:boundary_idx]
     
 
-def convert_back_to_str(json_list: list):
+def convert_back_to_str(data: dict):
     """ 
     Convert billing period related keys back to strings
     
     Args:
-        json_list: List containing jsons 
+        data: data: Dictionary containing LLM outputs 
     
     Returns:
-        None (Modifies list in place)     
+        Dictionary containing LLM outputs with billing period values back to string type
     """
-     
-    for j in json_list:
-        j['billing_period_start_date'] = datetime.strftime(j['billing_period_start_date'], "%m/%d/%Y")
-        j['billing_period_end_date'] = datetime.strftime(j['billing_period_end_date'], "%m/%d/%Y")
+    
+    # Convert billing_period_start_date to date objects for comparing 
+    for file_name, file_info in data.items():
+            for bill_id, bill_data in file_info.items():
+                bill_data.parsed_bill['billing_period_start_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y")
+                bill_data.parsed_bill['billing_period_end_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y")
+    return data
                
        
 if __name__ == '__main__':

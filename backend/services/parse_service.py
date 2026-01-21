@@ -10,6 +10,7 @@ from backend.endpoints.schemas import ParseBillResponse, ParsedBillData
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
 from backend.core.config import DIRECTORY, MODEL, get_openai_client
+from backend.core.filtering import convert_to_date_objects, convert_back_to_str, filter_by_last_12_months
 from backend.models.bill_keywords import UtilityType
 
 async def multithread(jobs: Dict) -> ParseBillResponse:
@@ -37,7 +38,7 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
             for bill_id, bill_data in file_info.items():
                 splits = bill_data['split']
                 bill_type = bill_data['bill_type']['name']
-
+                          
                 try:
                     bill_type = UtilityType(bill_type)
                     bill_schema, bill_template = determine_bill_schema(bill_type)
@@ -64,8 +65,33 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
                 res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, parsed_bill=parsedBill)
             except Exception as e:
                 res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, parsed_bill=str(e))
+    
+    # Convert billing period values to date objects
+    res = convert_to_date_objects(res)
 
-    return ParseBillResponse(data=res)
+    # Create list to store references to file_name, bill_id and the bill_data
+    temp_list = []
+    for file_name, file_info in res.items():
+        for bill_id, bill_data in file_info.items():
+            # Keep reference to file_name for later
+            temp_list.append((file_name, bill_id, bill_data))
+    
+    # Sort the list by billing dates
+    temp_list.sort(key=lambda x: (x[2].parsed_bill['billing_period_start_date'],x[2].parsed_bill['billing_period_end_date']))
+
+    # Filter the list
+    temp_list = filter_by_last_12_months(temp_list)
+
+    # Updare res 
+    sorted_res = {}
+    for file_name, bill_id, bill_data  in temp_list:
+        sorted_res.update({file_name:{bill_id: bill_data}}) 
+    
+    # Convert billing period values back to strings
+    sorted_res = convert_back_to_str(sorted_res)
+
+    print(sorted_res)
+    return ParseBillResponse(data=sorted_res)
 
 def parse_bill(text, bill_schema, template):
     """

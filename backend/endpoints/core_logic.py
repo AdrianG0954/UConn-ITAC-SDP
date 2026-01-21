@@ -70,7 +70,7 @@ async def parse_bills(req: Dict, idempotency_key: str = Header(alias="Idempotenc
             task = asyncio.create_task(multithread(req))
             idempotency_map[idempotency_key] = task
     try:
-        res = await idempotency_map[idempotency_key]
+        res = await idempotency_map[idempotency_key] 
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
