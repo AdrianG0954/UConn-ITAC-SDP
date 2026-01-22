@@ -103,12 +103,11 @@ def filter_bills(res: dict):
                                   x[2].parsed_bill['billing_period_end_date']))
 
     # Filter the list
-    first_bill = temp_list[0][2]
-    filter_by_last_12_months(first_bill, temp_list)
+    filterd_list = filter_by_last_12_months(temp_list)
 
     # Recreate res with filtered bills
     sorted_res = {}
-    for file_name, bill_id, bill_data  in temp_list:
+    for file_name, bill_id, bill_data  in filterd_list:
         # Convert billing period values back to strings
         convert_back_to_str(bill_data)
         if file_name not in sorted_res:

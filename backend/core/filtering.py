@@ -1,36 +1,13 @@
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
+from backend.endpoints.schemas import ParsedBillData
 
-import os 
-import json 
-
-def load_jsons(json_dir: str):
-    """ 
-    Loads in jsons from Truth folder 
-    
-    Args:
-        json_dir: String containing json directory path
-    
-    Returns:
-        List contaning all jsons      
-    """
-
-    json_list = []
-    # Walk for Json directory paty and load in json file
-    for dirpath, dirnames, filenames in os.walk(json_dir):
-        for file in filenames:
-            if file.endswith(".json"):
-                with open(f'{dirpath}/{file}', 'r') as f:
-                    json_file = json.load(f) 
-                    json_list.append(json_file)
-    return json_list
-
-def convert_to_date_objects(bill_data: dict):
+def convert_to_date_objects(bill_data: ParsedBillData):
     """ 
     Converts billing period dates to datetime.date objects
     
     Args:
-        data: Dictionary containing LLM outputs 
+        bill_data: ParsedBillData object containing LLM output
     
     Returns:
         None (Mutates bill_data in place with billing period values as datetime.date objects
@@ -41,15 +18,15 @@ def convert_to_date_objects(bill_data: dict):
     bill_data.parsed_bill['billing_period_end_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y").date()
 
 
-def filter_by_last_12_months(data: list):
+def filter_by_last_12_months(data: list[tuple[str,str,ParsedBillData]]):
     """ 
     Filters data by last 12 months
     
     Args:
-        data: Sorted list containing LLM outputs
+        data: Sorted list containing tuple if pdf_name, bil_id and ParssedBillData object containing the bill data
     
     Returns:
-        None (Mutates in place list containing bills from last 12 months)
+        Filtered list
     """
 
     
@@ -74,15 +51,15 @@ def filter_by_last_12_months(data: list):
             right_idx = mid_idx - 1
     
     # Return filtered data
-    data = data[0:boundary_idx]
+    return data[0:boundary_idx]
     
 
-def convert_back_to_str(bill_data: dict):
+def convert_back_to_str(bill_data: ParsedBillData):
     """ 
     Convert billing period related keys back to strings
     
     Args:
-        bill_data: Dictionary containing LLM outputs 
+        bill_data: ParsedBillData object containing LLM output
     
     Returns:
         None (Mutates bill_data in place with billing period values back to string type
@@ -91,18 +68,3 @@ def convert_back_to_str(bill_data: dict):
     # Convert billing_period_start_date to date objects for comparing 
     bill_data.parsed_bill['billing_period_start_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y")
     bill_data.parsed_bill['billing_period_end_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y")
-    
-  
-               
-       
-if __name__ == '__main__':
-    json_list = load_jsons(json_dir='Truth/Gas')
-    convert_to_date_objects(json_list)
-    json_list.sort(key=lambda x: (x['billing_period_start_date'],x['billing_period_end_date']))
-    json_list=filter_by_last_12_months(json_list=json_list)  
-    # For debugging purposes
-    convert_back_to_str(json_list=json_list)
-
-    for j in json_list:
-        #print(json.dumps(j, indent=5))
-        print({'billing_period_start_date': j['billing_period_start_date'], 'billing_period_end_date': j['billing_period_end_date']})
