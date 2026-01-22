@@ -66,32 +66,56 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
             except Exception as e:
                 res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, parsed_bill=str(e))
     
-    # Convert billing period values to date objects
-    res = convert_to_date_objects(res)
+    # Filter the bills
+    res = filter_bills(res)
+  
+    return ParseBillResponse(data=res)
+
+def filter_bills(res: dict):
+    """
+    Uses functions from filtering.py to filter bills to last 12 months
+
+    Input: Dictionary containing the bills
+    
+    Returns: Dictionary containing filtered bills
+    
+      TODO:
+        - implement error handling for failed requests
+    """
 
     # Create list to store references to file_name, bill_id and the bill_data
+    # NOTE: Need list for binary search so in order to be able to do that and keep original structure we use a list that
+    #       holds tuples where 0th element is pdf_name, 1th element is bill_id, and 2nd element is the bill data which is a 
+    #       ParsedBillData object
     temp_list = []
     for file_name, file_info in res.items():
         for bill_id, bill_data in file_info.items():
-            # Keep reference to file_name for later
+            # TODO Need to get rid of or do more with errors
+            if bill_data.error:
+                continue
+            # Convert billing period values to date objects
+            convert_to_date_objects(bill_data)
+            # Keep reference to file_name and bill_id for rebuilding later
             temp_list.append((file_name, bill_id, bill_data))
     
     # Sort the list by billing dates
-    temp_list.sort(key=lambda x: (x[2].parsed_bill['billing_period_start_date'],x[2].parsed_bill['billing_period_end_date']))
+    temp_list.sort(key=lambda x: (x[2].parsed_bill['billing_period_start_date'],
+                                  x[2].parsed_bill['billing_period_end_date']))
 
     # Filter the list
-    temp_list = filter_by_last_12_months(temp_list)
+    first_bill = temp_list[0][2]
+    filter_by_last_12_months(first_bill, temp_list)
 
-    # Updare res 
+    # Recreate res with filtered bills
     sorted_res = {}
     for file_name, bill_id, bill_data  in temp_list:
-        sorted_res.update({file_name:{bill_id: bill_data}}) 
-    
-    # Convert billing period values back to strings
-    sorted_res = convert_back_to_str(sorted_res)
+        # Convert billing period values back to strings
+        convert_back_to_str(bill_data)
+        if file_name not in sorted_res:
+            sorted_res[file_name] = {}
+        sorted_res[file_name][bill_id] = bill_data
 
-    print(sorted_res)
-    return ParseBillResponse(data=sorted_res)
+    return sorted_res
 
 def parse_bill(text, bill_schema, template):
     """

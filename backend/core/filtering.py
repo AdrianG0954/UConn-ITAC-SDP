@@ -25,7 +25,7 @@ def load_jsons(json_dir: str):
                     json_list.append(json_file)
     return json_list
 
-def convert_to_date_objects(data: dict):
+def convert_to_date_objects(bill_data: dict):
     """ 
     Converts billing period dates to datetime.date objects
     
@@ -33,16 +33,13 @@ def convert_to_date_objects(data: dict):
         data: Dictionary containing LLM outputs 
     
     Returns:
-        Dictionary containing LLM outputs with billing period values as datetime.date objects     
+        None (Mutates bill_data in place with billing period values as datetime.date objects
     """
     
     # Convert billing_period_start_date to date objects for comparing 
-    for file_name, file_info in data.items():
-            for bill_id, bill_data in file_info.items():
-                bill_data.parsed_bill['billing_period_start_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y").date()
-                bill_data.parsed_bill['billing_period_end_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y").date()
+    bill_data.parsed_bill['billing_period_start_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y").date()
+    bill_data.parsed_bill['billing_period_end_date'] = datetime.strptime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y").date()
 
-    return data 
 
 def filter_by_last_12_months(data: list):
     """ 
@@ -52,14 +49,10 @@ def filter_by_last_12_months(data: list):
         data: Sorted list containing LLM outputs
     
     Returns:
-        List containing bills from last 12 months  
+        None (Mutates in place list containing bills from last 12 months)
     """
 
-    # Error handling 
-    if data is None:
-        return
     
-
     # Get most recent bill
     start_date = data[0][2].parsed_bill['billing_period_start_date']
     
@@ -81,26 +74,25 @@ def filter_by_last_12_months(data: list):
             right_idx = mid_idx - 1
     
     # Return filtered data
-    return data[0:boundary_idx]
+    data = data[0:boundary_idx]
     
 
-def convert_back_to_str(data: dict):
+def convert_back_to_str(bill_data: dict):
     """ 
     Convert billing period related keys back to strings
     
     Args:
-        data: data: Dictionary containing LLM outputs 
+        bill_data: Dictionary containing LLM outputs 
     
     Returns:
-        Dictionary containing LLM outputs with billing period values back to string type
+        None (Mutates bill_data in place with billing period values back to string type
     """
     
     # Convert billing_period_start_date to date objects for comparing 
-    for file_name, file_info in data.items():
-            for bill_id, bill_data in file_info.items():
-                bill_data.parsed_bill['billing_period_start_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y")
-                bill_data.parsed_bill['billing_period_end_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y")
-    return data
+    bill_data.parsed_bill['billing_period_start_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_start_date'], "%m/%d/%Y")
+    bill_data.parsed_bill['billing_period_end_date'] = datetime.strftime(bill_data.parsed_bill['billing_period_end_date'], "%m/%d/%Y")
+    
+  
                
        
 if __name__ == '__main__':
