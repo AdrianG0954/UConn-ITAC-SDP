@@ -10,6 +10,7 @@ class ProcessJobResponse(RootModel[Dict[str, ProcessPdfResponse]]):
 
 class ParsedBillData(BaseModel):
     error: bool
+    bill_type : str
     retryable: bool
     parsed_bill: Dict[str, Any] | str
 

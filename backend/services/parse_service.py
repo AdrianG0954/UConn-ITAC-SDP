@@ -44,7 +44,7 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
                     bill_schema, bill_template = determine_bill_schema(bill_type)         
                 except Exception as e:
                     # if we allow editing bill type, we can allow retry here.
-                    res[file_name][bill_id] = ParsedBillData(error=True, retryable=False, parsed_bill=str(e))
+                    res[file_name][bill_id] = ParsedBillData(error=True, bill_type=bill_type, retryable=False, parsed_bill=str(e))
                     continue
                 
                 # fetch pdf (mock object storage with local directory)
@@ -54,19 +54,19 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
                 text = process_pdf(pdf_path, pages=splits)
                 
                 future = ex.submit(parse_bill, text, bill_schema, bill_template)
-                future_to_metadata[future] = (file_name, bill_id)
+                future_to_metadata[future] = (file_name, bill_id, bill_type)
                 futures.append(future)
         
         for f in as_completed(futures):
-            file_name, bill_id = future_to_metadata[f]
+            file_name, bill_id, bill_type = future_to_metadata[f]
             try:
                 parsedBill = f.result()
 
-                res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, parsed_bill=parsedBill)
+                res[file_name][bill_id] = ParsedBillData(error=False, bill_type=bill_type, retryable=False, parsed_bill=parsedBill)
             except Exception as e:
-                res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, parsed_bill=str(e))
+                res[file_name][bill_id] = ParsedBillData(error=True, bill_type=bill_type, retryable=True, parsed_bill=str(e))
     
-    # Filter the bills
+    # Filter the bills except if theres an error in which case res is returned unmodified
     res = filter_bills(res)
   
     return ParseBillResponse(data=res)
@@ -83,38 +83,44 @@ def filter_bills(res: dict):
         - implement error handling for failed requests
     """
 
-    # Create list to store references to file_name, bill_id and the bill_data
-    # NOTE: Need list for binary search so in order to be able to do that and keep original structure we use a list that
-    #       holds tuples where 0th element is pdf_name, 1th element is bill_id, and 2nd element is the bill data which is a 
-    #       ParsedBillData object
-    temp_list = []
+    # Create default dictionary to group bills by type and sort and filter their corresponding bills
+    filtered_data = defaultdict(list)
+
+    # Populate filtered_data but first make sure bill_data's date keys are converted to date objects
     for file_name, file_info in res.items():
-        for bill_id, bill_data in file_info.items():
-            # TODO Need to get rid of or do more with errors
-            if bill_data.error:
-                continue
-            # Convert billing period values to date objects
-            convert_to_date_objects(bill_data)
-            # Keep reference to file_name and bill_id for rebuilding later
-            temp_list.append((file_name, bill_id, bill_data))
+            for bill_id, bill_data in file_info.items():
+                # Return bills with error and don't filter
+                if bill_data.error:
+                    return res 
+                parsed_bill = bill_data.parsed_bill
+                convert_to_date_objects(parsed_bill)
+                filtered_data[bill_data.bill_type].append({"bill_data": bill_data,
+                                                            "parsed_bill": parsed_bill,
+                                                            "file_name": file_name, 
+                                                            "bill_id": bill_id})
+
+
+    # Create dictionary to hold the final schema to return which includes file_name and bill_id 
+    output = defaultdict(dict)
     
-    # Sort the list by billing dates
-    temp_list.sort(key=lambda x: (x[2].parsed_bill['billing_period_start_date'],
-                                  x[2].parsed_bill['billing_period_end_date']))
+    # Go through each bill type and sort and then filter the bills
+    for parsed_data in filtered_data.values():
+        parsed_data.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
+                                        x['parsed_bill']['billing_period_end_date']))
+        filter_by_last_12_months(parsed_data)
 
-    # Filter the list
-    filterd_list = filter_by_last_12_months(temp_list)
+        # Populate output dictionary with file_name and bill_id keys
+        for data in parsed_data:
+            file_name = data['file_name'] 
+            bill_id = data['bill_id']
+            parsed_bill = data['parsed_bill']
+            bill_data = data['bill_data']
+            convert_back_to_str(parsed_bill)
+            output[file_name][bill_id] = bill_data
+        
+   
 
-    # Recreate res with filtered bills
-    sorted_res = {}
-    for file_name, bill_id, bill_data  in filterd_list:
-        # Convert billing period values back to strings
-        convert_back_to_str(bill_data)
-        if file_name not in sorted_res:
-            sorted_res[file_name] = {}
-        sorted_res[file_name][bill_id] = bill_data
-
-    return sorted_res
+    return output
 
 def parse_bill(text, bill_schema, template):
     """
