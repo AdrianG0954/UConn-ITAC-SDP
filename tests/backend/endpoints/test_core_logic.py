@@ -145,6 +145,7 @@ class TestParseBillsEndpointHTTP:
                 "file.pdf": {
                     "Bill_0": ParsedBillData(
                         error=False,
+                        bill_type="gas",
                         retryable=False,
                         parsed_bill={}
                     )
