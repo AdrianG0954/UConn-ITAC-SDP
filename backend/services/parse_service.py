@@ -79,8 +79,6 @@ def filter_bills(res: dict):
     
     Returns: Dictionary containing filtered bills
     
-      TODO:
-        - implement error handling for failed requests
     """
 
     # Create default dictionary to group bills by type and sort and filter their corresponding bills
@@ -101,22 +99,22 @@ def filter_bills(res: dict):
 
 
     # Create dictionary to hold the final schema to return which includes file_name and bill_id 
-    output = defaultdict(dict)
+    output = defaultdict(lambda: defaultdict(dict))
     
     # Go through each bill type and sort and then filter the bills
-    for parsed_data in filtered_data.values():
-        parsed_data.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
+    for bill_type, parsed_list in filtered_data.items():
+        parsed_list.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
                                         x['parsed_bill']['billing_period_end_date']))
-        filter_by_last_12_months(parsed_data)
+        filter_by_last_12_months(parsed_list)
 
         # Populate output dictionary with file_name and bill_id keys
-        for data in parsed_data:
+        for data in parsed_list:
             file_name = data['file_name'] 
             bill_id = data['bill_id']
             parsed_bill = data['parsed_bill']
             bill_data = data['bill_data']
             convert_back_to_str(parsed_bill)
-            output[file_name][bill_id] = bill_data
+            output[bill_type][file_name][bill_id] = bill_data
         
    
 

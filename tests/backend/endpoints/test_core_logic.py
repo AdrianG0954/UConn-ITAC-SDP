@@ -142,6 +142,7 @@ class TestParseBillsEndpointHTTP:
         
         mock_response = ParseBillResponse(
             data={
+                "gas":{
                 "file.pdf": {
                     "Bill_0": ParsedBillData(
                         error=False,
@@ -149,6 +150,7 @@ class TestParseBillsEndpointHTTP:
                         retryable=False,
                         parsed_bill={}
                     )
+                }
                 }
             }
         )
@@ -163,7 +165,7 @@ class TestParseBillsEndpointHTTP:
             )
             data = response.json()
             
-            split_data = data["data"]["file.pdf"]["Bill_0"]
+            split_data = data["data"]["gas"]["file.pdf"]["Bill_0"]
             assert "error" in split_data
             assert "retryable" in split_data
             assert "parsed_bill" in split_data
