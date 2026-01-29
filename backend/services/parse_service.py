@@ -37,14 +37,14 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
         for file_name, file_info in jobs.items():
             for bill_id, bill_data in file_info.items():
                 splits = bill_data['split']
-                bill_type = bill_data['bill_type']['name']
+                bill_type = bill_data['bill_type']
 
                 try:
                     bill_type = UtilityType(bill_type)
                     bill_schema, bill_template = determine_bill_schema(bill_type)         
                 except Exception as e:
                     # if we allow editing bill type, we can allow retry here.
-                    res[file_name][bill_id] = ParsedBillData(error=True, bill_type=bill_type, retryable=False, parsed_bill=str(e))
+                    res[file_name][bill_id] = ParsedBillData(error=True, retryable=False, bill_type=bill_type.name, parsed_bill=str(e))
                     continue
                 
                 # fetch pdf (mock object storage with local directory)
@@ -62,10 +62,10 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
             try:
                 parsedBill = f.result()
 
-                res[file_name][bill_id] = ParsedBillData(error=False, bill_type=bill_type, retryable=False, parsed_bill=parsedBill)
+                res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, bill_type=bill_type, parsed_bill=parsedBill)
             except Exception as e:
-                res[file_name][bill_id] = ParsedBillData(error=True, bill_type=bill_type, retryable=True, parsed_bill=str(e))
-    
+                res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, bill_type=bill_type, parsed_bill=str(e))
+
     # Filter the bills except if theres an error in which case res is returned unmodified
     res = filter_bills(res)
   
@@ -116,8 +116,6 @@ def filter_bills(res: dict):
             convert_back_to_str(parsed_bill)
             output[file_name][bill_id] = bill_data
         
-   
-
     return output
 
 def parse_bill(text, bill_schema, template):
