@@ -15,5 +15,4 @@ class ParsedBillData(BaseModel):
     parsed_bill: Dict[str, Any] | str
 
 class ParseBillResponse(BaseModel):
-    data: Dict[str,Dict[str, Dict[str, ParsedBillData]]] 
-
+    data: Dict[str, Dict[str, ParsedBillData]]  

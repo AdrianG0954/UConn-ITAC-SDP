@@ -99,10 +99,10 @@ def filter_bills(res: dict):
 
 
     # Create dictionary to hold the final schema to return which includes file_name and bill_id 
-    output = defaultdict(lambda: defaultdict(dict))
+    output = defaultdict(dict)
     
     # Go through each bill type and sort and then filter the bills
-    for bill_type, parsed_list in filtered_data.items():
+    for parsed_list in filtered_data.values():
         parsed_list.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
                                         x['parsed_bill']['billing_period_end_date']))
         filter_by_last_12_months(parsed_list)
@@ -114,7 +114,7 @@ def filter_bills(res: dict):
             parsed_bill = data['parsed_bill']
             bill_data = data['bill_data']
             convert_back_to_str(parsed_bill)
-            output[bill_type][file_name][bill_id] = bill_data
+            output[file_name][bill_id] = bill_data
         
    
 
