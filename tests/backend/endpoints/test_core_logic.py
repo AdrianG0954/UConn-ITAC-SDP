@@ -13,14 +13,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.endpoints.core_logic import app
-from backend.endpoints.schemas import ProcessPdfResponse, ParseBillResponse, ParsedBillData, ProcessJobResponse
+from backend.endpoints.schemas import (
+    ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
+    BillInfo, BillType, BillInfoRequest
+)
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
 @pytest.fixture
 def client():
     return TestClient(app)
-
 
 @pytest.fixture
 def mock_pdf_content():
@@ -29,10 +31,10 @@ def mock_pdf_content():
 class TestCreateJobEndpointHTTP:        
     def test_handles_multiple_files(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
-            mock_pipeline.return_value = {
-                "file1.pdf": {"error": False, "data": {}},
-                "file2.pdf": {"error": False, "data": {}}
-            }
+            mock_pipeline.return_value = JobResponse(data={
+                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
+                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+            })
             
             response = client.post(
                 "/job",
@@ -44,12 +46,15 @@ class TestCreateJobEndpointHTTP:
             
             assert response.status_code == 207
             data = response.json()
-            assert "file1.pdf" in data
-            assert "file2.pdf" in data
+            assert "data" in data
+            assert "file1.pdf" in data["data"]
+            assert "file2.pdf" in data["data"]
     
     def test_response_structure_has_required_fields(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
-            mock_pipeline.return_value = {"test.pdf": {"error": False, "data": {}}}
+            mock_pipeline.return_value = JobResponse(data={
+                "test.pdf": ClassifyPdfResponse(error=False, info={})
+            })
             
             response = client.post(
                 "/job",
@@ -57,9 +62,10 @@ class TestCreateJobEndpointHTTP:
             )
             
             data = response.json()
-            assert "error" in data["test.pdf"]
-            assert isinstance(data["test.pdf"]["error"], bool)
-            assert "data" in data["test.pdf"]
+            assert "data" in data
+            assert "error" in data["data"]["test.pdf"]
+            assert isinstance(data["data"]["test.pdf"]["error"], bool)
+            assert "info" in data["data"]["test.pdf"]
     
     def test_returns_500_with_detail(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
@@ -78,8 +84,8 @@ class TestParseBillsEndpointHTTP:
         request_data = {
             "file.pdf": {
                 "Bill_0": {
-                    "split": (0, 1),
-                    "bill_type": {"name": "electricity", "confidence": 0.9}
+                    "split": [0, 1],
+                    "bill_type": "electricity"
                 }
             }
         }
@@ -98,8 +104,8 @@ class TestParseBillsEndpointHTTP:
         request_data = {
             "file.pdf": {
                 "Bill_0": {
-                    "split": (0, 1),
-                    "bill_type": {"name": "electricity", "confidence": 0.9}
+                    "split": [0, 1],
+                    "bill_type": "electricity"
                 }
             }
         }
@@ -112,8 +118,8 @@ class TestParseBillsEndpointHTTP:
         request_data = {
             "file.pdf": {
                 "Bill_0": {
-                    "split": (0, 1),
-                    "bill_type": {"name": "electricity", "confidence": 0.9}
+                    "split": [0, 1],
+                    "bill_type": "electricity"
                 }
             }
         }
@@ -134,8 +140,8 @@ class TestParseBillsEndpointHTTP:
         request_data = {
             "file.pdf": {
                 "Bill_0": {
-                    "split": (0, 1),
-                    "bill_type": {"name": "gas", "confidence": 0.85}
+                    "split": [0, 1],
+                    "bill_type": "gas"
                 }
             }
         }
@@ -146,6 +152,7 @@ class TestParseBillsEndpointHTTP:
                     "Bill_0": ParsedBillData(
                         error=False,
                         retryable=False,
+                        bill_type="gas",
                         parsed_bill={}
                     )
                 }
@@ -166,3 +173,92 @@ class TestParseBillsEndpointHTTP:
             assert "error" in split_data
             assert "retryable" in split_data
             assert "parsed_bill" in split_data
+            assert "bill_type" in split_data
+
+class TestParseBillRequestValidation:
+    """Test ParsedBillRequest schema validation - these actually test FastAPI validation"""
+    
+    def test_valid_parse_request_structure(self, client):
+        """Test valid parse request with correct schema"""
+        request_data = {
+            "file.pdf": {
+                "Bill_0": {
+                    "split": [0, 2],
+                    "bill_type": "electricity"
+                }
+            }
+        }
+        
+        with patch('backend.endpoints.core_logic.multithread', new_callable=AsyncMock) as mock_multithread:
+            mock_multithread.return_value = ParseBillResponse(data={})
+            
+            response = client.post(
+                "/parse",
+                json=request_data,
+                headers={"Idempotency-Key": "test-schema-1"}
+            )
+            
+            assert response.status_code == 207
+    
+    def test_invalid_parse_request_missing_field(self, client):
+        """Test parse request rejects missing bill_type"""
+        request_data = {
+            "file.pdf": {
+                "Bill_0": {
+                    "split": [0, 2]
+                    # Missing bill_type
+                }
+            }
+        }
+        
+        response = client.post(
+            "/parse",
+            json=request_data,
+            headers={"Idempotency-Key": "test-schema-2"}
+        )
+        
+        assert response.status_code == 422  # Unprocessable Entity
+        error_detail = response.json()
+        assert "detail" in error_detail
+    
+    def test_invalid_parse_request_wrong_bill_type_format(self, client):
+        """Test parse request rejects bill_type as object instead of string"""
+        request_data = {
+            "file.pdf": {
+                "Bill_0": {
+                    "split": [0, 2],
+                    "bill_type": {"name": "electricity", "confidence": 1.0}  # Wrong: should be string
+                }
+            }
+        }
+        
+        response = client.post(
+            "/parse",
+            json=request_data,
+            headers={"Idempotency-Key": "test-schema-3"}
+        )
+        
+        assert response.status_code == 422
+        error_detail = response.json()
+        assert "detail" in error_detail
+    
+    def test_invalid_parse_request_wrong_split_type(self, client):
+        """Test parse request rejects split as string instead of array"""
+        request_data = {
+            "file.pdf": {
+                "Bill_0": {
+                    "split": "0-2",  # Wrong: should be array
+                    "bill_type": "electricity"
+                }
+            }
+        }
+        
+        response = client.post(
+            "/parse",
+            json=request_data,
+            headers={"Idempotency-Key": "test-schema-5"}
+        )
+        
+        assert response.status_code == 422
+        error_detail = response.json()
+        assert "detail" in error_detail

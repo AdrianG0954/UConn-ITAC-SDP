@@ -4,7 +4,8 @@ from time import sleep
 from pprint import pprint
 
 
-from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE, MODEL
+from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
+from backend.core.config import MODEL
 from backend.models.schemas import ElectricityBill, GasBill, WaterBill, ElectricityBillJson
 from backend.integration.measure_accuracy import gather_truth
 

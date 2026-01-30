@@ -17,11 +17,11 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-"""
+def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
+    """
     Returns:
     A dict mapping bills to their page split, text, and type. (to return to user)
-"""
-def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
+    """
     doc = pymupdf.open(pdf_path)
     dpi, max_dimensions = 300, 1500
 
@@ -154,7 +154,16 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
             text += " ".join(ocr_result) + "\n"
     return text
 
-"""
+def determine_bill_split(
+        page_text: str,
+        start_page: int,
+        curr_page: int,
+        prev_account_number: Optional[str],
+        prev_amount_due: Optional[str],
+        prev_page_numbers: Optional[tuple[int, int]],
+        prev_statement_date: Optional[datetime.date]
+) -> tuple[Optional[tuple], Optional[str], Optional[str], Optional[tuple[int, int]], Optional[datetime.date]]:
+    """
     Returns a tuple indicating the start and end page of the bill.
     None is returned if no bill boundary is detected.
 
@@ -166,16 +175,7 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
 
     Returns:
     - tuple containing split info, and found data to update prev variables
-"""
-def determine_bill_split(
-        page_text: str,
-        start_page: int,
-        curr_page: int,
-        prev_account_number: Optional[str],
-        prev_amount_due: Optional[str],
-        prev_page_numbers: Optional[tuple[int, int]],
-        prev_statement_date: Optional[datetime.date]
-) -> tuple[Optional[tuple], Optional[str], Optional[str], Optional[tuple[int, int]], Optional[datetime.date]]:
+    """
     page_numbers = find_page_numbers(page_text)
     amount_due = find_amount_due(page_text)
     account_number = find_account_number(page_text)
