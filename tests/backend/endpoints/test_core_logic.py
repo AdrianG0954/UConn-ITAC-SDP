@@ -65,7 +65,12 @@ class TestCreateJobEndpointHTTP:
             assert "data" in data
             assert "error" in data["data"]["test.pdf"]
             assert isinstance(data["data"]["test.pdf"]["error"], bool)
-            assert "info" in data["data"]["test.pdf"]
+            # Check that either info or error_message is present based on error status
+            test_pdf_data = data["data"]["test.pdf"]
+            if test_pdf_data["error"]:
+                assert "error_message" in test_pdf_data
+            else:
+                assert "info" in test_pdf_data
     
     def test_returns_500_with_detail(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
@@ -172,8 +177,12 @@ class TestParseBillsEndpointHTTP:
             split_data = data["data"]["file.pdf"]["Bill_0"]
             assert "error" in split_data
             assert "retryable" in split_data
-            assert "parsed_bill" in split_data
             assert "bill_type" in split_data
+            # Check that either parsed_bill or error_message is present based on error status
+            if split_data["error"]:
+                assert "error_message" in split_data
+            else:
+                assert "parsed_bill" in split_data
 
 class TestParseBillRequestValidation:
     """Test ParsedBillRequest schema validation - these actually test FastAPI validation"""

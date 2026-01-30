@@ -36,14 +36,14 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
         for file_name, file_info in jobs.items():
             for bill_id, bill_data in file_info.items():
                 splits = bill_data['split']
-                bill_type = bill_data['bill_type']
+                bill_type = bill_data['bill_type'].lower()
 
                 try:
                     bill_type_enum = UtilityType(bill_type)
                     bill_schema, bill_template = determine_bill_schema(bill_type_enum)
                 except Exception as e:
                     # if we allow editing bill type, we can allow retry here.
-                    res[file_name][bill_id] = ParsedBillData(error=True, retryable=False, bill_type=bill_type, parsed_bill=str(e))
+                    res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=False, bill_type=bill_type)
                     continue
 
                 # fetch pdf (mock object storage with local directory)
@@ -63,7 +63,7 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
 
                 res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, bill_type=bill_type_str, parsed_bill=parsedBill)
             except Exception as e:
-                res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, bill_type=bill_type_str, parsed_bill=str(e))
+                res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=True, bill_type=bill_type_str)
 
     return ParseBillResponse(data=res)
 

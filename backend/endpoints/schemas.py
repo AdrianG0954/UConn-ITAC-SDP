@@ -20,7 +20,8 @@ class BillInfo(BaseModel):
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
     error: bool
-    info: Dict[str, BillInfo] | str  # Map of Bill_ID -> BillInfo, or error message string
+    error_message: str | None = None  # Only present when error=True
+    info: Dict[str, BillInfo] | None = None  # Map of Bill_ID -> BillInfo, only present when error=False
 
 
 class JobResponse(BaseModel):
@@ -43,9 +44,10 @@ class ParsedBillRequest(RootModel[Dict[str, Dict[str, BillInfoRequest]]]):
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
     error: bool
+    error_message: str | None = None  # Only present when error=True
     retryable: bool
     bill_type: str
-    parsed_bill: Dict[str, Any] | str  # Structured data or error message
+    parsed_bill: Dict[str, Any] | None = None  # Structured data, only present when error=False
 
 
 class ParseBillResponse(BaseModel):

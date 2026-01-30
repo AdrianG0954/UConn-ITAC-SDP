@@ -8,7 +8,8 @@ from typing import Optional, Dict
 from pymupdf import Document
 
 from backend.core.config import get_ocr_client
-from backend.models.helpers import  determine_bill_type
+from backend.models.helpers import determine_bill_type
+from backend.endpoints.schemas import BillType, BillInfo
 from backend.core.helpers import (
     resize_image_if_needed, 
     find_amount_due, 
@@ -17,7 +18,7 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
+def process_pdf(pdf_path, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
     """
     Returns:
     A dict mapping bills to their page split, text, and type. (to return to user)
@@ -29,7 +30,7 @@ def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
         return extract_text_from_pages(doc, pages, dpi, max_dimensions)
     return extract_text_from_pdf(doc, dpi, max_dimensions)
 
-def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
+def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict[str, BillInfo]:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -72,15 +73,12 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
                                           prev_amount_due, prev_page_numbers, prev_statement_date)
         if split_info:
             page_start, page_end = split_info
-            bill_type, confidence = determine_bill_type(bill_text)
+            bill_type_enum, confidence = determine_bill_type(bill_text)
 
-            bill_splits[f"Bill_{len(bill_splits)}"] = {
-                    "split": (page_start, page_end),
-                    "bill_type": {
-                        "name": bill_type.name,
-                        "confidence": confidence
-                    },
-                }
+            bill_splits[f"Bill_{len(bill_splits)}"] = BillInfo(
+                split=(page_start, page_end),
+                bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
+            )
             start_page = curr_page
             bill_text = page_text
         else:
@@ -99,14 +97,11 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
 
     # capturing last bill 
     if bill_text.strip():
-        bill_type, confidence = determine_bill_type(bill_text)
-        bill_splits[f"Bill_{len(bill_splits)}"] = {
-                "split": (start_page, curr_page - 1),
-                "bill_type": {
-                    "name": bill_type.name,
-                    "confidence": confidence
-                }
-            }
+        bill_type_enum, confidence = determine_bill_type(bill_text)
+        bill_splits[f"Bill_{len(bill_splits)}"] = BillInfo(
+            split=(start_page, curr_page - 1),
+            bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
+        )
 
     return bill_splits
 

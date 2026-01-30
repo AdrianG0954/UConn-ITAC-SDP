@@ -33,13 +33,13 @@ def create_job_service(file_data_list: List[Tuple[str, bytes | None]]) -> JobRes
     
     for pdf_name, file_content in file_data_list:
         if file_content is None:
-            resp[pdf_name] = ClassifyPdfResponse(error=True, info="Invalid file content")
+            resp[pdf_name] = ClassifyPdfResponse(error=True, error_message="Invalid file content")
             continue
         
         # ignore already existing files for now (mock object storage with local directory)
         complete_path = Path(DIRECTORY) / pdf_name
         if complete_path.exists():
-            resp[pdf_name] = ClassifyPdfResponse(error=True, info="File already exists")
+            resp[pdf_name] = ClassifyPdfResponse(error=True, error_message="File already exists")
             continue
 
         with open(complete_path, "wb") as f:
@@ -53,8 +53,9 @@ def create_job_service(file_data_list: List[Tuple[str, bytes | None]]) -> JobRes
 def process_file(path: Path) -> ClassifyPdfResponse:
     try:
         res = process_pdf(path)
-        # process_pdf returns Dict[str, BillInfo] when pages param is None
+        
+        assert isinstance(res, dict), "Expected dict from process_pdf when pages=None"
         return ClassifyPdfResponse(error=False, info=res)
     except Exception as e:
         path.unlink(missing_ok=True)
-        return ClassifyPdfResponse(error=True, info=f"Processing failed: {str(e)}")
+        return ClassifyPdfResponse(error=True, error_message=f"Processing failed: {str(e)}")
