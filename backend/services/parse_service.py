@@ -65,58 +65,9 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
                 res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, bill_type=bill_type, parsed_bill=parsedBill)
             except Exception as e:
                 res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, bill_type=bill_type, parsed_bill=str(e))
-
-    # Filter the bills except if theres an error in which case res is returned unmodified
-    res = filter_bills(res)
   
     return ParseBillResponse(data=res)
 
-def filter_bills(res: dict):
-    """
-    Uses functions from filtering.py to filter bills to last 12 months
-
-    Input: Dictionary containing the bills
-    
-    Returns: Dictionary containing filtered bills
-    
-    """
-
-    # Create default dictionary to group bills by type and sort and filter their corresponding bills
-    filtered_data = defaultdict(list)
-
-    # Populate filtered_data but first make sure bill_data's date keys are converted to date objects
-    for file_name, file_info in res.items():
-            for bill_id, bill_data in file_info.items():
-                # Return bills with error and don't filter
-                if bill_data.error:
-                    return res 
-                parsed_bill = bill_data.parsed_bill
-                convert_to_date_objects(parsed_bill)
-                filtered_data[bill_data.bill_type].append({"bill_data": bill_data,
-                                                            "parsed_bill": parsed_bill,
-                                                            "file_name": file_name, 
-                                                            "bill_id": bill_id})
-
-
-    # Create dictionary to hold the final schema to return which includes file_name and bill_id 
-    output = defaultdict(dict)
-    
-    # Go through each bill type and sort and then filter the bills
-    for parsed_list in filtered_data.values():
-        parsed_list.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
-                                        x['parsed_bill']['billing_period_end_date']))
-        filter_by_last_12_months(parsed_list)
-
-        # Populate output dictionary with file_name and bill_id keys
-        for data in parsed_list:
-            file_name = data['file_name'] 
-            bill_id = data['bill_id']
-            parsed_bill = data['parsed_bill']
-            bill_data = data['bill_data']
-            convert_back_to_str(parsed_bill)
-            output[file_name][bill_id] = bill_data
-        
-    return output
 
 def parse_bill(text, bill_schema, template):
     """
