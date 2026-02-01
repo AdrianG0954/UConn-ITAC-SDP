@@ -24,13 +24,13 @@ def process_pdf(pdf_path, pages: tuple[int, int] | None = None) -> Dict[str, Bil
     A dict mapping bills to their page split, text, and type. (to return to user)
     """
     doc = pymupdf.open(pdf_path)
-    dpi, max_dimensions = 300, 1500
+    dpi = 300
 
     if pages:
-        return extract_text_from_pages(doc, pages, dpi, max_dimensions)
-    return extract_text_from_pdf(doc, dpi, max_dimensions)
+        return extract_text_from_pages(doc, pages, dpi)
+    return extract_text_from_pdf(doc, dpi)
 
-def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict[str, BillInfo]:
+def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, BillInfo]:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -52,31 +52,16 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
                 image_bytes = base_image["image"]     # the actual bytes
                 
                 image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                image = resize_image_if_needed(image, max_dimensions)
                 
                 img_array = np.array(image)
                 res = get_ocr_client().predict(img_array)[0]['rec_texts']
                 ocr_result.extend(res)
         else:
-            # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image = resize_image_if_needed(image, max_dimensions)
                 
             img_array = np.array(image)
-            print(img_array.shape)
-            a = get_ocr_client()
-            print(a)
-            try:
-                ocr_result = a.predict(img_array)
-            except Exception as e:
-                import traceback
-                traceback.print_exc()
-                raise
-         
-            print(ocr_result)
-            print(ocr_result[0])
-            print(ocr_result[0]['rec_texts'])
+            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
 
         page_text += " ".join(ocr_result) + "\n"
 
