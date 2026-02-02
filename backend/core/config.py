@@ -51,4 +51,4 @@ MODEL = "gpt-5-mini"
 
 # Constants 
 MAX_PDF_SIZE = 24000000 #mb
-MAX_UPLOAD_LIMIT = 14
+MAX_UPLOAD_LIMIT = 22
