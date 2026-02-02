@@ -36,7 +36,7 @@ def get_ocr_client():
     global _ocr_client
     if _ocr_client is None:
         _ocr_client = PaddleOCR(use_textline_orientation=True, text_rec_score_thresh=0.5,
-                                 text_det_limit_side_len = 1280, text_det_limit_type = "max", lang='en')
+                                 text_det_limit_side_len = 1500, text_det_limit_type = "max", lang='en')
     return _ocr_client
 
 # For backward compatibility - these work as module attributes
@@ -48,3 +48,7 @@ OCR_CLIENT = get_ocr_client
 BASE_DIR = Path(__file__).resolve().parent
 DIRECTORY = BASE_DIR / "../../mock_object_storage"
 MODEL = "gpt-5-mini"
+
+# Constants 
+MAX_PDF_SIZE = 24000000 #mb
+MAX_UPLOAD_LIMIT = 14

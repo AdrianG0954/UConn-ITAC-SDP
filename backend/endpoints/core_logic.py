@@ -10,8 +10,8 @@ from fastapi.responses import FileResponse, Response
 from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline
 from backend.services.filter_serice import start_filtering
-from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
-from backend.core.config import DIRECTORY, _process_pool_executor
+from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
+from backend.core.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -46,6 +46,14 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
     - each name of the uploaded pdf (as key)
     - value containing proposed page splits for that pdf and billtype for each split
     """
+
+    # Do some guard checking first
+    if len(files) > MAX_UPLOAD_LIMIT:
+        raise HTTPException(status_code=400, detail = f"Upload limit of {MAX_UPLOAD_LIMIT} reached")
+    for file in files:
+        if file.size > MAX_PDF_SIZE:
+            raise HTTPException(status_code=413, detail = f"{file.filename} exceeded Max pdf size of {MAX_PDF_SIZE}")
+
     try:
         res = await asyncio.create_task(run_ocr_pipeline(files))
         return res
@@ -81,8 +89,8 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
         async with lock:
             idempotency_map.pop(idempotency_key, None)
 
-@app.post("/filter", response_model = ParseBillResponse, status_code=207)
-async def filter_bills(parsed_bills: ParseBillResponse, idempotency_key: str = Header(alias="Idempotency-Key")):
+@app.post("/filter", response_model = FilterBillResponse, status_code=207)
+async def filter_bills(parsed_bills: FilterBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")):
     """
     Args:
     - req (ParseBillResponse): Reponse contaning all parsed bills with no errors

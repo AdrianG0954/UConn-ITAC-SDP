@@ -29,7 +29,6 @@ def filter_by_last_12_months(data: list[dict]):
         None (Mutates data in place where it filters data by slicing)
     """
 
-    
     # Get most recent bill
     start_date = data[0]['parsed_bill']['billing_period_start_date']
     

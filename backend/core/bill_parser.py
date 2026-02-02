@@ -11,7 +11,6 @@ from backend.core.config import get_ocr_client
 from backend.models.helpers import determine_bill_type
 from backend.endpoints.schemas import BillType, BillInfo
 from backend.core.helpers import (
-    resize_image_if_needed, 
     find_amount_due, 
     find_account_number, 
     find_page_numbers,
@@ -127,7 +126,6 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
                 image_bytes = base_image["image"]     # the actual bytes
                 
                 image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                image = resize_image_if_needed(image, max_dimensions=1500)
 
                 # Perform OCR on the image
                 img_array = np.array(image)
@@ -138,7 +136,6 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image = resize_image_if_needed(image, max_dimensions=max_dimensions)
 
             # Perform OCR on the image
             img_array = np.array(image)

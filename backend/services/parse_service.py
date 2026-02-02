@@ -95,9 +95,14 @@ def parse_bill(text, bill_schema, template):
         )
     except Exception as e:
         raise e
-    
-    # need to address refused responses here
+        
     if result.output_parsed is None:
-        raise Exception("Failed to parse bill")
+        # Inspect raw output for refusal
+        for item in result.output:
+            if item["type"] == "refusal":
+                raise Exception("Model refused to comply")
 
-    return json.loads(result.output_parsed.json())   
+        # Otherwise, it failed for some other reason
+        raise Exception("Model response could not be parsed")
+    else:
+        return json.loads(result.output_parsed.json())   
