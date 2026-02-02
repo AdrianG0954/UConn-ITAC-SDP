@@ -178,4 +178,3 @@ cython_debug/
 
 # Miscellaneous
 .DS_Store
-mock_object_storage/
