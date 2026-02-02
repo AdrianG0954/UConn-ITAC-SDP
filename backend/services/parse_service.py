@@ -36,14 +36,14 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
         for file_name, file_info in jobs.items():
             for bill_id, bill_data in file_info.items():
                 splits = bill_data['split']
-                bill_type = bill_data['bill_type']['name']
+                bill_type = bill_data['bill_type'].lower()
 
                 try:
-                    bill_type = UtilityType(bill_type)
-                    bill_schema, bill_template = determine_bill_schema(bill_type)
+                    bill_type_enum = UtilityType(bill_type)
+                    bill_schema, bill_template = determine_bill_schema(bill_type_enum)
                 except Exception as e:
                     # if we allow editing bill type, we can allow retry here.
-                    res[file_name][bill_id] = ParsedBillData(error=True, retryable=False, parsed_bill=str(e))
+                    res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=False, bill_type=bill_type)
                     continue
 
                 # fetch pdf (mock object storage with local directory)
@@ -53,17 +53,17 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
                 text = process_pdf(pdf_path, pages=splits)
 
                 future = ex.submit(parse_bill, text, bill_schema, bill_template)
-                future_to_metadata[future] = (file_name, bill_id)
+                future_to_metadata[future] = (file_name, bill_id, bill_type)
                 futures.append(future)
         
         for f in as_completed(futures):
-            file_name, bill_id = future_to_metadata[f]
+            file_name, bill_id, bill_type_str = future_to_metadata[f]
             try:
                 parsedBill = f.result()
 
-                res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, parsed_bill=parsedBill)
+                res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, bill_type=bill_type_str, parsed_bill=parsedBill)
             except Exception as e:
-                res[file_name][bill_id] = ParsedBillData(error=True, retryable=True, parsed_bill=str(e))
+                res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=True, bill_type=bill_type_str)
 
     return ParseBillResponse(data=res)
 

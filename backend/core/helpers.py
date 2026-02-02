@@ -5,14 +5,6 @@ import dateutil.parser
 from PIL import Image 
 from typing import Optional
 
-def resize_image_if_needed(image: Image.Image, max_dimensions: int = 1500) -> Image.Image: 
-    width, height = image.size
-    if width > max_dimensions or height > max_dimensions:
-        ratio = max_dimensions / max(width, height)
-        new_size = (int(width * ratio), int(height * ratio))
-        return image.resize(new_size, Image.Resampling.LANCZOS)
-    return image
-
 def find_amount_due(page_text: str) -> Optional[str]:
     keywords = [
         'total amount due', 'amount due', 'total due', 

@@ -8,28 +8,28 @@ from typing import Optional, Dict
 from pymupdf import Document
 
 from backend.core.config import get_ocr_client
-from backend.models.helpers import  determine_bill_type
+from backend.models.helpers import determine_bill_type
+from backend.endpoints.schemas import BillType, BillInfo
 from backend.core.helpers import (
-    resize_image_if_needed, 
     find_amount_due, 
     find_account_number, 
     find_page_numbers,
     find_bill_date
 )
 
-"""
+def process_pdf(pdf_path, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
+    """
     Returns:
     A dict mapping bills to their page split, text, and type. (to return to user)
-"""
-def process_pdf(pdf_path, pages: tuple[int, int] | None= None) -> Dict | str:
+    """
     doc = pymupdf.open(pdf_path)
-    dpi, max_dimensions = 300, 1500
+    dpi = 300
 
     if pages:
-        return extract_text_from_pages(doc, pages, dpi, max_dimensions)
-    return extract_text_from_pdf(doc, dpi, max_dimensions)
+        return extract_text_from_pages(doc, pages, dpi)
+    return extract_text_from_pdf(doc, dpi)
 
-def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions: int = 1500) -> Dict:
+def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, BillInfo]:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -51,7 +51,6 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
                 image_bytes = base_image["image"]     # the actual bytes
                 
                 image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                image = resize_image_if_needed(image, max_dimensions)
                 
                 img_array = np.array(image)
                 res = get_ocr_client().predict(img_array)[0]['rec_texts']
@@ -60,7 +59,6 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image = resize_image_if_needed(image, max_dimensions)
                 
             img_array = np.array(image)
             ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
@@ -72,15 +70,12 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
                                           prev_amount_due, prev_page_numbers, prev_statement_date)
         if split_info:
             page_start, page_end = split_info
-            bill_type, confidence = determine_bill_type(bill_text)
+            bill_type_enum, confidence = determine_bill_type(bill_text)
 
-            bill_splits[f"Bill_{len(bill_splits)}"] = {
-                    "split": (page_start, page_end),
-                    "bill_type": {
-                        "name": bill_type.name,
-                        "confidence": confidence
-                    },
-                }
+            bill_splits[f"Bill_{len(bill_splits)}"] = BillInfo(
+                split=(page_start, page_end),
+                bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
+            )
             start_page = curr_page
             bill_text = page_text
         else:
@@ -99,14 +94,11 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300, max_dimensions:
 
     # capturing last bill 
     if bill_text.strip():
-        bill_type, confidence = determine_bill_type(bill_text)
-        bill_splits[f"Bill_{len(bill_splits)}"] = {
-                "split": (start_page, curr_page - 1),
-                "bill_type": {
-                    "name": bill_type.name,
-                    "confidence": confidence
-                }
-            }
+        bill_type_enum, confidence = determine_bill_type(bill_text)
+        bill_splits[f"Bill_{len(bill_splits)}"] = BillInfo(
+            split=(start_page, curr_page - 1),
+            bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
+        )
 
     return bill_splits
 
@@ -135,7 +127,6 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
                 image_bytes = base_image["image"]     # the actual bytes
                 
                 image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                image = resize_image_if_needed(image, max_dimensions=1500)
 
                 # Perform OCR on the image
                 img_array = np.array(image)
@@ -146,7 +137,6 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image = resize_image_if_needed(image, max_dimensions=max_dimensions)
 
             # Perform OCR on the image
             img_array = np.array(image)
@@ -154,7 +144,16 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
             text += " ".join(ocr_result) + "\n"
     return text
 
-"""
+def determine_bill_split(
+        page_text: str,
+        start_page: int,
+        curr_page: int,
+        prev_account_number: Optional[str],
+        prev_amount_due: Optional[str],
+        prev_page_numbers: Optional[tuple[int, int]],
+        prev_statement_date: Optional[datetime.date]
+) -> tuple[Optional[tuple], Optional[str], Optional[str], Optional[tuple[int, int]], Optional[datetime.date]]:
+    """
     Returns a tuple indicating the start and end page of the bill.
     None is returned if no bill boundary is detected.
 
@@ -166,16 +165,7 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
 
     Returns:
     - tuple containing split info, and found data to update prev variables
-"""
-def determine_bill_split(
-        page_text: str,
-        start_page: int,
-        curr_page: int,
-        prev_account_number: Optional[str],
-        prev_amount_due: Optional[str],
-        prev_page_numbers: Optional[tuple[int, int]],
-        prev_statement_date: Optional[datetime.date]
-) -> tuple[Optional[tuple], Optional[str], Optional[str], Optional[tuple[int, int]], Optional[datetime.date]]:
+    """
     page_numbers = find_page_numbers(page_text)
     amount_due = find_amount_due(page_text)
     account_number = find_account_number(page_text)

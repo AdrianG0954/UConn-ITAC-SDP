@@ -9,10 +9,10 @@ import pandas as pd
 import pymupdf
 from pydantic import BaseModel
 
-from backend.core.bill_parser import extract_pdf_text
-from backend.models.prompts import MODEL
-from backend.utils.helpers import determine_bill_type
-from backend.core.config import OPENAI_CLIENT
+# from backend.core.bill_parser import extract_pdf_text
+from backend.core.config import MODEL
+from backend.models.helpers import determine_bill_type
+from backend.core.config import get_openai_client
 
 
 def get_bill_accuracy(jsonFile, bill) -> dict:
@@ -135,7 +135,8 @@ def gather_truth(truthPath: str, includeTypes: list) -> defaultdict:
                 pdfName = name
                 currPdf = os.path.join(root, name)
                 doc = pymupdf.open(currPdf)
-                finalText = extract_pdf_text(doc=doc)
+                # TODO: update 
+                # finalText = extract_pdf_text(doc=doc)
             elif name.endswith(".json"):
                 currTruth = os.path.join(root, name)
 
@@ -169,7 +170,7 @@ def measure_accuracy_parse_bill(text, bill_schema, template):
         - error handling for OpenAI request failures
     """
     start_time = time.time()
-    result = OPENAI_CLIENT.responses.parse(
+    result = get_openai_client().responses.parse(
         model=MODEL,
         input=[
             {"role": "system", "content": template},
