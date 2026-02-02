@@ -96,7 +96,7 @@ def parse_bill(text, bill_schema, template):
     except Exception as e:
         raise e
         
-    # Check for refusal case and i
+    # Check for refusal case
     if result.output_parsed is None:
         for item in result.output:
             if item["type"] == "refusal":
