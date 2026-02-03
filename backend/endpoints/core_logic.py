@@ -93,7 +93,7 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
 async def filter_bills(parsed_bills: FilterBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")):
     """
     Args:
-    - req (ParseBillResponse): Reponse contaning all parsed bills with no errors
+    - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
     
     Returns:
     - FilteredBillResponse: Response containing filtered parsed data 
@@ -107,7 +107,7 @@ async def filter_bills(parsed_bills: FilterBillRequest, idempotency_key: str = H
 
     async with lock:
         if idempotency_key not in idempotency_map:
-            # Convert Pydantic model to dict for the multithread function
+            # Convert Pydantic model to dict for the filtering function
             task = asyncio.create_task(start_filtering(parsed_bills.model_dump()))
             idempotency_map[idempotency_key] = task
     try:
