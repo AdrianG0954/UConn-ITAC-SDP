@@ -96,7 +96,7 @@ async def filter_bills(parsed_bills: FilterBillRequest, idempotency_key: str = H
     - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
     
     Returns:
-    - FilteredBillResponse: Response containing filtered parsed data 
+    - FilterBillResponse: Response containing filtered parsed data 
 
     TODO:
     - add idempotency key handling (same as above to handle duplicate requests)
