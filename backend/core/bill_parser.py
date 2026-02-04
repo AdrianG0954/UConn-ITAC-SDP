@@ -61,7 +61,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Bi
                 
             img_array = np.array(image)
             ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
-            print(ocr_result)
+            
         page_text += " ".join(ocr_result) + "\n"
 
         split_info, curr_amount_due, curr_account_number, curr_page_numbers, curr_statement_date = determine_bill_split(page_text.lower(), start_page, curr_page,
