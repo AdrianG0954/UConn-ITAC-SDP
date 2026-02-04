@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Literal
 
 # Schemas
 class ElectricityCharges(BaseModel):
@@ -27,6 +27,11 @@ class ElectricityBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
+class ElectricityBillResult(BaseModel):
+    status: Literal["success", "error"]
+    error: Optional[str] = None
+    data: Optional[ElectricityBill] = None
+
 class Costs(BaseModel):
     supply: Optional[float] = None
     sewer: Optional[float] = None
@@ -43,6 +48,11 @@ class WaterBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
+class WaterBillResult(BaseModel):
+    status: Literal["success", "error"]
+    error: Optional[str] = None
+    data: Optional[WaterBill] = None
+
 class GasBill(BaseModel):
     account_number: Optional[str] = None
     billing_period_start_date: Optional[str] = None
@@ -55,6 +65,10 @@ class GasBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
+class GasBillResult(BaseModel):
+    status: Literal["success", "error"]
+    error: Optional[str] = None
+    data: Optional[GasBill] = None
 
 # Batch schemas
 ElectricityBillJson = {

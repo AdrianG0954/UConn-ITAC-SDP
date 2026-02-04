@@ -80,10 +80,8 @@ def parse_bill(text, bill_schema, template):
 
     Returns:
         parsed bill data as per schema
-
-    TODO: 
-        - error handling for OpenAI request failures/refused responses
     """
+
     try:
         result = get_openai_client().responses.parse(
             model=MODEL,
@@ -93,16 +91,13 @@ def parse_bill(text, bill_schema, template):
             ],
             text_format=bill_schema
         )
+        # Check if openAI refused to parse and output an error message
+        output = result.output_parsed
+        if output.error:
+            raise ValueError(output.error)
     except Exception as e:
         raise e
-        
-    # Check for refusal case
-    if result.output_parsed is None:
-        for item in result.output:
-            if item["type"] == "refusal":
-                raise Exception("Model refused to comply")
-
-        # It failed for some other reason
-        raise Exception("Model response could not be parsed")
-    else:
-        return json.loads(result.output_parsed.json())   
+    
+    
+    return json.loads(output.data.json())
+    
