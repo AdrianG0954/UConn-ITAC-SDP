@@ -335,7 +335,6 @@ class TestParseBillRequestValidation:
         error_detail = response.json()
         assert "detail" in error_detail
 
-
 class TestFilterEndpointHTTP:    
     def test_returns_207(self, client):
         request_data = {

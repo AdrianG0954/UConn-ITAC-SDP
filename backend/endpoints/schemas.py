@@ -8,7 +8,6 @@ class BillType(BaseModel):
     name: str
     confidence: float
 
-
 # Job creation schemas
 
 class BillInfo(BaseModel):

@@ -13,6 +13,7 @@ from backend.services.filter_serice import start_filtering
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
 from backend.core.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
