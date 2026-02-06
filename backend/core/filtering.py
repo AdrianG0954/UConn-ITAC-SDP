@@ -67,3 +67,4 @@ def convert_back_to_str(parsed_bill: dict):
     # Convert billing_period_start_date to date objects for comparing 
     parsed_bill['billing_period_start_date'] = datetime.strftime(parsed_bill['billing_period_start_date'], "%m/%d/%Y")
     parsed_bill['billing_period_end_date'] = datetime.strftime(parsed_bill['billing_period_end_date'], "%m/%d/%Y")
+
