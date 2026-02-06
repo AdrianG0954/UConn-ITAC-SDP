@@ -23,7 +23,6 @@ def start_filtering(parsed_bills: dict):
                 filtered_data[bill_type].append({"parsed_bill": parsed_bill,
                                                             "file_name": file_name, 
                                                             "bill_id": bill_id})
-    print("1")
     # Create dictionary to hold the final schema to return which includes file_name and bill_id 
     output = defaultdict(dict)
 
@@ -32,7 +31,6 @@ def start_filtering(parsed_bills: dict):
         parsed_list.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
                                         x['parsed_bill']['billing_period_end_date']))
         filter_by_last_12_months(parsed_list)
-        print("2")
         # Populate output dictionary with file_name and bill_id keys
         for data in parsed_list:
             file_name = data['file_name'] 
