@@ -31,8 +31,6 @@ def get_batch_openai_client():
         _batch_openai_client = OpenAI(api_key=os.getenv("BATCH_API_KEY"))
     return _batch_openai_client
 
-# text_det_limit_side_len = 1280
-# text_det_limit_type = "max"
 def get_ocr_client():
     """Get or create the OCR client (lazy loaded)"""
     global _ocr_client
@@ -48,5 +46,5 @@ OCR_CLIENT = get_ocr_client
 
 # we are using a local directory as mock object storage (FOR NOW)
 BASE_DIR = Path(__file__).resolve().parent
-DIRECTORY = BASE_DIR / "../../mock_object_storage"
+DIRECTORY = BASE_DIR / "../mock_object_storage"
 MODEL = "gpt-5-mini"

@@ -1,0 +1,48 @@
+services:
+  minio:
+    image: minio/minio
+    restart: always
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+    # volumes:
+    #   - ./minio_data:/data
+    command: server /data --console-address ":9001"
+
+  database:
+    image: postgres:18.1-alpine
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # volumes: 
+    #   - sdp_test_db_data:/var/lib/postgresql # use defined volume 
+
+  backend:
+    restart: always
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      API_KEY: ${API_KEY}
+    depends_on:
+      - minio
+      - database
+    volumes:
+      - .:/app # only use for development
+
+# define named volumes (commenting out for testing)
+# volumes:
+#   sdp_test_db_data:

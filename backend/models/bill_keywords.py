@@ -1,6 +1,6 @@
-from enum import Enum
+from enum import StrEnum
 
-class UtilityType(Enum):
+class UtilityType(StrEnum):
     ELECTRICITY = "electricity"
     WATER = 'water'
     GAS = 'gas'

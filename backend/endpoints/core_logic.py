@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
-from backend.core.config import DIRECTORY, _process_pool_executor
+from backend.config import DIRECTORY, _process_pool_executor
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

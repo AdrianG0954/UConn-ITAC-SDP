@@ -10,9 +10,9 @@ import pymupdf
 from pydantic import BaseModel
 
 # from backend.core.bill_parser import extract_pdf_text
-from backend.core.config import MODEL
+from backend.config import MODEL
 from backend.models.helpers import determine_bill_type
-from backend.core.config import get_openai_client
+from backend.config import get_openai_client
 
 
 def get_bill_accuracy(jsonFile, bill) -> dict:

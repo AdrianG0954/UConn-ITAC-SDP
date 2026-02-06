@@ -1,21 +1,17 @@
 from pydantic import BaseModel, RootModel
 from typing import Dict, Any
 
-# Shared schemas
+# Job creation schemas
 
 class BillType(BaseModel):
-    """Bill type with classification confidence (used in responses)"""
+    """Bill type with classification confidence"""
     name: str
     confidence: float
 
-
-# Job creation schemas
-
 class BillInfo(BaseModel):
-    """Bill information with type and confidence (used in classification responses)"""
+    """Bill information with type and confidence"""
     split: tuple[int, int]
     bill_type: BillType
-
 
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
@@ -23,11 +19,9 @@ class ClassifyPdfResponse(BaseModel):
     error_message: str | None = None  # Only present when error=True
     info: Dict[str, BillInfo] | None = None  # Map of Bill_ID -> BillInfo, only present when error=False
 
-
 class JobResponse(BaseModel):
-    """Response for a job containing multiple PDF classification results"""
+    """Response for a job"""
     data: Dict[str, ClassifyPdfResponse]  # Map of filename -> ClassifyPdfResponse
-
 
 # Bill parsing schemas
 
@@ -37,9 +31,8 @@ class BillInfoRequest(BaseModel):
     bill_type: str
 
 class ParsedBillRequest(RootModel[Dict[str, Dict[str, BillInfoRequest]]]):
-    """Allows no key to be present in the request"""
+    """RootModel allows no key to be present in the request"""
     pass
-
 
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
@@ -48,7 +41,6 @@ class ParsedBillData(BaseModel):
     retryable: bool
     bill_type: str
     parsed_bill: Dict[str, Any] | None = None  # Structured data, only present when error=False
-
 
 class ParseBillResponse(BaseModel):
     """Response containing parsed bill data """
