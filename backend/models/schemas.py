@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional, Literal
+from typing import Optional, Literal, Type
 
 # Schemas
 class ElectricityCharges(BaseModel):
@@ -27,11 +27,6 @@ class ElectricityBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
-class ElectricityBillResult(BaseModel):
-    status: Literal["success", "error"]
-    error: Optional[str] = None
-    data: Optional[ElectricityBill] = None
-
 class Costs(BaseModel):
     supply: Optional[float] = None
     sewer: Optional[float] = None
@@ -48,11 +43,6 @@ class WaterBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
-class WaterBillResult(BaseModel):
-    status: Literal["success", "error"]
-    error: Optional[str] = None
-    data: Optional[WaterBill] = None
-
 class GasBill(BaseModel):
     account_number: Optional[str] = None
     billing_period_start_date: Optional[str] = None
@@ -65,10 +55,26 @@ class GasBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
-class GasBillResult(BaseModel):
-    status: Literal["success", "error"]
-    error: Optional[str] = None
-    data: Optional[GasBill] = None
+# Result schemas
+def make_result_schema(data_model: Type[BaseModel]):
+    name = f"{data_model.__name__}Result"
+    return type(
+        name,
+        (BaseModel,),
+        {
+            "__annotations__": {
+                "status": Literal["success", "error"],
+                "error": Optional[str],
+                "data": Optional[data_model],
+            },
+            "status": "success",
+            "error": None,
+            "data": None
+        }
+    )
+ElectricityBillResult = make_result_schema(ElectricityBill)
+GasBillResult = make_result_schema(GasBill)
+WaterBillResult = make_result_schema(WaterBill)
 
 # Batch schemas
 ElectricityBillJson = {

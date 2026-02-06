@@ -9,6 +9,8 @@ from backend.models.bill_keywords import (
     water_bill_keywords,
     gas_bill_keywords,
 )
+from pydantic import BaseModel
+from typing import Optional, Literal, Type
 
 # sorted keywords for faster matching
 ELEC_KEYS = sorted(electricity_bill_keywords.keys(), key=len, reverse=True)

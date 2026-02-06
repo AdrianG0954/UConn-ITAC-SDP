@@ -9,10 +9,9 @@ from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline
-from backend.services.filter_serice import start_filtering
+from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
 from backend.core.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -91,34 +90,18 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
             idempotency_map.pop(idempotency_key, None)
 
 @app.post("/filter", response_model = FilterBillResponse, status_code=207)
-async def filter_bills(parsed_bills: FilterBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")):
+def filter_bills(parsed_bills: FilterBillRequest):
     """
     Args:
     - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
     
     Returns:
     - FilterBillResponse: Response containing filtered parsed data 
-
-    TODO:
-    - add idempotency key handling (same as above to handle duplicate requests)
     """
-
-    if not idempotency_key:
-        raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
-
-    async with lock:
-        if idempotency_key not in idempotency_map:
-            # Convert Pydantic model to dict for the filtering function
-            task = asyncio.create_task(start_filtering(parsed_bills.model_dump()))
-            idempotency_map[idempotency_key] = task
     try:
-        res = await idempotency_map[idempotency_key] 
-        return res
+        return start_filtering(parsed_bills.model_dump())
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    finally:
-        async with lock:
-            idempotency_map.pop(idempotency_key, None)
 
 @app.delete("/pdf/{pdf_name}")
 def delete_pdf(pdf_name: str):

@@ -2,7 +2,7 @@ from collections import defaultdict
 from backend.core.filtering import convert_back_to_str, convert_to_date_objects, filter_by_last_12_months
 from backend.endpoints.schemas import FinalParsedBillData, FilterBillResponse
 
-async def start_filtering(parsed_bills: dict):
+def start_filtering(parsed_bills: dict):
     """
     Uses functions from filtering.py to filter bills to last 12 months
 
@@ -11,7 +11,6 @@ async def start_filtering(parsed_bills: dict):
     Returns: Dictionary containing filtered bills
     
     """
- 
     # Create default dictionary to group bills by type and sort and filter their corresponding bills
     filtered_data = defaultdict(list)
 
@@ -24,7 +23,7 @@ async def start_filtering(parsed_bills: dict):
                 filtered_data[bill_type].append({"parsed_bill": parsed_bill,
                                                             "file_name": file_name, 
                                                             "bill_id": bill_id})
-
+    print("1")
     # Create dictionary to hold the final schema to return which includes file_name and bill_id 
     output = defaultdict(dict)
 
@@ -33,7 +32,7 @@ async def start_filtering(parsed_bills: dict):
         parsed_list.sort(key=lambda x: (x['parsed_bill']['billing_period_start_date'],
                                         x['parsed_bill']['billing_period_end_date']))
         filter_by_last_12_months(parsed_list)
-
+        print("2")
         # Populate output dictionary with file_name and bill_id keys
         for data in parsed_list:
             file_name = data['file_name'] 

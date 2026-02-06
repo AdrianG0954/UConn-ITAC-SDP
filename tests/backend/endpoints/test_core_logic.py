@@ -30,6 +30,61 @@ def client():
 def mock_pdf_content():
     return b"%PDF-1.4\ntest content\n%%EOF"
 
+@pytest.fixture
+def filter_request_data():
+    return  {
+            "file.pdf": {
+                "Bill_0": {
+                        "error": False,
+                        "error_message": None,
+                        "retryable": False,
+                        "bill_type": "electricity",
+                        "parsed_bill": {
+                            "billing_period_start_date": "12/01/2023",
+                            "billing_period_end_date": "01/03/2024",
+                            "monthly_usage": {
+                                "on_peak": 30960,
+                                "off_peak": 95040,
+                                "total": 126000
+                            },
+                            "total_demand_use_kw": 205.2,
+                            "total_demand_use_kva": None,
+                            "power_factor": None,
+                            "supply_charges": {
+                                "kwh": {
+                                "Supply (12/01/23-01/03/24)": 17551.8
+                            },
+                            "kw": None,
+                            "kva": None
+                        },
+                        "delivery_charges": {
+                        "kwh": {
+                            "Transmission Peak (12/01/23-01/03/24)": 1162.55,
+                            "Transmission Off-Peak (12/01/23-01/03/24)": 800.24,
+                            "Revenue Decoupling Peak (12/01/23-01/03/24)": 24.77,
+                            "Revenue Decoupling Off-Peak (12/01/23-01/03/24)": 76.03,
+                            "FMCC Charge Peak (12/01/23-01/03/24)": 184.52,
+                            "FMCC Charge Off-Peak (12/01/23-01/03/24)": 126.4,
+                            "Comb Public Benefit Chrg (12/01/23-01/03/24)": 919.8
+                        },
+                        "kw": {
+                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
+                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
+                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
+                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
+                        },
+                        "kva": None
+                        },
+                        "sales_tax": 1547.79,
+                        "late_fees": 1344.34,
+                        "fixed_fees": 270,
+                        "other_charges": None,
+                        "total_current_charges": 27416.73
+                        }
+                    }       
+            }
+    }
+
 class TestCreateJobEndpointHTTP:   
     def test_handles_file_upload_limit(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
@@ -336,189 +391,23 @@ class TestParseBillRequestValidation:
         assert "detail" in error_detail
 
 class TestFilterEndpointHTTP:    
-    def test_returns_207(self, client):
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                        "error": False,
-                        "error_message": None,
-                        "retryable": False,
-                        "bill_type": "electricity",
-                        "parsed_bill": {
-                            "billing_period_start_date": "12/01/2023",
-                            "billing_period_end_date": "01/03/2024",
-                            "monthly_usage": {
-                                "on_peak": 30960,
-                                "off_peak": 95040,
-                                "total": 126000
-                            },
-                            "total_demand_use_kw": 205.2,
-                            "total_demand_use_kva": None,
-                            "power_factor": None,
-                            "supply_charges": {
-                                "kwh": {
-                                "Supply (12/01/23-01/03/24)": 17551.8
-                            },
-                            "kw": None,
-                            "kva": None
-                        },
-                        "delivery_charges": {
-                        "kwh": {
-                            "Transmission Peak (12/01/23-01/03/24)": 1162.55,
-                            "Transmission Off-Peak (12/01/23-01/03/24)": 800.24,
-                            "Revenue Decoupling Peak (12/01/23-01/03/24)": 24.77,
-                            "Revenue Decoupling Off-Peak (12/01/23-01/03/24)": 76.03,
-                            "FMCC Charge Peak (12/01/23-01/03/24)": 184.52,
-                            "FMCC Charge Off-Peak (12/01/23-01/03/24)": 126.4,
-                            "Comb Public Benefit Chrg (12/01/23-01/03/24)": 919.8
-                        },
-                        "kw": {
-                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
-                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
-                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
-                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
-                        },
-                        "kva": None
-                        },
-                        "sales_tax": 1547.79,
-                        "late_fees": 1344.34,
-                        "fixed_fees": 270,
-                        "other_charges": None,
-                        "total_current_charges": 27416.73
-                        }
-                    }       
-            }
-        }
-        
-        with patch('backend.endpoints.core_logic.start_filtering', new_callable=AsyncMock) as mock_start_filtering:
+    def test_returns_207(self, client, filter_request_data):
+        with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
             mock_start_filtering.return_value = FilterBillResponse(data={})
             
             response = client.post(
                 "/filter",
-                json=request_data,
-                headers={"Idempotency-Key": "test-parse-key-1"}
+                json=filter_request_data
             )
             assert response.status_code == 207
     
-    def test_returns_422_without_idempotency_key(self, client):
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                        "error": False,
-                        "error_message": None,
-                        "retryable": False,
-                        "bill_type": "electricity",
-                        "parsed_bill": {
-                            "billing_period_start_date": "12/01/2023",
-                            "billing_period_end_date": "01/03/2024",
-                            "monthly_usage": {
-                                "on_peak": 30960,
-                                "off_peak": 95040,
-                                "total": 126000
-                            },
-                            "total_demand_use_kw": 205.2,
-                            "total_demand_use_kva": None,
-                            "power_factor": None,
-                            "supply_charges": {
-                                "kwh": {
-                                "Supply (12/01/23-01/03/24)": 17551.8
-                            },
-                            "kw": None,
-                            "kva": None
-                        },
-                        "delivery_charges": {
-                        "kwh": {
-                            "Transmission Peak (12/01/23-01/03/24)": 1162.55,
-                            "Transmission Off-Peak (12/01/23-01/03/24)": 800.24,
-                            "Revenue Decoupling Peak (12/01/23-01/03/24)": 24.77,
-                            "Revenue Decoupling Off-Peak (12/01/23-01/03/24)": 76.03,
-                            "FMCC Charge Peak (12/01/23-01/03/24)": 184.52,
-                            "FMCC Charge Off-Peak (12/01/23-01/03/24)": 126.4,
-                            "Comb Public Benefit Chrg (12/01/23-01/03/24)": 919.8
-                        },
-                        "kw": {
-                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
-                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
-                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
-                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
-                        },
-                        "kva": None
-                        },
-                        "sales_tax": 1547.79,
-                        "late_fees": 1344.34,
-                        "fixed_fees": 270,
-                        "other_charges": None,
-                        "total_current_charges": 27416.73
-                        }
-                    }       
-            }
-        }
-        
-        response = client.post("/filter", json=request_data)
-        # FastAPI returns 422 for missing required header parameters
-        assert response.status_code == 422
-    
-    def test_returns_500_with_detail(self, client):
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                        "error": False,
-                        "error_message": None,
-                        "retryable": False,
-                        "bill_type": "electricity",
-                        "parsed_bill": {
-                            "billing_period_start_date": "12/01/2023",
-                            "billing_period_end_date": "01/03/2024",
-                            "monthly_usage": {
-                                "on_peak": 30960,
-                                "off_peak": 95040,
-                                "total": 126000
-                            },
-                            "total_demand_use_kw": 205.2,
-                            "total_demand_use_kva": None,
-                            "power_factor": None,
-                            "supply_charges": {
-                                "kwh": {
-                                "Supply (12/01/23-01/03/24)": 17551.8
-                            },
-                            "kw": None,
-                            "kva": None
-                        },
-                        "delivery_charges": {
-                        "kwh": {
-                            "Transmission Peak (12/01/23-01/03/24)": 1162.55,
-                            "Transmission Off-Peak (12/01/23-01/03/24)": 800.24,
-                            "Revenue Decoupling Peak (12/01/23-01/03/24)": 24.77,
-                            "Revenue Decoupling Off-Peak (12/01/23-01/03/24)": 76.03,
-                            "FMCC Charge Peak (12/01/23-01/03/24)": 184.52,
-                            "FMCC Charge Off-Peak (12/01/23-01/03/24)": 126.4,
-                            "Comb Public Benefit Chrg (12/01/23-01/03/24)": 919.8
-                        },
-                        "kw": {
-                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
-                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
-                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
-                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
-                        },
-                        "kva": None
-                        },
-                        "sales_tax": 1547.79,
-                        "late_fees": 1344.34,
-                        "fixed_fees": 270,
-                        "other_charges": None,
-                        "total_current_charges": 27416.73
-                        }
-                    }       
-            }
-        }
-        
-        with patch('backend.endpoints.core_logic.start_filtering', new_callable=AsyncMock) as mock_start_filtering:
+    def test_returns_500_with_detail(self, client, filter_request_data):
+        with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
             mock_start_filtering.side_effect = Exception("Test error")
             
             response = client.post(
                 "/filter",
-                json=request_data,
-                headers={"Idempotency-Key": "test-parse-key-2"}
+                json=filter_request_data
             )
             assert response.status_code == 500
             assert "detail" in response.json()

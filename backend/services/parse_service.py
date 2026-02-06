@@ -10,7 +10,6 @@ from backend.endpoints.schemas import ParseBillResponse, ParsedBillData
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
 from backend.core.config import DIRECTORY, MODEL, get_openai_client
-from backend.core.filtering import convert_to_date_objects, convert_back_to_str, filter_by_last_12_months
 from backend.models.bill_keywords import UtilityType
 
 async def multithread(jobs: Dict) -> ParseBillResponse:
@@ -68,7 +67,6 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
 
     return ParseBillResponse(data=res)
 
-
 def parse_bill(text, bill_schema, template):
     """
     Sends request to OpenAI to parse bill depending on Bill type.
@@ -81,7 +79,6 @@ def parse_bill(text, bill_schema, template):
     Returns:
         parsed bill data as per schema
     """
-
     try:
         result = get_openai_client().responses.parse(
             model=MODEL,
@@ -91,13 +88,12 @@ def parse_bill(text, bill_schema, template):
             ],
             text_format=bill_schema
         )
+
         # Check if openAI refused to parse and output an error message
         output = result.output_parsed
         if output.error:
             raise ValueError(output.error)
     except Exception as e:
         raise e
-    
-    
+
     return json.loads(output.data.json())
-    
