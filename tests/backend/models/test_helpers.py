@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../.
 
 from backend.models.helpers import determine_bill_type, determine_bill_schema
 from backend.models.bill_keywords import UtilityType
-from backend.models.schemas import ElectricityBillResult, GasBillResult, WaterBillResult
+from backend.models.schemas import ElectricityBill, GasBill, WaterBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
 
 
@@ -15,15 +15,15 @@ class TestDetermineBillSchema:
     
     def test_determine_bill_schema(self):
         schema, template = determine_bill_schema(UtilityType.ELECTRICITY)
-        assert schema == ElectricityBillResult
+        assert schema == ElectricityBill
         assert template == ELECTRIC_LLM_TEMPLATE
 
         schema, template = determine_bill_schema(UtilityType.WATER)
-        assert schema == WaterBillResult
+        assert schema == WaterBill
         assert template == WATER_LLM_TEMPLATE
 
         schema, template = determine_bill_schema(UtilityType.GAS)
-        assert schema == GasBillResult
+        assert schema == GasBill
         assert template == GAS_LLM_TEMPLATE
     
     def test_unsupported_bill_type_raises_error(self):

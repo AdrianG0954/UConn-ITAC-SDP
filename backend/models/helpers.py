@@ -1,7 +1,7 @@
 import re
 
 from backend.models.bill_keywords import UtilityType
-from backend.models.schemas import ElectricityBillResult, GasBillResult, WaterBillResult
+from backend.models.schemas import ElectricityBill, WaterBill, GasBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
 from backend.models.bill_keywords import (
     UtilityType,
@@ -9,8 +9,6 @@ from backend.models.bill_keywords import (
     water_bill_keywords,
     gas_bill_keywords,
 )
-from pydantic import BaseModel
-from typing import Optional, Literal, Type
 
 # sorted keywords for faster matching
 ELEC_KEYS = sorted(electricity_bill_keywords.keys(), key=len, reverse=True)
@@ -19,11 +17,11 @@ GAS_KEYS = sorted(gas_bill_keywords.keys(), key=len, reverse=True)
 
 def determine_bill_schema(billType: UtilityType) -> tuple:
     if billType == UtilityType.ELECTRICITY:
-        return ElectricityBillResult, ELECTRIC_LLM_TEMPLATE
+        return ElectricityBill, ELECTRIC_LLM_TEMPLATE
     elif billType == UtilityType.WATER:
-        return WaterBillResult, WATER_LLM_TEMPLATE
+        return WaterBill, WATER_LLM_TEMPLATE
     elif billType == UtilityType.GAS:
-        return GasBillResult, GAS_LLM_TEMPLATE
+        return GasBill, GAS_LLM_TEMPLATE
     else:
         raise ValueError("Unsupported bill type")
 

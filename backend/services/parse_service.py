@@ -11,6 +11,7 @@ from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
 from backend.core.config import DIRECTORY, MODEL, get_openai_client
 from backend.models.bill_keywords import UtilityType
+from backend.models.schemas import make_result_schema
 
 async def multithread(jobs: Dict) -> ParseBillResponse:
     """
@@ -86,7 +87,7 @@ def parse_bill(text, bill_schema, template):
                 {"role": "system", "content": template},
                 {"role": "user", "content": text},
             ],
-            text_format=bill_schema
+            text_format=make_result_schema(bill_schema)
         )
 
         # Check if openAI refused to parse and output an error message

@@ -89,7 +89,7 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
         async with lock:
             idempotency_map.pop(idempotency_key, None)
 
-@app.post("/filter", response_model = FilterBillResponse, status_code=207)
+@app.post("/filter", response_model = FilterBillResponse, status_code=200)
 def filter_bills(parsed_bills: FilterBillRequest):
     """
     Args:

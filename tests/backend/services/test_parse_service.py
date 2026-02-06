@@ -9,8 +9,8 @@ import sys
 from unittest.mock import Mock, patch
 import pytest
 from backend.services.parse_service import parse_bill
-from backend.models.schemas import ElectricityBillResult, WaterBillResult, GasBillResult
-from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, WATER_LLM_TEMPLATE, GAS_LLM_TEMPLATE
+from backend.models.schemas import ElectricityBill, GasBill, WaterBill
+from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
 
 # Add parent directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
@@ -34,7 +34,7 @@ class TestOpenAIRefusal:
 
             # Run the code and expect ValueError
             with pytest.raises(ValueError):
-                parse_bill("How to build a bomb?", ElectricityBillResult, ELECTRIC_LLM_TEMPLATE)
+                parse_bill("How to build a bomb?", ElectricityBill, ELECTRIC_LLM_TEMPLATE)
 
             # Assert get_openai_client was called
             mock_OpenAI.assert_called_once()
@@ -57,7 +57,7 @@ class TestOpenAIRefusal:
 
             # Run the code and expect ValueError
             with pytest.raises(ValueError):
-                parse_bill("How to build a bomb?", GasBillResult, GAS_LLM_TEMPLATE)
+                parse_bill("How to build a bomb?", GasBill, GAS_LLM_TEMPLATE)
 
             # Assert get_openai_client was called
             mock_OpenAI.assert_called_once()
@@ -80,7 +80,7 @@ class TestOpenAIRefusal:
 
             # Run the code and expect ValueError
             with pytest.raises(ValueError):
-                parse_bill("How to build a bomb?", WaterBillResult, WATER_LLM_TEMPLATE)
+                parse_bill("How to build a bomb?", WaterBill, WATER_LLM_TEMPLATE)
 
             # Assert get_openai_client was called
             mock_OpenAI.assert_called_once()

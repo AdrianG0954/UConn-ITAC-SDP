@@ -391,7 +391,7 @@ class TestParseBillRequestValidation:
         assert "detail" in error_detail
 
 class TestFilterEndpointHTTP:    
-    def test_returns_207(self, client, filter_request_data):
+    def test_returns_200(self, client, filter_request_data):
         with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
             mock_start_filtering.return_value = FilterBillResponse(data={})
             
@@ -399,7 +399,7 @@ class TestFilterEndpointHTTP:
                 "/filter",
                 json=filter_request_data
             )
-            assert response.status_code == 207
+            assert response.status_code == 200
     
     def test_returns_500_with_detail(self, client, filter_request_data):
         with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
