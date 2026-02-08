@@ -7,7 +7,7 @@ from PIL import Image
 from typing import Optional, Dict
 from pymupdf import Document
 
-from backend.core.config import get_ocr_client
+from backend.config import get_ocr_client
 from backend.models.helpers import determine_bill_type
 from backend.endpoints.schemas import BillType, BillInfo
 from backend.core.helpers import (

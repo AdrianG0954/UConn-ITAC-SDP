@@ -7,7 +7,7 @@ from fastapi import UploadFile
 
 from backend.core.bill_parser import process_pdf
 from backend.endpoints.schemas import JobResponse, ClassifyPdfResponse
-from backend.core.config import DIRECTORY, _process_pool_executor
+from backend.config import DIRECTORY, _process_pool_executor
 
 # runs the process_file function in a separate process 
 async def run_ocr_pipeline(pdfs: list[UploadFile]):

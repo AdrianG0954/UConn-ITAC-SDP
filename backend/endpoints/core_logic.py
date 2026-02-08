@@ -11,7 +11,7 @@ from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
-from backend.core.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
+from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
