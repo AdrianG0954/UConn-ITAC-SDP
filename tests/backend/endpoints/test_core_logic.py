@@ -17,8 +17,6 @@ from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
     BillInfo, BillType, BillInfoRequest, FilterBillResponse)
-from backend.core.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
-
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
@@ -93,7 +91,6 @@ class TestCreateJobEndpointHTTP:
             mock_pipeline.return_value = JobResponse(data={
                 "file1.pdf": ClassifyPdfResponse(error=False, info={}),
                 "file2.pdf": ClassifyPdfResponse(error=False, info={})
-
             })
             
             response = client.post(
