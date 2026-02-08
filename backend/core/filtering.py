@@ -26,31 +26,28 @@ def filter_by_last_12_months(data: list[dict]):
         data: Sorted list containing dicts with parsed bill data (We use 'parsed_bill' key from the dict)
     
     Returns:
-        None (Mutates data in place where it filters data by slicing)
+        filtered_data: List containing filtered parsed build data
     """
-
-    # Get most recent bill
-    start_date = data[0]['parsed_bill']['billing_period_start_date']
     
-    # Get time filter for 12 months 
-    time_scale = start_date + relativedelta(months=12)
+    # Extract most recent bill 
+    most_recent_bill = data[-1] 
+    most_recent_bill_end = most_recent_bill['parsed_bill']['billing_period_end_date']
 
-    # Binary search to find all dates within range
-    left_idx = 0 
-    right_idx = len(data) - 1
-    boundary_idx = len(data)
-    
-    # Use binary search to get all bills within last 12 months
-    while (left_idx <= right_idx):
-        mid_idx = (left_idx + right_idx) // 2 
-        if data[mid_idx]['parsed_bill']['billing_period_end_date'] <= time_scale:
-            left_idx = mid_idx + 1
-        else:
-            boundary_idx = mid_idx
-            right_idx = mid_idx - 1
+    # Subtract 12 months from most recent bill to get 12 month window 
+    twelve_months_from_end = most_recent_bill_end - relativedelta(months=12) 
+
+    # Get cutoff month and year
+    cutoff_month = twelve_months_from_end.month
+    cutoff_year = twelve_months_from_end.year
+
+    # Include bills where (year, month) > (cutoff_year, cutoff_month)
+    filtered_data = [
+        bill for bill in data
+        if (bill['parsed_bill']['billing_period_end_date'].year, bill['parsed_bill']['billing_period_end_date'].month) > 
+        (cutoff_year, cutoff_month)]
     
     # Return filtered data
-    data[:] = data[0:boundary_idx]
+    return filtered_data
     
 
 def convert_back_to_str(parsed_bill: dict):
