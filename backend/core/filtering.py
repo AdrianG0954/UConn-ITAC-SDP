@@ -1,6 +1,5 @@
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
-from backend.endpoints.schemas import ParsedBillData
 
 def convert_to_date_objects(parsed_bill: dict):
     """ 
