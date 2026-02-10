@@ -48,3 +48,7 @@ OCR_CLIENT = get_ocr_client
 BASE_DIR = Path(__file__).resolve().parent
 DIRECTORY = BASE_DIR / "../mock_object_storage"
 MODEL = "gpt-5-mini"
+
+# Constants 
+MAX_PDF_SIZE = 3000000 #bytes 
+MAX_UPLOAD_LIMIT = 22

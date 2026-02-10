@@ -10,13 +10,13 @@ import sys
 from io import BytesIO
 from unittest.mock import patch, AsyncMock
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
-    BillInfo, BillType, BillInfoRequest
-)
+    BillInfo, BillType, BillInfoRequest, FilterBillResponse)
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
@@ -28,7 +28,122 @@ def client():
 def mock_pdf_content():
     return b"%PDF-1.4\ntest content\n%%EOF"
 
-class TestCreateJobEndpointHTTP:        
+@pytest.fixture
+def filter_request_data():
+    return  {
+            "file.pdf": {
+                "Bill_0": {
+                        "error": False,
+                        "error_message": None,
+                        "retryable": False,
+                        "bill_type": "electricity",
+                        "parsed_bill": {
+                            "billing_period_start_date": "12/01/2023",
+                            "billing_period_end_date": "01/03/2024",
+                            "monthly_usage": {
+                                "on_peak": 30960,
+                                "off_peak": 95040,
+                                "total": 126000
+                            },
+                            "total_demand_use_kw": 205.2,
+                            "total_demand_use_kva": None,
+                            "power_factor": None,
+                            "supply_charges": {
+                                "kwh": {
+                                "Supply (12/01/23-01/03/24)": 17551.8
+                            },
+                            "kw": None,
+                            "kva": None
+                        },
+                        "delivery_charges": {
+                        "kwh": {
+                            "Transmission Peak (12/01/23-01/03/24)": 1162.55,
+                            "Transmission Off-Peak (12/01/23-01/03/24)": 800.24,
+                            "Revenue Decoupling Peak (12/01/23-01/03/24)": 24.77,
+                            "Revenue Decoupling Off-Peak (12/01/23-01/03/24)": 76.03,
+                            "FMCC Charge Peak (12/01/23-01/03/24)": 184.52,
+                            "FMCC Charge Off-Peak (12/01/23-01/03/24)": 126.4,
+                            "Comb Public Benefit Chrg (12/01/23-01/03/24)": 919.8
+                        },
+                        "kw": {
+                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
+                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
+                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
+                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
+                        },
+                        "kva": None
+                        },
+                        "sales_tax": 1547.79,
+                        "late_fees": 1344.34,
+                        "fixed_fees": 270,
+                        "other_charges": None,
+                        "total_current_charges": 27416.73
+                        }
+                    }       
+            }
+    }
+
+class TestCreateJobEndpointHTTP:   
+    def test_handles_file_upload_limit(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            mock_pipeline.return_value = JobResponse(data={
+                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
+                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+            })
+            
+            response = client.post(
+                "/job",
+                files=[
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file3.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file4.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file5.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file6.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file7.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file8.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file9.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file10.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file11.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file12.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file13.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file14.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file15.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file16.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file17.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file18.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file19.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file20.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file21.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file22.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file23.pdf", BytesIO(mock_pdf_content), "application/pdf"))
+                    ]
+            )
+            
+            assert response.status_code == 400
+
+
+    def test_handles_max_pdf_size(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            mock_pipeline.return_value = JobResponse(data={
+                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
+                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+            })
+            
+            beefy_mock_content = mock_pdf_content*900000
+            response = client.post(
+                "/job",
+                files=[
+                    ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
+                ]
+            )
+            
+            assert response.status_code == 413
+
     def test_handles_multiple_files(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
             mock_pipeline.return_value = JobResponse(data={
@@ -271,3 +386,25 @@ class TestParseBillRequestValidation:
         assert response.status_code == 422
         error_detail = response.json()
         assert "detail" in error_detail
+
+class TestFilterEndpointHTTP:    
+    def test_returns_200(self, client, filter_request_data):
+        with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
+            mock_start_filtering.return_value = FilterBillResponse(data={})
+            
+            response = client.post(
+                "/filter",
+                json=filter_request_data
+            )
+            assert response.status_code == 200
+    
+    def test_returns_500_with_detail(self, client, filter_request_data):
+        with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
+            mock_start_filtering.side_effect = Exception("Test error")
+            
+            response = client.post(
+                "/filter",
+                json=filter_request_data
+            )
+            assert response.status_code == 500
+            assert "detail" in response.json()

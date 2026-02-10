@@ -201,4 +201,3 @@ def determine_bill_split(
     if score >= split_threshold:
         return (start_page, curr_page - 1), amount_due, account_number, page_numbers, statement_date
     return None, amount_due, account_number, page_numbers, statement_date 
-    

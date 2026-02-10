@@ -45,3 +45,17 @@ class ParsedBillData(BaseModel):
 class ParseBillResponse(BaseModel):
     """Response containing parsed bill data """
     data: Dict[str, Dict[str, ParsedBillData]]  # Map of filename -> Bill_ID -> ParsedBillData  
+
+# Filtering schemas
+class FilterBillRequest(RootModel[Dict[str, Dict[str, ParsedBillData]]]):
+    """Allows no key to be present in the request"""
+    pass
+
+class FinalParsedBillData(BaseModel):
+    """ Contain only important details from bill """
+    bill_type: str
+    parsed_bill: Dict[str, Any] | None = None  # Structured data, only present when error=False
+
+class FilterBillResponse(BaseModel):
+    """ Response containing filtered parsed bill data"""
+    data: Dict[str, Dict[str, FinalParsedBillData]]  # Map of filename -> Bill_ID -> ParsedBillData 
