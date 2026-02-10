@@ -46,13 +46,13 @@ async def multithread(jobs: Dict) -> ParseBillResponse:
                     # if we allow editing bill type, we can allow retry here.
                     res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=False, bill_type=bill_type)
                     continue
-                
+
                 # fetch pdf (mock object storage with local directory)
                 pdf_path = Path(os.path.join(DIRECTORY, file_name))
 
                 # extract text using the splits (maybe in the future use a cache?)
                 text = process_pdf(pdf_path, pages=splits)
-                
+
                 future = ex.submit(parse_bill, text, bill_schema, bill_template)
                 future_to_metadata[future] = (file_name, bill_id, bill_type)
                 futures.append(future)
