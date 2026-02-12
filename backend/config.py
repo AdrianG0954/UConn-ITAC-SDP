@@ -3,14 +3,26 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
+
 # TODO: update to use gpu if present
 from paddleocr import PaddleOCR
 from concurrent.futures import ProcessPoolExecutor
+import boto3
 
 load_dotenv()
 
-max_workers = max(2, min((os.cpu_count() or 4) // 2, 4))
+max_workers = max(2, (os.cpu_count() or 4) // 2)
+# max_workers = os.cpu_count() or 4 
 _process_pool_executor = ProcessPoolExecutor(max_workers=max_workers)
+
+# Initialize Boto3 S3 client
+s3_client = boto3.client(
+    "s3",
+    endpoint_url=os.getenv("MINIO_ENDPOINT"),
+    region_name="us-east-1",
+    aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
+    aws_secret_access_key=os.getenv("MINIO_SECRET_KEY")
+)
 
 # Lazy loading - clients are initialized only when first accessed
 _openai_client = None

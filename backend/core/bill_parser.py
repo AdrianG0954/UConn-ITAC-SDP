@@ -17,12 +17,19 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-def process_pdf(pdf_path, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
+def process_pdf(pdf_source: BytesIO, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
     """
+    Process a PDF from bytes.
+    
+    Args:
+        pdf_source: PDF bytes
+        pages: Optional tuple of (start_page, end_page) to process specific pages
+    
     Returns:
-    A dict mapping bills to their page split, text, and type. (to return to user)
+        A dict mapping bills to their page split, text, and type. (to return to user)
     """
-    doc = pymupdf.open(pdf_path)
+    # PyMuPDF can handle both file paths and bytes
+    doc = pymupdf.open(stream=pdf_source)
     dpi = 300
 
     if pages:

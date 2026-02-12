@@ -1,5 +1,6 @@
 from pydantic import BaseModel, RootModel
 from typing import Dict, Any
+from uuid import UUID
 
 # Job creation schemas
 
@@ -21,7 +22,10 @@ class ClassifyPdfResponse(BaseModel):
 
 class JobResponse(BaseModel):
     """Response for a job"""
-    data: Dict[str, ClassifyPdfResponse]  # Map of filename -> ClassifyPdfResponse
+    data: Dict[str, ClassifyPdfResponse] | None  # Map of filename -> ClassifyPdfResponse
+    job_id: UUID | None = None
+    error: bool
+    error_message: str | None = None  # Only present when error=True
 
 # Bill parsing schemas
 

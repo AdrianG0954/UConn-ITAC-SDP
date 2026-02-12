@@ -8,6 +8,7 @@ starlette==0.50.0
 # Database
 SQLAlchemy==2.0.46
 psycopg2-binary==2.9.11
+asyncpg==0.31.0
 alembic==1.18.3
 
 # PDF Processing

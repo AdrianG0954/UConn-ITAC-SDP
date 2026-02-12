@@ -2,24 +2,16 @@ import os
 from pathlib import Path
 from typing import Dict
 import asyncio
-from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, UploadFile, HTTPException, Header
+from fastapi import UploadFile, HTTPException, Header
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
-from backend.config import DIRECTORY, _process_pool_executor
+from backend.config import DIRECTORY
+from backend.endpoints.server import app
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup
-    yield
-    # Shutdown
-    _process_pool_executor.shutdown(wait=True)
-
-app = FastAPI(lifespan=lifespan)
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
 

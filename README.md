@@ -23,7 +23,7 @@ Create a `.env` file in the project root with the following variables:
 DATABASE_URL=postgresql://username:password@host:port/database_name
 
 # MinIO Configuration
-MINIO_ENDPOINT=minio:9000
+MINIO_ENDPOINT=your_minio_endpoint
 MINIO_ACCESS_KEY=your_minio_access_key
 MINIO_SECRET_KEY=your_minio_secret_key
 
