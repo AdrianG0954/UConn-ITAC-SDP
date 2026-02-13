@@ -66,7 +66,7 @@ async def get_jobs(user_id: UUID):
     # validate user here so we can raise 404 exception 
     # Validate user    
     async with get_db_session() as db_session:
-        user = db_session.get(Users, user_id)
+        user = await db_session.get(Users, user_id)
     if not user:
         raise HTTPException(status_code=404, detail= "User does not exist")
     
