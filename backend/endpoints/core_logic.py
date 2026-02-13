@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Dict
 import asyncio
 
-from fastapi import UploadFile, HTTPException, Header
+from fastapi import UploadFile, HTTPException, Header, Depends
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
@@ -11,6 +11,12 @@ from backend.services.job_service import run_ocr_pipeline
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
 from backend.config import DIRECTORY
 from backend.endpoints.server import app
+
+from backend.repository.query_objects.fetch_jobs_from_user import FetchJobsFromUser
+from backend.repository.config import get_db_session
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from uuid import UUID
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
@@ -42,7 +48,24 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/jobs/{user_id}", status_code=200)
+async def get_jobs(user_id: UUID, db_session: async_sessionmaker=Depends(get_db_session)):
+    """
+    Args:
+    - user_id (UUID): user's id assocated with the job
+    - db_session (async_sessionmaker): Db session to connect to postgresql database
     
+    Returns:
+    - ParseBillResponse: Response containing parsed data or error message. 
+
+    TODO:
+    - Implement error handling
+    """
+    fetch_jobs_from_user = FetchJobsFromUser(user_id, db_session)
+    jobs = await fetch_jobs_from_user.fetch()
+    return jobs
+
 @app.post("/parse", response_model=ParseBillResponse, status_code=207)
 async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillResponse:
     """
