@@ -42,7 +42,7 @@ services:
       - database
     volumes:
       - .:/app # only use for development
-    shm_size: '4gb'  # Increase shared memory for PaddleOCR (default is 64MB)
+    shm_size: '8gb'  # Increase shared memory for PaddleOCR (default is 64MB)
 
 # define named volumes (commenting out for testing)
 # volumes:

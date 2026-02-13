@@ -76,12 +76,13 @@ async def run_ocr_pipeline(pdfs: list[UploadFile]) -> JobResponse:
         return JobResponse(data={}, error=True, error_message="PDFs could not be uploaded")
 
     try:
-        # Use asyncio.to_thread() instead of ProcessPoolExecutor to avoid fork issues with PaddleOCR
-        result = await asyncio.to_thread(create_job_service, object_keys, job_id)
+        # Use ProcessPoolExecutor for parallel processing with isolation
+        event_loop = asyncio.get_event_loop()
+        result = await event_loop.run_in_executor(_process_pool_executor, create_job_service, object_keys, job_id)
         await updateJob(job_id=job_id, updates=Jobs(status=JobStatusEnum.COMPLETE))
     except Exception as e:
         # TODO: logging
-        print(f"Error occurred in child process: {str(e)}")
+        print(f"Error occurred in worker process: {str(e)}")
         await updateJob(job_id=job_id, updates=Jobs(status=JobStatusEnum.FAILED))
         result = JobResponse(data={}, job_id=job_id, error=True, error_message="Failed to process PDFs.")
 
@@ -93,7 +94,7 @@ async def run_ocr_pipeline(pdfs: list[UploadFile]) -> JobResponse:
 
 def create_job_service(object_keys: List[Tuple[str, str]], job_id: UUID) -> JobResponse:
     """
-    Process PDFs from Object Storage. This runs in a child process.
+    Process PDFs from Object Storage. This runs in a worker process.
 
     Returns: JobResponse containing the classification results
 
@@ -101,7 +102,7 @@ def create_job_service(object_keys: List[Tuple[str, str]], job_id: UUID) -> JobR
         object_keys: List of (pdf_name, object_key) tuples
         job_id: The job ID
     """
-    # Re create the S3 client in the worker process as globals arent shared
+    # Recreate the S3 client in the worker process as globals aren't shared across processes
     worker_s3_client = boto3.client(
         "s3",
         endpoint_url=os.getenv("MINIO_ENDPOINT"),
