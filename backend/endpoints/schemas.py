@@ -16,15 +16,16 @@ class BillInfo(BaseModel):
 
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
-    error: bool
+    error: bool = False
     error_message: str | None = None  # Only present when error=True
+    retryable: bool = False
     info: Dict[str, BillInfo] | None = None  # Map of Bill_ID -> BillInfo, only present when error=False
 
 class JobResponse(BaseModel):
     """Response for a job"""
-    data: Dict[str, ClassifyPdfResponse] | None  # Map of filename -> ClassifyPdfResponse
+    data: Dict[str, ClassifyPdfResponse]  # Map of filename -> ClassifyPdfResponse
     job_id: UUID | None = None
-    error: bool
+    error: bool = False
     error_message: str | None = None  # Only present when error=True
 
 # Bill parsing schemas
@@ -40,7 +41,7 @@ class ParsedBillRequest(RootModel[Dict[str, Dict[str, BillInfoRequest]]]):
 
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
-    error: bool
+    error: bool = False
     error_message: str | None = None  # Only present when error=True
     retryable: bool
     bill_type: str

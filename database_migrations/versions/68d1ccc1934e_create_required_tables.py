@@ -1,8 +1,8 @@
-"""adding required tables
+"""create-required-tables
 
-Revision ID: d9cf55e875a5
+Revision ID: 68d1ccc1934e
 Revises: 
-Create Date: 2026-02-02 23:26:55.284298
+Create Date: 2026-02-13 05:21:21.188619
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'd9cf55e875a5'
+revision: str = '68d1ccc1934e'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -35,9 +35,9 @@ def upgrade() -> None:
     sa.Column('created_by', sa.UUID(), nullable=False),
     sa.Column('year', sa.SmallInteger(), nullable=False),
     sa.Column('company_code', sa.TEXT(), nullable=False),
-    sa.Column('status', sa.Enum('CLASSIFYING', 'AWAITING_CONFIRMATION', 'PARSING', 'COMPLETE', 'FAILED', name='jobstatusenum'), nullable=False),
+    sa.Column('status', sa.Enum('CLASSIFYING', 'PARSING', 'COMPLETE', 'FAILED', name='jobstatusenum'), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=True),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )

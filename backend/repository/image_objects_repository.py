@@ -8,10 +8,20 @@ class ImageObjectsRepository:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def getImageObject(self, image_id: UUID):
-        pass
+    async def createImageObject(
+            self, 
+            job_id: UUID, 
+            pdf_name: str, 
+            size_bytes: int, 
+            uploaded_by: UUID, 
+            object_key: str, 
+            checksum: str
+    ) -> None:
+        """
+        Create a new image object in the database.
 
-    async def createImageObject(self, job_id: UUID, pdf_name: str, size_bytes: int, uploaded_by: UUID, object_key: str, checksum: str):
+        Returns: None
+        """
         new_image_object = ImageObjects(
             id=uuid4(),
             job_id=job_id,
@@ -22,11 +32,4 @@ class ImageObjectsRepository:
             checksum=checksum
         )
         self.db_session.add(new_image_object)
-        await self.db_session.commit()
-        return new_image_object
-        
-    async def updateImageObject(self, image_id: UUID):
-        pass
-
-    async def deleteImageObject(self, image_id: UUID):
-        pass
+    
