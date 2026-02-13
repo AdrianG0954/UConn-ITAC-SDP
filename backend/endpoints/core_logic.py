@@ -49,7 +49,7 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/jobs/{user_id}", status_code=200)
+@app.get("/jobs/{user_id}", status_code=200)
 async def get_jobs(user_id: UUID):
     """
     Args:
