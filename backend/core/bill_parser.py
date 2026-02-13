@@ -1,10 +1,10 @@
 import datetime
 from io import BytesIO
+from typing import Optional, Dict
 
 import pymupdf
 import numpy as np
 from PIL import Image
-from typing import Optional, Dict
 from pymupdf import Document
 
 from backend.config import get_ocr_client
@@ -28,13 +28,11 @@ def process_pdf(pdf_source: BytesIO, pages: tuple[int, int] | None = None) -> Di
     Returns:
         A dict mapping bills to their page split, text, and type. (to return to user)
     """
-    # PyMuPDF can handle both file paths and bytes
     doc = pymupdf.open(stream=pdf_source)
-    dpi = 300
 
     if pages:
-        return extract_text_from_pages(doc, pages, dpi)
-    return extract_text_from_pdf(doc, dpi)
+        return extract_text_from_pages(doc, pages)
+    return extract_text_from_pdf(doc)
 
 def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, BillInfo]:
     bill_splits = {}

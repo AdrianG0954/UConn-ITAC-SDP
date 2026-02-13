@@ -44,7 +44,7 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
     - value containing proposed page splits for that pdf and billtype for each split
     """
     try:
-        res = await asyncio.create_task(run_ocr_pipeline(files))
+        res = await run_ocr_pipeline(files)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

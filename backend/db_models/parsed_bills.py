@@ -1,6 +1,9 @@
+from datetime import datetime
+
 from sqlalchemy import Column, ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID, JSONB, TEXT
 from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import Mapped, mapped_column
 from enum import StrEnum
 
 from backend.db_models.jobs import Jobs
@@ -20,18 +23,18 @@ class BillStatusEnum(StrEnum):
 class ParsedBills(Base):
     __tablename__ = 'parsed_bills'
 
-    id = Column(UUID(as_uuid=True), primary_key=True)
-    job_id = Column(UUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
-    image_id = Column(UUID(as_uuid=True), ForeignKey(ImageObjects.id, ondelete='CASCADE'), nullable=False)
-    bill_type_enum = Column(SQLEnum(UtilityType), nullable=False)
-    page_start = Column(SmallInteger, nullable=False)
-    page_end = Column(SmallInteger, nullable=False)
-    status = Column(SQLEnum(BillStatusEnum), nullable=False)
-    error_message = Column(TEXT, nullable=True)
-    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(TIMESTAMP(timezone=True), onupdate=func.now(), nullable=True)
-    parsed_bill = Column(JSONB, nullable=True)
-    model = Column(TEXT, nullable=False)
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    job_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
+    image_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(ImageObjects.id, ondelete='CASCADE'), nullable=False)
+    bill_type_enum: Mapped[UtilityType] = mapped_column(SQLEnum(UtilityType), nullable=False)
+    page_start: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    page_end: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    status: Mapped[BillStatusEnum] = mapped_column(SQLEnum(BillStatusEnum), nullable=False)
+    error_message: Mapped[str] = mapped_column(TEXT, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), onupdate=func.now(), nullable=True)
+    parsed_bill: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    model: Mapped[str] = mapped_column(TEXT, nullable=False)
 
     def __repr__(self):
         return f"<ParsedBills(id={self.id}, job_id={self.job_id}, image_id={self.image_id}, bill_type_enum={self.bill_type_enum}, page_start={self.page_start}, page_end={self.page_end}, status={self.status})>"
