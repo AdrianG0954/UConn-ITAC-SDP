@@ -13,6 +13,7 @@ from backend.endpoints.schemas import JobResponse, ClassifyPdfResponse
 from backend.config import _process_pool_executor, s3_client
 from backend.repository.config import get_db_session
 from backend.repository.image_objects_repository import ImageObjectsRepository
+from backend.repository.query_objects.fetch_jobs_from_user import FetchJobsFromUser
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.repository.job_repository import JobRepository
 
@@ -207,3 +208,14 @@ async def updateJob(job_id: UUID, updates: Jobs) -> None:
     """
     async with get_db_session() as db_session:
         await JobRepository(db_session).updateJob(job_id, updates)
+
+async def getJobs(user_id: UUID) -> list[Jobs]:
+    """
+    Gets all Jobs pertaining to the user_id using FetchJobsFromUser.
+
+    Returns:
+        - jobs: A list of all Jobs that the user has created
+    """
+    async with get_db_session() as db_session:
+        jobs = await FetchJobsFromUser(user_id, db_session).fetch()
+        return jobs 

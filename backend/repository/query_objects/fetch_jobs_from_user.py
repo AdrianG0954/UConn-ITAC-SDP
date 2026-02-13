@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db_models.jobs import Jobs
+from backend.db_models.users import Users
 
 class FetchJobsFromUser:
     def __init__(self, user_id: UUID, db_session: AsyncSession):

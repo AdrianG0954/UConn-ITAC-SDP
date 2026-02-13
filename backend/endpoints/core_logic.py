@@ -3,18 +3,18 @@ from pathlib import Path
 from typing import Dict
 import asyncio
 
-from fastapi import UploadFile, HTTPException, Header, Depends
+from fastapi import UploadFile, HTTPException, Header
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
-from backend.services.job_service import run_ocr_pipeline
+from backend.services.job_service import run_ocr_pipeline, getJobs
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
 from backend.config import DIRECTORY
 from backend.endpoints.server import app
 
-from backend.repository.query_objects.fetch_jobs_from_user import FetchJobsFromUser
+# TODO Delete after Users and helper functions are implemented
+from backend.db_models.users import Users
 from backend.repository.config import get_db_session
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from uuid import UUID
 
@@ -50,7 +50,7 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/jobs/{user_id}", status_code=200)
-async def get_jobs(user_id: UUID, db_session: async_sessionmaker=Depends(get_db_session)):
+async def get_jobs(user_id: UUID):
     """
     Args:
     - user_id (UUID): user's id assocated with the job
@@ -62,9 +62,19 @@ async def get_jobs(user_id: UUID, db_session: async_sessionmaker=Depends(get_db_
     TODO:
     - Implement error handling
     """
-    fetch_jobs_from_user = FetchJobsFromUser(user_id, db_session)
-    jobs = await fetch_jobs_from_user.fetch()
-    return jobs
+
+    # validate user here so we can raise 404 exception 
+    # Validate user    
+    async with get_db_session() as db_session:
+        user = db_session.get(Users, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail= "User does not exist")
+    
+    try:
+        jobs = await getJobs(user_id)
+        return jobs
+    except Exception as e:
+        raise HTTPException(status_code=500, detail= str(e))
 
 @app.post("/parse", response_model=ParseBillResponse, status_code=207)
 async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillResponse:
