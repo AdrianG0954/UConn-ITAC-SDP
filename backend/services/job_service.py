@@ -209,12 +209,15 @@ async def updateJob(job_id: UUID, updates: Jobs) -> None:
     async with get_db_session() as db_session:
         await JobRepository(db_session).updateJob(job_id, updates)
 
-async def getJobs(user_id: UUID) -> list[Jobs]:
+async def getJobs(user_id: UUID) -> list[dict]:
     """
     Gets all Jobs pertaining to the user_id using FetchJobsFromUser.
 
+    Args:
+        - user_id: UUID of user
+
     Returns:
-        - jobs: A list of all Jobs that the user has created
+        - jobs: list of all Jobs created by user
     """
     async with get_db_session() as db_session:
         jobs = await FetchJobsFromUser(user_id, db_session).fetch()

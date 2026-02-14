@@ -12,13 +12,17 @@ class FetchJobsFromUser:
         self.db_session = db_session
 
     async def fetch(self):
+        # Validate user exists first
+        existing_user = await self.db_session.get(Users, self.user_id)
+        if not existing_user:
+            raise ValueError(f"User {self.user_id} not found")
+        
         start = select(Jobs).where(Jobs.created_by == self.user_id)
         result = await self.db_session.execute(start) 
         job_objects = result.scalars().all()
         return [
             {
                 "job_id": obj.id,
-                "created_by": obj.created_by,
                 "year": obj.year,
                 "company_code": obj.company_code,
                 "status": obj.status,

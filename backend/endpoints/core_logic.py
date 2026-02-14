@@ -13,8 +13,7 @@ from backend.config import DIRECTORY
 from backend.endpoints.server import app
 
 # TODO Delete after Users and helper functions are implemented
-from backend.db_models.users import Users
-from backend.repository.config import get_db_session
+from backend.db_models.jobs import Jobs
 
 from uuid import UUID
 
@@ -50,26 +49,14 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/jobs/{user_id}", status_code=200)
-async def get_jobs(user_id: UUID):
+async def get_jobs(user_id: UUID) -> list[dict]:
     """
     Args:
-    - user_id (UUID): user's id assocated with the job
-    - db_session (async_sessionmaker): Db session to connect to postgresql database
-    
+    - user_id: user's UUID assocated with the job
+
     Returns:
-    - ParseBillResponse: Response containing parsed data or error message. 
-
-    TODO:
-    - Implement error handling
+    - list[dict]: list of all Jobs created by user
     """
-
-    # validate user here so we can raise 404 exception 
-    # Validate user    
-    async with get_db_session() as db_session:
-        user = await db_session.get(Users, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail= "User does not exist")
-    
     try:
         jobs = await getJobs(user_id)
         return jobs

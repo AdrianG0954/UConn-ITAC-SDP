@@ -271,3 +271,41 @@ class TestParseBillRequestValidation:
         assert response.status_code == 422
         error_detail = response.json()
         assert "detail" in error_detail
+
+class TestGetJobs:
+    def test_get_jobs_success(self, client):
+        """Test /jobs/{user_id} endpoint returns list of jobs when user_id exists"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c99"
+
+        with patch('backend.endpoints.core_logic.getJobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value = [
+                {
+                "job_id": "42349368-bdad-4a9b-8775-2039d3228c99",
+                "year": 2026,
+                "company_code": "CMP",
+                "status": "classifying",
+                "created_at": "2026-02-13T19:41:10.674771+00:00",
+                "updated_at": "2026-02-13T19:41:10.674771+00:00"
+                },
+                {
+                "job_id": "7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                "year": 2026,
+                "company_code": "CMP2",
+                "status": "classifying",
+                "created_at": "2026-02-14T01:42:54.804605+00:00",
+                "updated_at": "2026-02-14T01:42:54.804605+00:00"
+                }
+            ]
+
+            response = client.get(f"/jobs/{user_id}")
+            assert response.status_code==200
+
+    def test_get_jobs_failure(self, client):
+        """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.getJobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.side_effect = ValueError(f"User {user_id} not found")
+
+            response = client.get(f"/jobs/{user_id}")
+            assert response.status_code==500
