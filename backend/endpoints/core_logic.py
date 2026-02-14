@@ -8,12 +8,10 @@ from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline, getJobs
-from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
-from backend.config import DIRECTORY
+from backend.services.filter_service import start_filtering
+from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
+from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
-
-# TODO Delete after Users and helper functions are implemented
-from backend.db_models.jobs import Jobs
 
 from uuid import UUID
 
@@ -42,8 +40,18 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
     - each name of the uploaded pdf (as key)
     - value containing proposed page splits for that pdf and billtype for each split
     """
+
+    # Do some guard checking first
+    if len(files) > MAX_UPLOAD_LIMIT:
+        raise HTTPException(status_code=400, detail = f"Upload limit of {MAX_UPLOAD_LIMIT} reached")
+    for file in files:
+        if file.size is not None and file.size > MAX_PDF_SIZE:
+            raise HTTPException(status_code=413, detail = f"{file.filename} exceeded Max pdf size of {MAX_PDF_SIZE}")
+        if file.content_type != "application/pdf":
+            raise HTTPException(status_code=415, detail = f"Invalid file type for {file.filename}")
+
     try:
-        res = await run_ocr_pipeline(files)
+        res = await asyncio.create_task(run_ocr_pipeline(files))
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -55,7 +63,7 @@ async def get_jobs(user_id: UUID) -> list[dict]:
     - user_id: user's UUID assocated with the job
 
     Returns:
-    - list[dict]: list of all Jobs created by user
+    - list[dict]: A list of all Jobs created by user
     """
     try:
         jobs = await getJobs(user_id)
@@ -91,6 +99,20 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
     finally:
         async with lock:
             idempotency_map.pop(idempotency_key, None)
+
+@app.post("/filter", response_model = FilterBillResponse, status_code=200)
+def filter_bills(parsed_bills: FilterBillRequest):
+    """
+    Args:
+    - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
+    
+    Returns:
+    - FilterBillResponse: Response containing filtered parsed data 
+    """
+    try:
+        return start_filtering(parsed_bills.model_dump())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.delete("/pdf/{pdf_name}")
 def delete_pdf(pdf_name: str):
