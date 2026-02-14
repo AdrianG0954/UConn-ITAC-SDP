@@ -19,8 +19,8 @@ class FetchJobsFromUser:
         if not existing_user:
             raise ValueError(f"User {self.user_id} not found")
         
-        start = select(Jobs).where(Jobs.created_by == self.user_id)
-        result = await self.db_session.execute(start) 
+        query = select(Jobs).where(Jobs.created_by == self.user_id)
+        result = await self.db_session.execute(query) 
         job_objects = result.scalars().all()
         return [
             {
