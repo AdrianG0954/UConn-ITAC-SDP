@@ -16,12 +16,12 @@ def _get_session_maker():
     global _db_session_maker
     if _db_session_maker is None:
         _db_session_maker = async_sessionmaker(bind=_engine, expire_on_commit=False)
-    return _db_session_maker
+    return _db_session_maker()
 
 @asynccontextmanager
 async def get_db_session():
     """Provide a transactional scope around a series of operations.""" 
-    session: AsyncSession = _get_session_maker()()
+    session: AsyncSession = _get_session_maker()
     try:
         yield session
         await session.commit()

@@ -1,5 +1,4 @@
 from uuid import uuid4, UUID
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +8,7 @@ class JobRepository:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def createJob(
+    async def create_job(
             self, 
             user_id: UUID, 
             year: int, 
@@ -32,7 +31,7 @@ class JobRepository:
         self.db_session.add(new_job) 
         return job_id
 
-    async def updateJob(self, job_id: UUID, updates: Jobs) -> None:
+    async def update_job(self, job_id: UUID, updates: Jobs) -> None:
         """
         Update job fields. Only non-None fields in 'updates' will be applied.
         
@@ -53,8 +52,8 @@ class JobRepository:
             existing_job.company_code = updates.company_code
         if updates.status is not None:
             existing_job.status = updates.status
-        
-    async def deleteJob(self, job_id: UUID) -> None:
+
+    async def delete_job(self, job_id: UUID) -> None:
         """
         Delete a job from the database.
         """

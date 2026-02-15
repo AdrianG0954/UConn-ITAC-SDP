@@ -7,7 +7,7 @@ from fastapi import UploadFile, HTTPException, Header
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
-from backend.services.job_service import run_ocr_pipeline
+from backend.services.job_service import create_job_service
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
 from backend.config import DIRECTORY
 from backend.endpoints.server import app
@@ -38,7 +38,7 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
     - value containing proposed page splits for that pdf and billtype for each split
     """
     try:
-        res = await run_ocr_pipeline(files)
+        res = await create_job_service(files)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
