@@ -3,17 +3,20 @@ from pathlib import Path
 from typing import Dict
 import asyncio
 
-from fastapi import UploadFile, HTTPException, Header
+from fastapi import UploadFile, HTTPException, Header, Query
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
 from backend.services.job_service import run_ocr_pipeline, getJobs
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
+from backend.repository.job_repository import JobStatusEnum
 from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
 
 from uuid import UUID
+
+from typing import Optional
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
@@ -40,18 +43,34 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
     - each name of the uploaded pdf (as key)
     - value containing proposed page splits for that pdf and billtype for each split
     """
-
-    # Do some guard checking first
+    file_metadata = []
+    # Check upload count doesn't exceed MAX_UPLOAD_LIMIT
     if len(files) > MAX_UPLOAD_LIMIT:
         raise HTTPException(status_code=400, detail = f"Upload limit of {MAX_UPLOAD_LIMIT} reached")
+    # Traverse files for some more guarding
+    filename_set = set()
     for file in files:
-        if file.size is not None and file.size > MAX_PDF_SIZE:
-            raise HTTPException(status_code=413, detail = f"{file.filename} exceeded Max pdf size of {MAX_PDF_SIZE}")
+        # Check to make sure a pdf was uploaded
         if file.content_type != "application/pdf":
             raise HTTPException(status_code=415, detail = f"Invalid file type for {file.filename}")
+        # Check for duplicates
+        if file.filename in filename_set:
+            raise HTTPException(status_code=422, detail = f"Found duplicate pdf file")
+        filename_set.add(file.filename)
+        # Check to make sure file has a name
+        if not file.filename:
+            raise HTTPException(status_code=422, detail=f"No filename is provided")
+        # Check file size doesn't exceed MAX_PDF_SIZE
+        file.file.seek(0,2)
+        size = file.file.tell()
+        if size > MAX_PDF_SIZE:
+            raise HTTPException(status_code=413, detail="File too large")
+        await file.seek(0)
+        
+        file_metadata.append({"File": file, "Size": size})
 
     try:
-        res = await asyncio.create_task(run_ocr_pipeline(files))
+        res = await asyncio.create_task(run_ocr_pipeline(file_metadata))
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

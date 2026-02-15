@@ -88,10 +88,7 @@ class TestCreateJobEndpointHTTP:
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
             # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
             # triggered
-            mock_pipeline.return_value = JobResponse(data={
-                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
-                "file2.pdf": ClassifyPdfResponse(error=False, info={})
-            })
+            mock_pipeline.return_value = None
             
             response = client.post(
                 "/job",
@@ -128,10 +125,7 @@ class TestCreateJobEndpointHTTP:
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
             # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
             # triggered
-            mock_pipeline.return_value = JobResponse(data={
-                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
-                "file2.pdf": ClassifyPdfResponse(error=False, info={})
-            })
+            mock_pipeline.return_value = None
             
             beefy_mock_content = mock_pdf_content*900000
             response = client.post(
@@ -142,6 +136,22 @@ class TestCreateJobEndpointHTTP:
             )
             
             assert response.status_code == 413
+    
+    def test_handles_no_pdf_name(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            mock_pipeline.return_value = None
+            
+            response = client.post(
+                "/job",
+                files=[
+                    ("files", ("", BytesIO(mock_pdf_content), "application/pdf"))
+                ]
+            )
+            
+            assert response.status_code == 422
+
     def test_validates_pdf_type(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
             # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
@@ -159,6 +169,25 @@ class TestCreateJobEndpointHTTP:
             )
             
             assert response.status_code == 415
+    
+    def test_handles_duplicate_pdfs(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            mock_pipeline.return_value = JobResponse(data={
+                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
+                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+            })
+
+            response = client.post(
+                "/job",
+                files=[
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
+                ]
+            )
+            
+            assert response.status_code == 422
 
     def test_handles_multiple_files(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:

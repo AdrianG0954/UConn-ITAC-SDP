@@ -2,8 +2,10 @@ from uuid import uuid4, UUID
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
+from backend.db_models.users import Users
 
 class JobRepository:
     def __init__(self, db_session: AsyncSession):
@@ -31,6 +33,17 @@ class JobRepository:
         )
         self.db_session.add(new_job) 
         return job_id
+    
+    async def getJobs(self, user_id: UUID, filters: dict | None = None, sort: dict | None = None):
+        # Validate user exists first
+        existing_user = await self.db_session.get(Users, user_id)
+        if not existing_user:
+            raise ValueError(f"User {user_id} not found")
+        
+        query = select(Jobs).where(Jobs.created_by == user_id)
+        result = await self.db_session.execute(query) 
+        job_objects = result.scalars().all()
+        return job_objects
 
     async def updateJob(self, job_id: UUID, updates: Jobs) -> None:
         """

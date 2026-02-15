@@ -6,21 +6,19 @@ from io import BytesIO
 
 import boto3
 from fastapi import UploadFile
-from pathlib import Path
 
 from backend.core.bill_parser import process_pdf
 from backend.endpoints.schemas import JobResponse, ClassifyPdfResponse
 from backend.config import _process_pool_executor, s3_client
 from backend.repository.config import get_db_session
 from backend.repository.image_objects_repository import ImageObjectsRepository
-from backend.repository.query_objects.fetch_jobs_from_user import FetchJobsFromUser
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.repository.job_repository import JobRepository
 
 # Test UUIDs (replace with actual values in production)
 TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
 
-async def run_ocr_pipeline(pdfs: list[UploadFile]) -> JobResponse:
+async def run_ocr_pipeline(pdfs: list[dict]) -> JobResponse:
     """
     Runs OCR pipeline on the provided PDF files.
 
@@ -47,16 +45,12 @@ async def run_ocr_pipeline(pdfs: list[UploadFile]) -> JobResponse:
     object_keys: List[Tuple[str, str]] = []  # List of (pdf_name, object_key)
     failed_uploads: Dict[str, str] = {}  # Track upload failures
     for file in pdfs:
-        # To be handled in the API layer
-        file_name = Path(file.filename).name if file.filename else f"unknown{uuid4()}"
-        file_size = file.size if file.size is not None else 0
-        if not file_name.lower().endswith('.pdf') or file.content_type != "application/pdf":
-            failed_uploads[file_name] = f"Invalid file type for {file_name}"
-            continue
-        
+        upload_file_obj = file['File']
+        file_size = file['Size']
+        file_name = upload_file_obj.filename
         try: 
             object_key = await create_image_object(
-                file,
+                upload_file_obj,
                 job_id,
                 file_name,
                 file_size
@@ -165,7 +159,6 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
         Exception: If upload or DB write fails
     """
     object_key = f"{job_id}/{file_name}"
-
     file_content = await file.read()
     file_stream = BytesIO(file_content)
 
@@ -197,8 +190,6 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
             print(f"Failed to cleanup S3 object {object_key}: {cleanup_error}")
         
         raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
-    finally:
-        file_stream.close()
 
     return object_key
 
@@ -209,9 +200,9 @@ async def updateJob(job_id: UUID, updates: Jobs) -> None:
     async with get_db_session() as db_session:
         await JobRepository(db_session).updateJob(job_id, updates)
 
-async def getJobs(user_id: UUID) -> list[dict]:
+async def getJobs(user_id: UUID, filters: dict | None = None, sort: dict | None = None) -> list[dict]:
     """
-    Gets all Jobs pertaining to the user_id using FetchJobsFromUser.
+    Gets all Jobs pertaining to the user_id using JobRepository.
 
     Args:
         - user_id: UUID of user
@@ -220,5 +211,17 @@ async def getJobs(user_id: UUID) -> list[dict]:
         - jobs: list of all Jobs created by user
     """
     async with get_db_session() as db_session:
-        jobs = await FetchJobsFromUser(user_id, db_session).fetch()
-        return jobs 
+        job_repo = JobRepository(db_session)
+        jobs = await job_repo.getJobs(user_id)
+        t= [
+            {
+                "job_id": job.id,
+                "year": job.year,
+                "company_code": job.company_code,
+                "status": job.status,
+                "created_at": job.created_at,
+                "updated_at": job.updated_at
+            } for job in jobs
+        ]
+        print(type(t[0]))
+        return t
