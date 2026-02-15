@@ -17,7 +17,7 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-def process_pdf(pdf_source: BytesIO, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
+def process_pdf(pdf_source: bytes, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
     """
     Process a PDF from bytes.
     

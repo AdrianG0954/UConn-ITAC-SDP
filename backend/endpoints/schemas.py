@@ -17,9 +17,9 @@ class BillInfo(BaseModel):
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
     error: bool = False
-    error_message: str = ""   # Only present when error=True
+    error_message: str = ""
     retryable: bool = False
-    info: Dict[str, BillInfo] | None = None  # Map of Bill_ID -> BillInfo, only present when error=False
+    info: Dict[str, BillInfo] = {}  # Map of Bill_ID -> BillInfo, only present when error=False
 
 class JobResponse(BaseModel):
     """Response for a job"""

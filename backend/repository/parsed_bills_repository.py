@@ -13,18 +13,22 @@ class ParsedBillsRepository:
     async def create_parsed_bill(
             self,
             job_id: UUID,
-            image_id: UUID
-    ) -> UUID:
+            image_id: UUID,
+            bill_type_enum: UtilityType,
+            page_start: int,
+            page_end: int,
+    ) -> None:
         parsed_bill_id = uuid4()
         new_bill = ParsedBills(
             id=parsed_bill_id,
             job_id=job_id,
-            image_id=image_id
+            image_id=image_id,
+            bill_type_enum=bill_type_enum,
+            page_start=page_start,
+            page_end=page_end
         )
 
         self.db_session.add(new_bill)
-
-        return parsed_bill_id
 
     async def update_parsed_bill(self, parsed_bill_id: UUID, updates: ParsedBills) -> None:
         existing_bill = await self.db_session.get(ParsedBills, parsed_bill_id)

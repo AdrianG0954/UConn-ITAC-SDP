@@ -90,20 +90,9 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
         job_id: The job ID
     """
     resp: Dict[str, ClassifyPdfResponse] = {}
-    pdf_metadata: Dict[str, Tuple[UUID, BytesIO]] = {}
+    pdf_metadata: Dict[str, Tuple[UUID, bytes]] = {}
     for pdf_name, image_id in image_ids:
         buffer = BytesIO()
-        try:
-            parsed_bill_id = await create_parsed_bill(job_id, image_id)
-        except Exception as e:
-            buffer.close()
-
-            resp[pdf_name] = ClassifyPdfResponse(
-                error=True,
-                error_message=f"Failed to create parsed bill for {pdf_name}. Please try again: {str(e)}",
-                retryable=True
-            )
-            continue
 
         try:
             image_object = await get_image_object(image_id)
@@ -118,52 +107,36 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
             )
             buffer.seek(0)  # Reset position for PyMuPDF to read from start
 
-            pdf_metadata[pdf_name] = (parsed_bill_id, buffer)
+            pdf_metadata[pdf_name] = (image_id, buffer.getvalue())
         except Exception as e:
-            buffer.close()
-
             resp[pdf_name] = ClassifyPdfResponse(
                 error=True, 
                 error_message=f"Failed to process {pdf_name}. Please try again: {str(e)}",
                 retryable=True
             )
-            await update_parsed_bill(parsed_bill_id, ParsedBills(status=BillStatusEnum.FAILED, error_message=str(e)))
+        finally:
+            buffer.close()
 
     if not pdf_metadata:
         return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to process PDFs. Please try again.")
     
     event_loop = asyncio.get_event_loop()
-    results = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, pdf_metadata)
+    results = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, job_id, pdf_metadata)
+    resp.update(results)
 
-    for pdf_name, result in results.items():
-        parsed_bill_id, _ = pdf_metadata[pdf_name]
-        resp[pdf_name] = result
+    # TODO: memory leak from buffer?
 
-        if result.error or result.info is None:
-            updates = ParsedBills(status=BillStatusEnum.FAILED, error_message=result.error_message)
-        else:
-            info = result.info[pdf_name]
+    all_failed = all(result.error for result in resp.values())
+    return JobResponse(
+        data=resp, 
+        job_id=job_id, 
+        error=all_failed, 
+        error_message="Failed to process PDFs. Please try again." if all_failed else None
+    )
 
-            # Our predicted values
-            bill_type = info.bill_type.name
-            page_start = info.split[0]
-            page_end = info.split[1]
-
-            # TODO: should we also store confidence?
-            updates = ParsedBills(
-                bill_type_enum=UtilityType(bill_type),
-                page_start=page_start,
-                page_end=page_end,
-                status=BillStatusEnum.AWAITING_CONFIRMATION
-            )
-
-        await update_parsed_bill(parsed_bill_id, updates)
-
-    return JobResponse(data=resp, job_id=job_id)
-
-def process_pdf_batch(pdf_metadata: Dict[str, Tuple[UUID, BytesIO]]):
+def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]]) -> Dict[str, ClassifyPdfResponse]:
     resp: Dict[str, ClassifyPdfResponse] = {}
-    for pdf_name, (_, pdf_buffer) in pdf_metadata.items():
+    for pdf_name, (image_id, pdf_buffer) in pdf_metadata.items():
         try:
             res = process_pdf(pdf_buffer)
             assert isinstance(res, dict), "Expected dict from process_pdf when pages=None"
@@ -172,14 +145,26 @@ def process_pdf_batch(pdf_metadata: Dict[str, Tuple[UUID, BytesIO]]):
                 error=False,
                 info=res
             )
+
+            for bill, classification in resp[pdf_name].info.items():
+                bill_type = classification.bill_type.name
+                page_start = classification.split[0]
+                page_end = classification.split[1]
+
+                asyncio.run(create_parsed_bill(
+                    job_id=job_id,
+                    image_id=image_id,
+                    bill_type_enum=UtilityType(bill_type),
+                    page_start=page_start,
+                    page_end=page_end
+                ))
+
         except Exception as e:
             resp[pdf_name] = ClassifyPdfResponse(
                 error=True,
                 error_message=f"Failed to process {pdf_name}: {str(e)}",
                 retryable=True
             )
-        finally:
-            pdf_buffer.close()  # Close child's copy of buffer
 
     return resp
 
@@ -247,9 +232,19 @@ async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None
         # TODO: Logging
         print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
 
-async def create_parsed_bill(job_id: UUID, image_id: UUID) -> UUID:
-    async with get_db_session() as db_session:
-        return await ParsedBillsRepository(db_session).create_parsed_bill(job_id=job_id, image_id=image_id)
+async def create_parsed_bill(job_id: UUID, image_id: UUID, bill_type_enum: UtilityType, page_start: int, page_end: int) -> None:
+    try:
+        async with get_db_session() as db_session:
+            await ParsedBillsRepository(db_session).create_parsed_bill(
+                job_id=job_id,
+                image_id=image_id,
+                bill_type_enum=bill_type_enum,
+                page_start=page_start,
+                page_end=page_end
+            )
+    except Exception as e:
+        # TODO: Logging
+        print(f"Failed to create parsed bill for image {image_id} for job {job_id}: {str(e)}")
 
 async def get_image_object(image_id: UUID) -> Optional[ImageObjects]:
     async with get_db_session() as db_session:
