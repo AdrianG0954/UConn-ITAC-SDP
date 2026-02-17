@@ -257,7 +257,7 @@ async def retrieve_jobs(user_id: UUID, query_params: JobQueryParams) -> list[dic
         - query_params: Contains all query params for filtering and sorting Jobs table
 
     Returns:
-        - jobs: list of all Jobs created by user
+        - list[dict]: A list of all Jobs created by user
     """
     async with get_db_session() as db_session:
         job_repo = JobRepository(db_session)

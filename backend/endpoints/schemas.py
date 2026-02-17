@@ -1,4 +1,4 @@
-from pydantic import BaseModel, RootModel
+from pydantic import BaseModel, RootModel, model_validator
 from typing import Dict, Any
 from uuid import UUID
 from enum import StrEnum
@@ -82,3 +82,9 @@ class JobQueryParams(BaseModel):
     filter_status: JobStatusEnum | None = None 
     sort_by: SortByOptions | None = None 
     sort_direction: SortDirection | None = None
+
+    @model_validator(mode='after')
+    def check_sort_by_and_sort_direction_are_given_together(self):
+        if (self.sort_by is None and self.sort_direction is not None) or (self.sort_by is not None and self.sort_direction is None):
+            raise ValueError("When sorting by a column, sort direction needs to be specified")
+        return self 

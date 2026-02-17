@@ -34,6 +34,16 @@ class JobRepository:
         return job_id
     
     async def get_jobs(self, user_id: UUID, query_params: JobQueryParams) -> list[Jobs]:
+        """
+        Get all Job entries for a user_id and potentially filter them
+        
+        Args:
+            user_id: The user's id
+            query_params: Contains all query params for filtering and sorting Jobs table
+        
+        Raises:
+            ValueError: If user is not found
+        """
         # Validate user exists first
         existing_user = await self.db_session.get(Users, user_id)
         if not existing_user:
@@ -45,11 +55,11 @@ class JobRepository:
         # Filter by status if it is in query param
         if query_params.filter_status:
             query = query.where(Jobs.status == query_params.filter_status.value) 
-
-        # Sort by sort_by value if it is in query param
+        
+        # Sort by sort_by value and sort_direction if it is in query param
         if query_params.sort_by and query_params.sort_direction:
             job_column = getattr(Jobs, query_params.sort_by.value)
-            if query_params.sort_direction == SortDirection.ASC.value:
+            if query_params.sort_direction == SortDirection.ASC:
                 query = query.order_by(job_column.asc())
             else:
                 query = query.order_by(job_column.desc())

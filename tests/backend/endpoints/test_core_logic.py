@@ -593,3 +593,13 @@ class TestGetJobs:
 
             response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=notreal")
             assert response.status_code==422
+
+    def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client):
+        """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.side_effect = ValueError("Invalid SortDirection value")
+
+            response = client.get(f"/jobs/{user_id}?sort_by=year")
+            assert response.status_code==422
