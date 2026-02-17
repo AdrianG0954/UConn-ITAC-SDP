@@ -1,6 +1,8 @@
 from pydantic import BaseModel, RootModel
 from typing import Dict, Any
 from uuid import UUID
+from enum import StrEnum
+from backend.db_models.jobs import JobStatusEnum
 
 # Job creation schemas
 
@@ -17,9 +19,9 @@ class BillInfo(BaseModel):
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
     error: bool = False
-    error_message: str | None = None  # Only present when error=True
+    error_message: str = ""
     retryable: bool = False
-    info: Dict[str, BillInfo] | None = None  # Map of Bill_ID -> BillInfo, only present when error=False
+    info: Dict[str, BillInfo] = {}  # Map of Bill_ID -> BillInfo, only present when error=False
 
 class JobResponse(BaseModel):
     """Response for a job"""
@@ -64,3 +66,12 @@ class FinalParsedBillData(BaseModel):
 class FilterBillResponse(BaseModel):
     """ Response containing filtered parsed bill data"""
     data: Dict[str, Dict[str, FinalParsedBillData]]  # Map of filename -> Bill_ID -> ParsedBillData 
+
+# /get_jobs Query params schema
+class SortDirection(StrEnum):
+    ASC = "ASC"
+    DESC = "DESC" 
+class JobQueryParams(BaseModel):
+    filter_status: JobStatusEnum | None = None 
+    sort_by: str | None = None 
+    sort_direction: SortDirection = SortDirection.ASC

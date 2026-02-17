@@ -1,22 +1,21 @@
 import os
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Annotated
 import asyncio
 
 from fastapi import UploadFile, HTTPException, Header, Query
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
-from backend.services.job_service import run_ocr_pipeline, getJobs
+from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
-from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
-from backend.repository.job_repository import JobStatusEnum
+from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
+                                       JobQueryParams)
 from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
 
 from uuid import UUID
-
-from typing import Optional
+from datetime import datetime
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
@@ -54,9 +53,10 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
         if file.content_type != "application/pdf":
             raise HTTPException(status_code=415, detail = f"Invalid file type for {file.filename}")
         # Check for duplicates
-        if file.filename in filename_set:
-            raise HTTPException(status_code=422, detail = f"Found duplicate pdf file")
-        filename_set.add(file.filename)
+        normalized_name = file.filename.lower()
+        if normalized_name in filename_set:
+            raise HTTPException(status_code=422, detail = "Found duplicate pdf file")
+        filename_set.add(normalized_name)
         # Check to make sure file has a name
         if not file.filename:
             raise HTTPException(status_code=422, detail=f"No filename is provided")
@@ -67,25 +67,28 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
             raise HTTPException(status_code=413, detail="File too large")
         await file.seek(0)
         
-        file_metadata.append({"File": file, "Size": size})
+        file_metadata.append({"file": file,
+                              "size": size}
+                            )
 
     try:
-        res = await asyncio.create_task(run_ocr_pipeline(file_metadata))
+        res = await asyncio.create_task(create_job_service(file_metadata))
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/jobs/{user_id}", status_code=200)
-async def get_jobs(user_id: UUID) -> list[dict]:
+async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query()]) -> list[dict]:
     """
     Args:
-    - user_id: user's UUID assocated with the job
+    - user_id (UUID): user's UUID assocated with the job
+    - query_params (JobQueryParams): Contains all query params for filtering and sorting Jobs table
 
     Returns:
     - list[dict]: A list of all Jobs created by user
     """
     try:
-        jobs = await getJobs(user_id)
+        jobs = await retrieve_jobs(user_id, query_params)
         return jobs
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))

@@ -1,17 +1,16 @@
 from uuid import uuid4, UUID
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.db_models.users import Users
-
+from backend.endpoints.schemas import JobQueryParams, SortDirection
 class JobRepository:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def createJob(
+    async def create_job(
             self, 
             user_id: UUID, 
             year: int, 
@@ -34,18 +33,34 @@ class JobRepository:
         self.db_session.add(new_job) 
         return job_id
     
-    async def getJobs(self, user_id: UUID, filters: dict | None = None, sort: dict | None = None):
+    async def get_jobs(self, user_id: UUID, query_params: JobQueryParams) -> list[Jobs]:
         # Validate user exists first
         existing_user = await self.db_session.get(Users, user_id)
         if not existing_user:
             raise ValueError(f"User {user_id} not found")
         
+        # Retrieve Jobs for user_id
         query = select(Jobs).where(Jobs.created_by == user_id)
+
+        # Filter by status if it is in query param
+        if query_params.filter_status:
+            query = query.where(Jobs.status == query_params.filter_status) 
+
+        # Sort by sort_by value if it is in query param
+        if query_params.sort_by:
+            job_column = getattr(Jobs, query_params.sort_by, None)
+            if job_column is None:
+                raise ValueError("Job column not found")
+            if query_params.sort_direction == SortDirection.ASC:
+                query = query.order_by(job_column.asc())
+            else:
+                query = query.order_by(job_column.desc()
+                                       )
         result = await self.db_session.execute(query) 
         job_objects = result.scalars().all()
         return job_objects
 
-    async def updateJob(self, job_id: UUID, updates: Jobs) -> None:
+    async def update_job(self, job_id: UUID, updates: Jobs) -> None:
         """
         Update job fields. Only non-None fields in 'updates' will be applied.
         
@@ -66,8 +81,8 @@ class JobRepository:
             existing_job.company_code = updates.company_code
         if updates.status is not None:
             existing_job.status = updates.status
-        
-    async def deleteJob(self, job_id: UUID) -> None:
+
+    async def delete_job(self, job_id: UUID) -> None:
         """
         Delete a job from the database.
         """
