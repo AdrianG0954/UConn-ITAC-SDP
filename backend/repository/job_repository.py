@@ -44,18 +44,16 @@ class JobRepository:
 
         # Filter by status if it is in query param
         if query_params.filter_status:
-            query = query.where(Jobs.status == query_params.filter_status) 
+            query = query.where(Jobs.status == query_params.filter_status.value) 
 
         # Sort by sort_by value if it is in query param
-        if query_params.sort_by:
-            job_column = getattr(Jobs, query_params.sort_by, None)
-            if job_column is None:
-                raise ValueError("Job column not found")
-            if query_params.sort_direction == SortDirection.ASC:
+        if query_params.sort_by and query_params.sort_direction:
+            job_column = getattr(Jobs, query_params.sort_by.value)
+            if query_params.sort_direction == SortDirection.ASC.value:
                 query = query.order_by(job_column.asc())
             else:
-                query = query.order_by(job_column.desc()
-                                       )
+                query = query.order_by(job_column.desc())
+
         result = await self.db_session.execute(query) 
         job_objects = result.scalars().all()
         return job_objects

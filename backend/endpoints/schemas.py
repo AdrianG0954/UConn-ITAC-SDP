@@ -71,7 +71,14 @@ class FilterBillResponse(BaseModel):
 class SortDirection(StrEnum):
     ASC = "ASC"
     DESC = "DESC" 
+
+class SortByOptions(StrEnum):
+    year = "year"
+    company_code = "company_code"
+    created_at = "created_at"
+    updated_at = "updated_at"
+
 class JobQueryParams(BaseModel):
     filter_status: JobStatusEnum | None = None 
-    sort_by: str | None = None 
-    sort_direction: SortDirection = SortDirection.ASC
+    sort_by: SortByOptions | None = None 
+    sort_direction: SortDirection | None = None

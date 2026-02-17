@@ -16,7 +16,10 @@ from fastapi.testclient import TestClient
 from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
-    BillInfo, BillType, BillInfoRequest, FilterBillResponse)
+    BillInfo, BillType, BillInfoRequest, FilterBillResponse, JobQueryParams,
+    SortByOptions, SortDirection)
+from backend.db_models.jobs import JobStatusEnum 
+from uuid import UUID
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
@@ -500,3 +503,93 @@ class TestGetJobs:
 
             response = client.get(f"/jobs/{user_id}")
             assert response.status_code==500
+            
+    def test_get_jobs_w_valid_filter_query_param(self, client):
+        """Test the service was called with the correct query parameters when only filter_status is used"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value = mock_getJobs.return_value = [{}]
+
+            response = client.get(f"/jobs/{user_id}?filter_status=complete")
+
+            # Verify the service was called with the correct parameters
+            mock_getJobs.assert_called_once_with(
+                UUID(user_id), 
+                JobQueryParams(
+                    filter_status=JobStatusEnum.COMPLETE,
+                    sort_by=None,
+                    sort_direction=None
+                )
+            )
+            assert response.status_code==200
+
+    def test_get_jobs_w_valid_sortby_sort_direction_combo_query_param(self, client):
+        """Test the service was called with the correct query parameters when only sort_by and sort_direction are used"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value = mock_getJobs.return_value = [{}]
+
+            response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=ASC")
+
+            # Verify the service was called with the correct parameters
+            mock_getJobs.assert_called_once_with(
+                UUID(user_id), 
+                JobQueryParams(
+                    filter_status=None,
+                    sort_by=SortByOptions.year,
+                    sort_direction=SortDirection.ASC
+                )
+            )
+            assert response.status_code==200
+
+    def test_get_jobs_w_valid_all_query_param(self, client):
+        """Test the service was called with the correct query parameters when all query parameters are used"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value = mock_getJobs.return_value = [{}]
+
+            response = client.get(f"/jobs/{user_id}?filter_status=complete&sort_by=year&sort_direction=ASC")
+
+            # Verify the service was called with the correct parameters
+            mock_getJobs.assert_called_once_with(
+                UUID(user_id), 
+                JobQueryParams(
+                    filter_status=JobStatusEnum.COMPLETE,
+                    sort_by=SortByOptions.year,
+                    sort_direction=SortDirection.ASC
+                )
+            )
+            assert response.status_code==200
+
+    def test_get_jobs_w_invalid_filter_query_param(self, client):
+        """Test an error occurs when the endpoint has incorrect filter_status query parameter value"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.side_effect = ValueError("Invalid JobStatusEnum value")
+
+            response = client.get(f"/jobs/{user_id}?filter_status=norreal")
+            assert response.status_code==422
+
+    def test_get_jobs_w_invalid_sort_by_query_param(self, client):
+        """Test an error occurs when the endpoint has incorrect sort_by query parameter value"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.side_effect = ValueError("Invalid SortByOptions value")
+
+            response = client.get(f"/jobs/{user_id}?sort_by=notreal&?sort_direction=ASC")
+            assert response.status_code==422
+
+    def test_get_jobs_w_invalid_sort_direction_query_param(self, client):
+        """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.side_effect = ValueError("Invalid SortDirection value")
+
+            response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=notreal")
+            assert response.status_code==422
