@@ -1,8 +1,7 @@
 import asyncio
-import os
 from io import BytesIO
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Coroutine
 from uuid import UUID, uuid4
 
 from fastapi import UploadFile
@@ -11,7 +10,7 @@ from backend.config import _process_pool_executor, s3_client
 from backend.core.bill_parser import process_pdf
 from backend.db_models.image_objects import ImageObjects
 from backend.db_models.jobs import Jobs, JobStatusEnum
-from backend.db_models.parsed_bills import BillStatusEnum, ParsedBills
+from backend.db_models.parsed_bills import ParsedBills
 from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse
 from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
@@ -124,8 +123,6 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
     results = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, job_id, pdf_metadata)
     resp.update(results)
 
-    # TODO: memory leak from buffer?
-
     all_failed = all(result.error for result in resp.values())
     return JobResponse(
         data=resp, 
@@ -136,6 +133,12 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
 
 def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]]) -> Dict[str, ClassifyPdfResponse]:
     resp: Dict[str, ClassifyPdfResponse] = {}
+    to_create: List[Coroutine] = []
+
+    # Returns a coroutine allowing asyncio.run to work
+    async def run_all(tasks):
+        return await asyncio.gather(*tasks)
+
     for pdf_name, (image_id, pdf_buffer) in pdf_metadata.items():
         try:
             res = process_pdf(pdf_buffer)
@@ -145,26 +148,32 @@ def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]])
                 error=False,
                 info=res
             )
-
-            for bill, classification in resp[pdf_name].info.items():
-                bill_type = classification.bill_type.name
-                page_start = classification.split[0]
-                page_end = classification.split[1]
-
-                asyncio.run(create_parsed_bill(
-                    job_id=job_id,
-                    image_id=image_id,
-                    bill_type_enum=UtilityType(bill_type),
-                    page_start=page_start,
-                    page_end=page_end
-                ))
-
         except Exception as e:
             resp[pdf_name] = ClassifyPdfResponse(
                 error=True,
                 error_message=f"Failed to process {pdf_name}: {str(e)}",
                 retryable=True
             )
+            continue
+
+        bills = resp[pdf_name].info
+        for bill, classification in bills.items():
+            bill_type = classification.bill_type.name.lower()
+            page_start = classification.split[0]
+            page_end = classification.split[1]
+
+            to_create.append(
+                create_parsed_bill(
+                    job_id=job_id,
+                    image_id=image_id,
+                    bill_type_enum=UtilityType(bill_type),
+                    page_start=page_start,
+                    page_end=page_end
+                )
+            )
+
+    # create all jobs after to avoid event loop creation/deletion overhead
+    asyncio.run(run_all(tasks=to_create))
 
     return resp
 
