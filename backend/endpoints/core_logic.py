@@ -7,7 +7,7 @@ from fastapi import UploadFile, HTTPException, Header, Query
 from fastapi.responses import FileResponse, Response
 
 from backend.services.parse_service import multithread
-from backend.services.job_service import create_job_service, retrieve_jobs
+from backend.services.job_service import create_job_service, retrieve_jobs, retrieve_job
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
                                        JobQueryParams)
@@ -89,6 +89,21 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     """
     try:
         jobs = await retrieve_jobs(user_id, query_params)
+        return jobs
+    except Exception as e:
+        raise HTTPException(status_code=500, detail= str(e))
+    
+@app.get("/job/{job_id}", status_code=200)
+async def get_jobs(job_id: UUID) -> list[dict[str,UUID]]:
+    """
+    Args:
+    - job_id (UUID): Specific Job UUID 
+
+    Returns:
+    - list[dict[str,UUID]]: A list of all bill ids and image ids
+    """
+    try:
+        jobs = await retrieve_job(job_id)
         return jobs
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
