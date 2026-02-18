@@ -22,7 +22,7 @@ from backend.repository.parsed_bills_repository import ParsedBillsRepository
 # Test UUIDs (replace with actual values in production)
 TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
 
-async def create_job_service(pdfs: list[UploadFile]) -> JobResponse:
+async def create_job_service(pdfs: list[dict]) -> JobResponse:
     """
     Runs OCR pipeline on the provided PDF files.
 
