@@ -84,9 +84,9 @@ class JobRepository:
         existing_job = await self.db_session.get(Jobs, job_id)
         if not existing_job:
             raise ValueError(f"Job {existing_job} not found")
-        
+
         # Retrieve all image objects and parsed bills related to the Job
-        query = select(Jobs, ParsedBills.id, ParsedBills.image_id).join(ParsedBills, Jobs.id==ParsedBills.job_id).where(Jobs.id==job_id)
+        query = select(ParsedBills.id, ImageObjects.id).join(ImageObjects, ParsedBills.image_id==ImageObjects.id).where(ParsedBills.job_id==job_id)
 
         result = await self.db_session.execute(query) 
         join_object = result.all()

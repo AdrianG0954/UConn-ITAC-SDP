@@ -288,8 +288,8 @@ async def retrieve_job(job_id: UUID) -> list[dict[str,UUID]]:
         job = await job_repo.get_job(job_id)
         return [
                 {
-                    "bill_id": data[1],
-                    "image_id": data[2]
+                    "bill_id": bill_id,
+                    "image_id": image_id
                 }
-             for data in job
+             for bill_id, image_id in job
         ]
