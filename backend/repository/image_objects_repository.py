@@ -15,7 +15,6 @@ class ImageObjectsRepository:
             size_bytes: int, 
             uploaded_by: UUID, 
             object_key: str, 
-            checksum: str
     ) -> UUID:
         """
         Create a new image object in the database.
@@ -30,7 +29,6 @@ class ImageObjectsRepository:
             size_bytes=size_bytes,
             uploaded_by=uploaded_by,
             object_key=object_key,
-            checksum=checksum
         )
         self.db_session.add(new_image_object)
 

@@ -55,8 +55,4 @@ def get_ocr_client():
 OPENAI_CLIENT = get_openai_client
 BATCH_OPENAI_CLIENT = get_batch_openai_client
 OCR_CLIENT = get_ocr_client  
-
-# we are using a local directory as mock object storage (FOR NOW)
-BASE_DIR = Path(__file__).resolve().parent
-DIRECTORY = BASE_DIR / "../mock_object_storage"
 MODEL = "gpt-5-mini"

@@ -9,23 +9,10 @@ from fastapi.responses import FileResponse, Response
 from backend.services.parse_service import multithread
 from backend.services.job_service import create_job_service
 from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
-from backend.config import DIRECTORY
 from backend.endpoints.server import app
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
-
-@app.get("/pdf/{pdf_name}")
-def get_pdf(pdf_name: str):
-    """
-    retrieves a pdf from mock object storage (local directory)
-    TODO:
-    - replace with real object storage retrieval
-    """
-    file_path = Path(os.path.join(DIRECTORY, pdf_name))
-    if file_path.exists():
-        return FileResponse(path=file_path, filename=pdf_name, media_type='application/pdf', status_code=200)
-    raise HTTPException(status_code=404, detail=f"File {pdf_name} not found")
 
 @app.post("/job", response_model=JobResponse, status_code=207)
 async def create_job(files: list[UploadFile]) -> JobResponse:
@@ -71,18 +58,4 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
     finally:
         async with lock:
             idempotency_map.pop(idempotency_key, None)
-
-@app.delete("/pdf/{pdf_name}")
-def delete_pdf(pdf_name: str):
-    """
-    deletes a pdf from mock object storage (local directory for now)
-
-    TODO:
-    - replace with real object storage deletion
-    """
-    file_path = Path(DIRECTORY) / pdf_name
-    if file_path.exists():
-        file_path.unlink()
-    
-    return Response(status_code=204)
-  
+            

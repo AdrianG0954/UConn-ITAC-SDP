@@ -10,7 +10,7 @@ from backend.config import _process_pool_executor, s3_client
 from backend.core.bill_parser import process_pdf
 from backend.db_models.image_objects import ImageObjects
 from backend.db_models.jobs import Jobs, JobStatusEnum
-from backend.db_models.parsed_bills import ParsedBills
+from backend.db_models.parsed_bills import ParsedBills, BillStatusEnum
 from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse
 from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
@@ -37,7 +37,6 @@ async def create_job_service(pdfs: list[UploadFile]) -> JobResponse:
 
     image_ids: List[Tuple[str, UUID]] = [] 
     failed_uploads: Dict[str, str] = {}
-
     for file in pdfs:
         file_name = Path(file.filename).name if file.filename else f"unknown{uuid4()}"
         file_size = file.size if file.size is not None else 0
@@ -117,7 +116,7 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
             buffer.close()
 
     if not pdf_metadata:
-        return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to process PDFs. Please try again.")
+        return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to upload PDFs. Please try again.")
     
     event_loop = asyncio.get_event_loop()
     results = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, job_id, pdf_metadata)
@@ -128,7 +127,7 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
         data=resp, 
         job_id=job_id, 
         error=all_failed, 
-        error_message="Failed to process PDFs. Please try again." if all_failed else None
+        error_message="Failed to process PDFs. Please try again." if all_failed else ""
     )
 
 def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]]) -> Dict[str, ClassifyPdfResponse]:
@@ -153,6 +152,18 @@ def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]])
                 error=True,
                 error_message=f"Failed to process {pdf_name}: {str(e)}",
                 retryable=True
+            )
+
+            to_create.append(
+                create_parsed_bill(
+                    job_id=job_id,
+                    image_id=image_id,
+                    bill_type_enum=None,
+                    page_start=None,
+                    page_end=None,
+                    status=BillStatusEnum.FAILED,
+                    error_message=resp[pdf_name].error_message
+                )
             )
             continue
 
@@ -189,15 +200,12 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
     file_content = await file.read()
     file_stream = BytesIO(file_content)
 
-    try:
-        s3_client.upload_fileobj(
-            file_stream,
-            Bucket="sdp13-test",
-            Key=object_key,
-            ExtraArgs={"ContentType": file.content_type}
-        ) 
-    except Exception as e:
-        raise Exception(f"Failed to upload {file_name} to Object Storage: {str(e)}")
+    s3_client.upload_fileobj(
+        file_stream,
+        Bucket="sdp13-test",
+        Key=object_key,
+        ExtraArgs={"ContentType": file.content_type}
+    ) 
 
     try:
         async with get_db_session() as db_session:
@@ -207,15 +215,9 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
                 size_bytes=file_size,
                 uploaded_by=TEST_USER_ID,  # TODO: replace with actual user ID
                 object_key=object_key,
-                checksum="test"  # TODO: replace with actual checksum
             )
     except Exception as e:
-        try:
-            s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
-        except Exception as cleanup_error:
-            # TODO: Logging
-            print(f"Failed to cleanup S3 object {object_key}: {cleanup_error}")
-        
+        s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
         raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
     finally:
         file_stream.close()
@@ -232,6 +234,7 @@ async def update_job(job_id: UUID, updates: Jobs) -> None:
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update job {job_id}: {str(e)}")
+        raise e
 
 async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None:
     try:
@@ -240,20 +243,36 @@ async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
+        raise e
 
-async def create_parsed_bill(job_id: UUID, image_id: UUID, bill_type_enum: UtilityType, page_start: int, page_end: int) -> None:
+# TODO: redo as currently its just repeated logic
+async def create_parsed_bill(
+        job_id: UUID, 
+        image_id: UUID, 
+        bill_type_enum: Optional[UtilityType] = None, 
+        page_start: Optional[int] = None, 
+        page_end: Optional[int] = None,
+        status: BillStatusEnum = BillStatusEnum.AWAITING_CONFIRMATION,
+        error_message: Optional[str] = None) -> None:
     try:
         async with get_db_session() as db_session:
-            await ParsedBillsRepository(db_session).create_parsed_bill(
+            to_add = ParsedBills(
                 job_id=job_id,
                 image_id=image_id,
                 bill_type_enum=bill_type_enum,
                 page_start=page_start,
-                page_end=page_end
+                page_end=page_end,
+                status=status,
+                error_message=error_message
             )
+            await ParsedBillsRepository(db_session).create_parsed_bill(
+                to_add=to_add
+            )
+
     except Exception as e:
         # TODO: Logging
         print(f"Failed to create parsed bill for image {image_id} for job {job_id}: {str(e)}")
+        raise e
 
 async def get_image_object(image_id: UUID) -> Optional[ImageObjects]:
     async with get_db_session() as db_session:
