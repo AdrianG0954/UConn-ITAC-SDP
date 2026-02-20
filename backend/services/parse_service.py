@@ -6,7 +6,7 @@ from typing import Dict
 from pathlib import Path
 from collections import defaultdict
 
-from backend.endpoints.schemas import ParseBillResponse, ParsedBillData, GetBillStatusesResponse
+from backend.endpoints.schemas import ParseBillResponse, ParsedBillData, GetParsedBillResponse
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
 from backend.config import DIRECTORY, MODEL, get_openai_client
@@ -103,7 +103,7 @@ def parse_bill(text, bill_schema, template):
 
     return json.loads(output.data.json())
 
-async def retrieve_parsed_bill_statuses(job_id: UUID) -> list[GetBillStatusesResponse]:
+async def retrieve_parsed_bills(job_id: UUID) -> list[GetParsedBillResponse]:
     """
     Gets all parsed_bill's id's and status's pertaining to a specific Job using ParsedBillsRepository
 
@@ -111,12 +111,12 @@ async def retrieve_parsed_bill_statuses(job_id: UUID) -> list[GetBillStatusesRes
         - job_id: UUID of job
 
     Returns:
-        - list[GetJobBillStatusesResponse]: A list of all parsed_bill ids and their statuses
+        - list[GetParsedBillResponse]: A list of all parsed_bill ids and their statuses
     """
     async with get_db_session() as db_session:
         parsed_bills_repo = ParsedBillsRepository(db_session)
-        parsed_bill_id_and_statuses = await parsed_bills_repo.get_parsed_bill_statuses(job_id)
+        parsed_bill_id_and_statuses = await parsed_bills_repo.get_parsed_bills(job_id)
         return [
-            GetBillStatusesResponse(bill_id=bill_id, bill_status=bill_status)
+            GetParsedBillResponse(bill_id=bill_id, bill_status=bill_status)
             for bill_id, bill_status in parsed_bill_id_and_statuses
         ]
