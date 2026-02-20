@@ -17,7 +17,7 @@ from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
     BillInfo, BillType, BillInfoRequest, FilterBillResponse, JobQueryParams,
-    SortByOptions, SortDirection, GetJobsResponse, GetBillStatusesResponse)
+    SortByOptions, SortDirection, GetJobsResponse, GetParsedBillResponse)
 from backend.db_models.jobs import JobStatusEnum 
 from uuid import UUID
 
@@ -642,16 +642,16 @@ class TestGetParsedBillStatuses:
     def test_get_parsed_bill_statuses_success(self, client, job_id):
         """Tests "/parsed-bills-statuses/{job_id} endpont with valid job_id """
     
-        with patch('backend.endpoints.core_logic.retrieve_parsed_bill_statuses', new_callable=AsyncMock) as mock_get_bill_statuses:
-            mock_get_bill_statuses.return_value = [GetBillStatusesResponse(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7", bill_status="awaiting_confirmation")]
+        with patch('backend.endpoints.core_logic.retrieve_parsed_bills', new_callable=AsyncMock) as mock_get_bill_statuses:
+            mock_get_bill_statuses.return_value = [GetParsedBillResponse(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7", bill_status="awaiting_confirmation")]
 
-            response = client.get(f"/parsed-bills-statuses/{job_id}")
+            response = client.get(f"/parsed-bills/{job_id}")
             assert response.status_code==200
 
     def test_get_parsed_bill_statuses_failure(self, client, job_id):
         """Tests "/parsed-bills-statuses/{job_id} endpont with invalid job_id """
     
-        with patch('backend.endpoints.core_logic.retrieve_parsed_bill_statuses', new_callable=AsyncMock) as mock_get_bill_statuses:
+        with patch('backend.endpoints.core_logic.retrieve_parsed_bills', new_callable=AsyncMock) as mock_get_bill_statuses:
             mock_get_bill_statuses.side_effect = ValueError("Job id is not found")
-            response = client.get(f"/parsed-bills-statuses/{job_id}")
+            response = client.get(f"/parsed-bills/{job_id}")
             assert response.status_code==500

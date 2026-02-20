@@ -6,11 +6,11 @@ import asyncio
 from fastapi import UploadFile, HTTPException, Header, Query
 from fastapi.responses import FileResponse, Response
 
-from backend.services.parse_service import multithread, retrieve_parsed_bill_statuses
+from backend.services.parse_service import multithread, retrieve_parsed_bills
 from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
-                                       JobQueryParams, GetJobsResponse, GetBillStatusesResponse)
+                                       JobQueryParams, GetJobsResponse, GetParsedBillResponse)
 from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
 
@@ -92,17 +92,17 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
     
-@app.get("/parsed-bills-statuses/{job_id}", status_code=200)
-async def get_parsed_bill_statuses(job_id: UUID) -> list[GetBillStatusesResponse]:
+@app.get("/parsed-bills/{job_id}", status_code=200)
+async def get_parsed_bills(job_id: UUID) -> list[GetParsedBillResponse]:
     """
     Args:
     - job_id (UUID): Specific Job UUID 
 
     Returns:
-    - list[GetJobBillStatusesResponse]: A list of all bill ids and their statuses
+    - list[GetParsedBillResponse]: A list of all bill ids and their statuses
     """
     try:
-        parsed_bill_ids_and_statuses = await retrieve_parsed_bill_statuses(job_id)
+        parsed_bill_ids_and_statuses = await retrieve_parsed_bills(job_id)
         return parsed_bill_ids_and_statuses
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))

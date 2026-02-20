@@ -54,7 +54,7 @@ class ParsedBillsRepository:
 
         self.db_session.add(existing_bill)
 
-    async def get_parsed_bill_statuses(self, job_id: UUID) -> list[tuple[UUID,BillStatusEnum]]:
+    async def get_parsed_bills(self, job_id: UUID) -> list[tuple[UUID,BillStatusEnum]]:
         """
         Get all bill id's and their statuses from Job, job_id
         
