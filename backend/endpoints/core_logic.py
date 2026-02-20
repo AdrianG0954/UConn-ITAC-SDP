@@ -6,16 +6,15 @@ import asyncio
 from fastapi import UploadFile, HTTPException, Header, Query
 from fastapi.responses import FileResponse, Response
 
-from backend.services.parse_service import multithread
-from backend.services.job_service import create_job_service, retrieve_jobs, retrieve_job
+from backend.services.parse_service import multithread, retrieve_parsed_bill_statuses
+from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
-                                       JobQueryParams)
+                                       JobQueryParams, GetJobsResponse, GetJobBillStatusesResponse)
 from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
 
 from uuid import UUID
-from datetime import datetime
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
@@ -78,14 +77,14 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/jobs/{user_id}", status_code=200)
-async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query()]) -> list[dict]:
+async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query()]) -> list[GetJobsResponse]:
     """
     Args:
     - user_id (UUID): user's UUID assocated with the job
     - query_params (JobQueryParams): Contains all query params for filtering and sorting Jobs table
 
     Returns:
-    - list[dict]: A list of all Jobs created by user
+    - list[GetJobsResponse]: A list of all Jobs created by user
     """
     try:
         jobs = await retrieve_jobs(user_id, query_params)
@@ -93,18 +92,18 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
     
-@app.get("/job/{job_id}", status_code=200)
-async def get_jobs(job_id: UUID) -> list[dict[str,UUID]]:
+@app.get("/parsed-bills-statuses/{job_id}", status_code=200)
+async def get_parsed_bill_statuses(job_id: UUID) -> list[GetJobBillStatusesResponse]:
     """
     Args:
     - job_id (UUID): Specific Job UUID 
 
     Returns:
-    - list[dict[str,UUID]]: A list of all bill ids and image ids
+    - list[GetJobBillStatusesResponse]: A list of all bill ids and their statuses
     """
     try:
-        jobs = await retrieve_job(job_id)
-        return jobs
+        parsed_bill_ids_and_statuses = await retrieve_parsed_bill_statuses(job_id)
+        return parsed_bill_ids_and_statuses
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 

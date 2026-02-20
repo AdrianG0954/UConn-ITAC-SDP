@@ -3,6 +3,8 @@ from typing import Dict, Any
 from uuid import UUID
 from enum import StrEnum
 from backend.db_models.jobs import JobStatusEnum
+from backend.db_models.parsed_bills import BillStatusEnum
+from datetime import datetime
 
 # Job creation schemas
 
@@ -88,3 +90,15 @@ class JobQueryParams(BaseModel):
         if (self.sort_by is None and self.sort_direction is not None) or (self.sort_by is not None and self.sort_direction is None):
             raise ValueError("When sorting by a column, sort direction needs to be specified")
         return self 
+    
+class GetJobsResponse(BaseModel):
+    job_id: UUID
+    year: int
+    company_code: str
+    status: JobStatusEnum
+    created_at: datetime
+    updated_at: datetime | None
+
+class GetJobBillStatusesResponse(BaseModel):
+    bill_id: UUID
+    bill_status: BillStatusEnum

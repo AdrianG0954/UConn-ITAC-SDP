@@ -5,8 +5,6 @@ from sqlalchemy import select
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.db_models.users import Users
-from backend.db_models.image_objects import ImageObjects
-from backend.db_models.parsed_bills import ParsedBills
 from backend.endpoints.schemas import JobQueryParams, SortDirection
 class JobRepository:
     def __init__(self, db_session: AsyncSession):
@@ -69,28 +67,6 @@ class JobRepository:
         result = await self.db_session.execute(query) 
         job_objects = result.scalars().all()
         return job_objects
-    
-    async def get_job(self, job_id: UUID) -> list[tuple[UUID,UUID]]:
-        """
-        Get all Job entries for a user_id and potentially filter them
-        
-        Args:
-            job_id: The user's id
-
-        Raises:
-            ValueError: If job is not found
-        """
-        # Validate job exists first
-        existing_job = await self.db_session.get(Jobs, job_id)
-        if not existing_job:
-            raise ValueError(f"Job {existing_job} not found")
-
-        # Retrieve all image objects and parsed bills related to the Job
-        query = select(ParsedBills.id, ImageObjects.id).join(ImageObjects, ParsedBills.image_id==ImageObjects.id).where(ParsedBills.job_id==job_id)
-
-        result = await self.db_session.execute(query) 
-        join_object = result.all()
-        return join_object
 
     async def update_job(self, job_id: UUID, updates: Jobs) -> None:
         """

@@ -17,7 +17,7 @@ from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
     BillInfo, BillType, BillInfoRequest, FilterBillResponse, JobQueryParams,
-    SortByOptions, SortDirection)
+    SortByOptions, SortDirection, GetJobsResponse, GetJobBillStatusesResponse)
 from backend.db_models.jobs import JobStatusEnum 
 from uuid import UUID
 
@@ -85,6 +85,14 @@ def filter_request_data():
                     }       
             }
     }
+
+@pytest.fixture
+def user_id():
+    return "42349368-bdad-4a9b-8775-2039d3228c98"
+
+@pytest.fixture
+def job_id():
+    return "8e9d581e-f4dd-40fd-a886-7f8c0326f4ea"
 
 class TestCreateJobEndpointHTTP:   
     def test_handles_file_upload_limit(self, client, mock_pdf_content):
@@ -467,36 +475,30 @@ class TestFilterEndpointHTTP:
             assert "detail" in response.json()
 
 class TestGetJobs:
-    def test_get_jobs_success(self, client):
+    def test_get_jobs_success(self, client, user_id):
         """Test /jobs/{user_id} endpoint returns list of jobs when user_id exists"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c99"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = [
-                {
-                    "job_id": "42349368-bdad-4a9b-8775-2039d3228c99",
-                    "year": 2026,
-                    "company_code": "CMP",
-                    "status": "classifying",
-                    "created_at": "2026-02-13T19:41:10.674771+00:00",
-                    "updated_at": "2026-02-13T19:41:10.674771+00:00"
-                },
-                {
-                    "job_id": "7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
-                    "year": 2026,
-                    "company_code": "CMP2",
-                    "status": "classifying",
-                    "created_at": "2026-02-14T01:42:54.804605+00:00",
-                    "updated_at": "2026-02-14T01:42:54.804605+00:00"
-                }
-            ]
+            mock_getJobs.return_value = [GetJobsResponse(job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                                                         year=2026,
+                                                         company_code="CMP",
+                                                         status="classifying",
+                                                         created_at="2026-02-13T19:41:10.674771+00:00",
+                                                         updated_at="2026-02-13T19:41:10.674771+00:00"),
+                                        
+                                        GetJobsResponse(job_id="7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                                                         year=2026,
+                                                         company_code="CMP2",
+                                                         status="classifying",
+                                                         created_at="2026-02-14T01:42:54.804605+00:00",
+                                                         updated_at="2026-02-14T01:42:54.804605+00:00"),
+                                                         ]
 
             response = client.get(f"/jobs/{user_id}")
             assert response.status_code==200
 
-    def test_get_jobs_failure(self, client):
+    def test_get_jobs_failure(self, client, user_id):
         """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.side_effect = ValueError(f"User {user_id} not found")
@@ -504,12 +506,20 @@ class TestGetJobs:
             response = client.get(f"/jobs/{user_id}")
             assert response.status_code==500
             
-    def test_get_jobs_w_valid_filter_query_param(self, client):
+    def test_get_jobs_w_valid_filter_query_param(self, client, user_id):
         """Test the service was called with the correct query parameters when only filter_status is used"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = mock_getJobs.return_value = [{}]
+            mock_getJobs.return_value = [
+                GetJobsResponse(
+                    job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                    year=2026,
+                    company_code="CMP",
+                    status="complete",
+                    created_at="2026-02-13T19:41:10.674771+00:00",
+                    updated_at="2026-02-13T19:41:10.674771+00:00",
+                )
+            ]
 
             response = client.get(f"/jobs/{user_id}?filter_status=complete")
 
@@ -524,12 +534,26 @@ class TestGetJobs:
             )
             assert response.status_code==200
 
-    def test_get_jobs_w_valid_sortby_sort_direction_combo_query_param(self, client):
+    def test_get_jobs_w_valid_sortby_sort_direction_combo_query_param(self, client, user_id):
         """Test the service was called with the correct query parameters when only sort_by and sort_direction are used"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = mock_getJobs.return_value = [{}]
+            mock_getJobs.return_value [
+                GetJobsResponse(job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                                year=2026,
+                                company_code="CMP",
+                                status="classifying",
+                                created_at="2026-02-13T19:41:10.674771+00:00",
+                                updated_at="2026-02-13T19:41:10.674771+00:00"
+                ),
+                GetJobsResponse(job_id="7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                                year=2027,
+                                company_code="CMP2",
+                                status="classifying",
+                                created_at="2026-02-14T01:42:54.804605+00:00",
+                                updated_at="2026-02-14T01:42:54.804605+00:00"
+                )
+            ]
 
             response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=ASC")
 
@@ -544,12 +568,26 @@ class TestGetJobs:
             )
             assert response.status_code==200
 
-    def test_get_jobs_w_valid_all_query_param(self, client):
+    def test_get_jobs_w_valid_all_query_param(self, client, user_id):
         """Test the service was called with the correct query parameters when all query parameters are used"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = mock_getJobs.return_value = [{}]
+            mock_getJobs.return_value [
+                GetJobsResponse(job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                                year=2026,
+                                company_code="CMP",
+                                status="classifying",
+                                created_at="2026-02-13T19:41:10.674771+00:00",
+                                updated_at="2026-02-13T19:41:10.674771+00:00"
+                ),
+                GetJobsResponse(job_id="7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                                year=2027,
+                                company_code="CMP2",
+                                status="classifying",
+                                created_at="2026-02-14T01:42:54.804605+00:00",
+                                updated_at="2026-02-14T01:42:54.804605+00:00"
+                )
+            ]
 
             response = client.get(f"/jobs/{user_id}?filter_status=complete&sort_by=year&sort_direction=ASC")
 
@@ -564,9 +602,8 @@ class TestGetJobs:
             )
             assert response.status_code==200
 
-    def test_get_jobs_w_invalid_filter_query_param(self, client):
+    def test_get_jobs_w_invalid_filter_query_param(self, client, user_id):
         """Test an error occurs when the endpoint has incorrect filter_status query parameter value"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.side_effect = ValueError("Invalid JobStatusEnum value")
@@ -574,9 +611,8 @@ class TestGetJobs:
             response = client.get(f"/jobs/{user_id}?filter_status=norreal")
             assert response.status_code==422
 
-    def test_get_jobs_w_invalid_sort_by_query_param(self, client):
+    def test_get_jobs_w_invalid_sort_by_query_param(self, client, user_id):
         """Test an error occurs when the endpoint has incorrect sort_by query parameter value"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.side_effect = ValueError("Invalid SortByOptions value")
@@ -584,9 +620,8 @@ class TestGetJobs:
             response = client.get(f"/jobs/{user_id}?sort_by=notreal&?sort_direction=ASC")
             assert response.status_code==422
 
-    def test_get_jobs_w_invalid_sort_direction_query_param(self, client):
+    def test_get_jobs_w_invalid_sort_direction_query_param(self, client, user_id):
         """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.side_effect = ValueError("Invalid SortDirection value")
@@ -594,12 +629,29 @@ class TestGetJobs:
             response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=notreal")
             assert response.status_code==422
 
-    def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client):
+    def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client, user_id):
         """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.side_effect = ValueError("Invalid SortDirection value")
 
             response = client.get(f"/jobs/{user_id}?sort_by=year")
             assert response.status_code==422
+
+class TestGetParsedBillStatuses:
+    def test_get_parsed_bill_statuses_success(self, client, job_id):
+        """Tests "/parsed-bills-statuses/{job_id} endpont with valid job_id """
+    
+        with patch('backend.endpoints.core_logic.retrieve_parsed_bill_statuses', new_callable=AsyncMock) as mock_get_bill_statuses:
+            mock_get_bill_statuses.return_value = [GetJobBillStatusesResponse(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7", bill_status="awaiting_confirmation")]
+
+            response = client.get(f"/parsed-bills-statuses/{job_id}")
+            assert response.status_code==200
+
+    def test_get_parsed_bill_statuses_failure(self, client, job_id):
+        """Tests "/parsed-bills-statuses/{job_id} endpont with invalid job_id """
+    
+        with patch('backend.endpoints.core_logic.retrieve_parsed_bill_statuses', new_callable=AsyncMock) as mock_get_bill_statuses:
+            mock_get_bill_statuses.side_effect = ValueError("Job id is not found")
+            response = client.get(f"/parsed-bills-statuses/{job_id}")
+            assert response.status_code==500

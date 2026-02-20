@@ -272,24 +272,3 @@ async def retrieve_jobs(user_id: UUID, query_params: JobQueryParams) -> list[dic
                 "updated_at": job.updated_at
             } for job in jobs
         ]
-
-async def retrieve_job(job_id: UUID) -> list[dict[str,UUID]]:
-    """
-    Gets all image_ids and parsed_bill_id's pertaining to a specific Job using JobRepository
-
-    Args:
-        - job_id: UUID of job
-
-    Returns:
-        - list[dict[str,UUID]: A list of all and parsed_bill ids and image ids
-    """
-    async with get_db_session() as db_session:
-        job_repo = JobRepository(db_session)
-        job = await job_repo.get_job(job_id)
-        return [
-                {
-                    "bill_id": bill_id,
-                    "image_id": image_id
-                }
-             for bill_id, image_id in job
-        ]

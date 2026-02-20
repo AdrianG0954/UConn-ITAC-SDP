@@ -2,8 +2,10 @@ from uuid import UUID, uuid4
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select 
 
 from backend.db_models.parsed_bills import ParsedBills, BillStatusEnum
+from backend.db_models.jobs import Jobs
 from backend.models.bill_keywords import UtilityType
 
 class ParsedBillsRepository:
@@ -51,3 +53,25 @@ class ParsedBillsRepository:
             existing_bill.model = updates.model
 
         self.db_session.add(existing_bill)
+
+    async def get_parsed_bill_statuses(self, job_id: UUID) -> list[tuple[UUID,BillStatusEnum]]:
+        """
+        Get all bill id's and their statuses from Job, job_id
+        
+        Args:
+            job_id: The job's id
+
+        Raises:
+            ValueError: If job is not found
+        """
+        # Validate job exists first
+        existing_job = await self.db_session.get(Jobs, job_id)
+        if not existing_job:
+            raise ValueError(f"Job {job_id} not found")
+
+        # Retrieve all parsed bills id and status related to the Job
+        query = select(ParsedBills.id, ParsedBills.status).where(ParsedBills.job_id==job_id)
+
+        result = await self.db_session.execute(query) 
+        join_object = result.all()
+        return join_object
