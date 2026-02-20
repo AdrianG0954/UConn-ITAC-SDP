@@ -10,7 +10,7 @@ from backend.services.parse_service import multithread, retrieve_parsed_bill_sta
 from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
-                                       JobQueryParams, GetJobsResponse, GetJobBillStatusesResponse)
+                                       JobQueryParams, GetJobsResponse, GetBillStatusesResponse)
 from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
 
@@ -93,7 +93,7 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
         raise HTTPException(status_code=500, detail= str(e))
     
 @app.get("/parsed-bills-statuses/{job_id}", status_code=200)
-async def get_parsed_bill_statuses(job_id: UUID) -> list[GetJobBillStatusesResponse]:
+async def get_parsed_bill_statuses(job_id: UUID) -> list[GetBillStatusesResponse]:
     """
     Args:
     - job_id (UUID): Specific Job UUID 
@@ -163,4 +163,3 @@ def delete_pdf(pdf_name: str):
         file_path.unlink()
     
     return Response(status_code=204)
-  

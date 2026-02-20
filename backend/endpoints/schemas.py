@@ -99,6 +99,6 @@ class GetJobsResponse(BaseModel):
     created_at: datetime
     updated_at: datetime | None
 
-class GetJobBillStatusesResponse(BaseModel):
+class GetBillStatusesResponse(BaseModel):
     bill_id: UUID
     bill_status: BillStatusEnum
