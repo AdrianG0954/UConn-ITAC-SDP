@@ -1,15 +1,13 @@
-import os
-from pathlib import Path
-from typing import Dict
 import asyncio
+from typing import Dict, List
 
 from fastapi import UploadFile, HTTPException, Header
-from fastapi.responses import FileResponse, Response
 
-from backend.services.parse_service import multithread
-from backend.services.job_service import create_job_service
-from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest
 from backend.endpoints.server import app
+from backend.services.parse_service import multithread, parse_bill_service
+from backend.services.job_service import create_job_service
+from backend.services.parsed_bill_service import confirm_parsed_bills_service
+from backend.endpoints.schemas import JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
@@ -29,12 +27,12 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    
-@app.post("/parse", response_model=ParseBillResponse, status_code=207)
-async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillResponse:
+
+@app.post("/parse/{job_id}", response_model=ParseBillsResponse, status_code=207)
+async def parse_bills(job_id: str, req: List[ParseBillsRequest], idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillsResponse:
     """
     Args:
-    - req (ParsedBillRequest): Request containing files to be parsed.
+    - req (ParsedBillRequest): Request containing the PDF name and the IDs of the parsed bills to process for that PDF.
     
     Returns:
     - ParseBillResponse: Response containing parsed data or error message. 
@@ -48,7 +46,7 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
     async with lock:
         if idempotency_key not in idempotency_map:
             # Convert Pydantic model to dict for the multithread function
-            task = asyncio.create_task(multithread(req.model_dump()))
+            task = asyncio.create_task(parse_bill_service(job_id=job_id, jobs=req))
             idempotency_map[idempotency_key] = task
     try:
         res = await idempotency_map[idempotency_key]
@@ -58,4 +56,17 @@ async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alia
     finally:
         async with lock:
             idempotency_map.pop(idempotency_key, None)
-            
+
+@app.patch("/bills/confirm", status_code=200)
+async def confirm_bills(req: List[ConfirmedBillInfo]):
+    """
+    Confirm the classification(s) of the parsed bill(s). 
+    Request contains each parsed bill's ID and its confirmed classification.
+    """
+    try:
+        res = await confirm_parsed_bills_service(req)
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

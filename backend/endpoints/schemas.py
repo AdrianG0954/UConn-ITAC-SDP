@@ -1,52 +1,58 @@
-from pydantic import BaseModel, RootModel
-from typing import Dict, Any
 from uuid import UUID
+
+from pydantic import BaseModel, Field
+from typing import Dict, Any, Optional
 
 # Job creation schemas
 
 class BillType(BaseModel):
-    """Bill type with classification confidence"""
-    name: str
-    confidence: float
+    """Determined type and confidence of a bill"""
+    name: str = Field(description="Type name e.g. 'electric', 'water', etc.")
+    confidence: float = Field(ge=0.0, le=1.0, description="Confidence score between 0 and 1")
 
-class BillInfo(BaseModel):
+class JobBillInfo(BaseModel):
     """Bill information with type and confidence"""
-    split: tuple[int, int]
-    bill_type: BillType
+    split: tuple[int, int] = Field(description="Page split for the bill, as a tuple of (start_page, end_page)")
+    bill_type: BillType = Field()
 
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
-    error: bool = False
-    error_message: str = ""
-    retryable: bool = False
-    info: Dict[str, BillInfo] = {}  # Map of Bill_ID -> BillInfo, only present when error=False
+    error: bool = Field(default=False)
+    error_message: str = Field(default="")
+    retryable: bool = Field(default=False)
+    info: Dict[str, JobBillInfo] = Field(default_factory=dict, description="Map of Bill_ID -> BillInfo, only present when error=False")
 
 class JobResponse(BaseModel):
-    """Response for a job"""
-    data: Dict[str, ClassifyPdfResponse]  # Map of filename -> ClassifyPdfResponse
-    job_id: UUID | None = None
-    error: bool = False
-    error_message: str = "" 
+    """Response for creating a job"""
+    data: Dict[str, ClassifyPdfResponse] = Field(description="Map of filename -> ClassifyPdfResponse")
+    job_id: Optional[UUID] = Field(default=None, description="ID of the created job, if creation was successful")
+    error: bool = Field(default=False)
+    error_message: str = Field(default="")
 
-# Bill parsing schemas
+# Parse schemas
 
-class BillInfoRequest(BaseModel):
-    """Bill information for parsing request (simpler, no confidence)"""
-    split: tuple[int, int]
-    bill_type: str
-
-class ParsedBillRequest(RootModel[Dict[str, Dict[str, BillInfoRequest]]]):
-    """RootModel allows no key to be present in the request"""
-    pass
+class ParseBillsRequest(BaseModel):
+    """Request to parse pdfs from a job"""
+    pdf_name: str = Field(description="Name of the pdf")
+    parsed_bill_ids: list[UUID] = Field(description="IDs of parsed bills to process")
 
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
-    error: bool = False
-    error_message: str | None = None  # Only present when error=True
-    retryable: bool
-    bill_type: str
-    parsed_bill: Dict[str, Any] | None = None  # Structured data, only present when error=False
+    error: bool = Field(default=False)
+    error_message: str = Field(default="")
+    retryable: bool = Field(default=False)
+    bill_type: str = Field(default="")
+    parsed_bill: Dict[str, Any] = Field(default_factory=dict)
 
-class ParseBillResponse(BaseModel):
-    """Response containing parsed bill data """
-    data: Dict[str, Dict[str, ParsedBillData]]  # Map of filename -> Bill_ID -> ParsedBillData  
+class ParseBillsResponse(BaseModel):
+    """Response containing parsed bill data and errors (if any)"""
+    data: Dict[str, Dict[str, ParsedBillData]] = Field(default_factory=dict, description="Map of pdfilename -> Bill_ID -> ParsedBillData")
+    errors: Dict[str, ParsedBillData] = Field(default_factory=dict, description="Map of pdfname -> error info (if any)")
+
+# Parsed Bill schemas
+
+class ConfirmedBillInfo(BaseModel):
+    """Information about a bill to be confirmed"""
+    id: UUID = Field()
+    split: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
+    bill_type: str = Field(description="e.g. 'electric', 'water', etc.")

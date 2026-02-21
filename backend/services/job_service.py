@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import UploadFile
 
-from backend.config import _process_pool_executor, s3_client
+from backend.config import _process_pool_executor, get_s3_client, lock
 from backend.core.bill_parser import process_pdf
 from backend.db_models.image_objects import ImageObjects
 from backend.db_models.jobs import Jobs, JobStatusEnum
@@ -89,31 +89,45 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
     """
     resp: Dict[str, ClassifyPdfResponse] = {}
     pdf_metadata: Dict[str, Tuple[UUID, bytes]] = {}
-    for pdf_name, image_id in image_ids:
-        buffer = BytesIO()
 
+    async def fetch_pdf_metadata(pdf_name: str, image_id: UUID, s3_client) -> None:
+        """
+        Allows pdf data to be fetch concurrently
+
+        Args:
+            pdf_name - name of pdf to be fetched
+            image_id - id of the related DB entry
+            s3_client: aioboto3 client 
+        """
+        buffer = BytesIO()
         try:
             image_object = await get_image_object(image_id)
             if not image_object:
                 raise Exception(f"Image object not found for ID: {image_id}")
 
-            # fetch bytes of pdf
-            s3_client.download_fileobj(
+            await s3_client.download_fileobj(
                 Bucket="sdp13-test",
                 Key=image_object.object_key,
                 Fileobj=buffer
             )
-            buffer.seek(0)  # Reset position for PyMuPDF to read from start
+            buffer.seek(0)
 
-            pdf_metadata[pdf_name] = (image_id, buffer.getvalue())
+            async with lock:
+                pdf_metadata[pdf_name] = (image_id, buffer.getvalue())
+
         except Exception as e:
-            resp[pdf_name] = ClassifyPdfResponse(
-                error=True, 
-                error_message=f"Failed to process {pdf_name}. Please try again: {str(e)}",
-                retryable=True
-            )
+            async with lock:
+                resp[pdf_name] = ClassifyPdfResponse(
+                    error=True, 
+                    error_message=f"Failed to fetch {pdf_name}. Please try again: {str(e)}",
+                    retryable=True
+                )
         finally:
             buffer.close()
+
+    # fetch pdf data concurrently
+    async with get_s3_client() as s3_client: 
+        await asyncio.gather(*(fetch_pdf_metadata(pdf_name, image_id, s3_client) for pdf_name, image_id in image_ids))
 
     if not pdf_metadata:
         return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to upload PDFs. Please try again.")
@@ -141,7 +155,7 @@ def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]])
     for pdf_name, (image_id, pdf_buffer) in pdf_metadata.items():
         try:
             res = process_pdf(pdf_buffer)
-            assert isinstance(res, dict), "Expected dict from process_pdf when pages=None"
+            assert isinstance(res, dict), f"Expected dict from process_pdf, got {type(res)}"
 
             resp[pdf_name] = ClassifyPdfResponse(
                 error=False,
@@ -200,12 +214,13 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
     file_content = await file.read()
     file_stream = BytesIO(file_content)
 
-    s3_client.upload_fileobj(
-        file_stream,
-        Bucket="sdp13-test",
-        Key=object_key,
-        ExtraArgs={"ContentType": file.content_type}
-    ) 
+    async with get_s3_client() as s3_client:
+        await s3_client.upload_fileobj(
+            file_stream,
+            Bucket="sdp13-test",
+            Key=object_key,
+            ExtraArgs={"ContentType": file.content_type}
+        ) 
 
     try:
         async with get_db_session() as db_session:
@@ -217,7 +232,8 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
                 object_key=object_key,
             )
     except Exception as e:
-        s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
+        async with get_s3_client() as s3_client:
+            await s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
         raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
     finally:
         file_stream.close()
@@ -234,15 +250,6 @@ async def update_job(job_id: UUID, updates: Jobs) -> None:
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update job {job_id}: {str(e)}")
-        raise e
-
-async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None:
-    try:
-        async with get_db_session() as db_session:
-            await ParsedBillsRepository(db_session).update_parsed_bill(parsed_bill_id, updates)
-    except Exception as e:
-        # TODO: Logging
-        print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
         raise e
 
 # TODO: redo as currently its just repeated logic

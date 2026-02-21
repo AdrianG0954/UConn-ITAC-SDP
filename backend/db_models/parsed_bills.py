@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
+from sqlalchemy import ForeignKey, func, Table, Enum as SQLEnum, SmallInteger, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID, JSONB, TEXT
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Mapped, mapped_column
@@ -22,6 +22,7 @@ keep until we decide whether were using a job queue
 class BillStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
     AWAITING_CONFIRMATION = 'awaiting_confirmation'
+    CONFIRMED = 'confirmed'
     PARSING = 'parsing'
     COMPLETE = 'complete'
     FAILED = 'failed'
