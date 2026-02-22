@@ -1,8 +1,8 @@
-"""create-required-tables
+"""create required tables
 
-Revision ID: 68d1ccc1934e
+Revision ID: 2b575da00078
 Revises: 
-Create Date: 2026-02-13 05:21:21.188619
+Create Date: 2026-02-20 01:50:06.584138
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '68d1ccc1934e'
+revision: str = '2b575da00078'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -26,7 +26,7 @@ def upgrade() -> None:
     sa.Column('email', sa.TEXT(), nullable=False),
     sa.Column('password_hash', sa.TEXT(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=True),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), server_onupdate=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
@@ -37,7 +37,7 @@ def upgrade() -> None:
     sa.Column('company_code', sa.TEXT(), nullable=False),
     sa.Column('status', sa.Enum('CLASSIFYING', 'PARSING', 'COMPLETE', 'FAILED', name='jobstatusenum'), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), server_onupdate=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -48,7 +48,6 @@ def upgrade() -> None:
     sa.Column('size_bytes', sa.Integer(), nullable=False),
     sa.Column('uploaded_by', sa.UUID(), nullable=False),
     sa.Column('object_key', sa.TEXT(), nullable=False),
-    sa.Column('checksum', sa.TEXT(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['job_id'], ['jobs.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['uploaded_by'], ['users.id'], ),
@@ -58,13 +57,13 @@ def upgrade() -> None:
     sa.Column('id', sa.UUID(), nullable=False),
     sa.Column('job_id', sa.UUID(), nullable=False),
     sa.Column('image_id', sa.UUID(), nullable=False),
-    sa.Column('bill_type_enum', sa.Enum('ELECTRICITY', 'WATER', 'GAS', 'UNKNOWN', name='utilitytype'), nullable=False),
-    sa.Column('page_start', sa.SmallInteger(), nullable=False),
-    sa.Column('page_end', sa.SmallInteger(), nullable=False),
+    sa.Column('bill_type_enum', sa.Enum('ELECTRICITY', 'WATER', 'GAS', 'UNKNOWN', name='utilitytype'), nullable=True),
+    sa.Column('page_start', sa.SmallInteger(), nullable=True),
+    sa.Column('page_end', sa.SmallInteger(), nullable=True),
     sa.Column('status', sa.Enum('CLASSIFYING', 'AWAITING_CONFIRMATION', 'PARSING', 'COMPLETE', 'FAILED', name='billstatusenum'), nullable=False),
     sa.Column('error_message', sa.TEXT(), nullable=True),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=True),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), server_onupdate=sa.text('now()'), nullable=False),
     sa.Column('parsed_bill', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('model', sa.TEXT(), nullable=False),
     sa.ForeignKeyConstraint(['image_id'], ['image_objects.id'], ondelete='CASCADE'),

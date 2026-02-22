@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import uuid4
 
 from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID, JSONB, TEXT
@@ -14,6 +15,10 @@ from backend.config import MODEL
 Base = declarative_base()
 metadata = Base.metadata
 
+"""
+TODO: Remove classifying? (since we create after)
+keep until we decide whether were using a job queue
+"""
 class BillStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
     AWAITING_CONFIRMATION = 'awaiting_confirmation'
@@ -24,16 +29,16 @@ class BillStatusEnum(StrEnum):
 class ParsedBills(Base):
     __tablename__ = 'parsed_bills'
 
-    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     job_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
     image_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(ImageObjects.id, ondelete='CASCADE'), nullable=False)
-    bill_type_enum: Mapped[UtilityType] = mapped_column(SQLEnum(UtilityType), nullable=False)
-    page_start: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    page_end: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    status: Mapped[BillStatusEnum] = mapped_column(SQLEnum(BillStatusEnum), nullable=False, default=BillStatusEnum.CLASSIFYING)
+    bill_type_enum: Mapped[UtilityType] = mapped_column(SQLEnum(UtilityType), nullable=True)
+    page_start: Mapped[int] = mapped_column(SmallInteger, nullable=True)
+    page_end: Mapped[int] = mapped_column(SmallInteger, nullable=True)
+    status: Mapped[BillStatusEnum] = mapped_column(SQLEnum(BillStatusEnum), nullable=False, default=BillStatusEnum.AWAITING_CONFIRMATION)
     error_message: Mapped[str] = mapped_column(TEXT, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), server_onupdate=func.now(), nullable=False)
     parsed_bill: Mapped[dict] = mapped_column(JSONB, nullable=True)
     model: Mapped[str] = mapped_column(TEXT, nullable=False, default=MODEL)
 
