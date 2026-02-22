@@ -16,8 +16,10 @@ Base = declarative_base()
 metadata = Base.metadata
 
 """
-TODO: Remove classifying? (since we create after)
-keep until we decide whether were using a job queue
+TODO: 
+- Remove classifying? (since we create an entry after classifying)
+  keep until we decide whether were using a job queue
+- do we want to add 'retryable' here?
 """
 class BillStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'

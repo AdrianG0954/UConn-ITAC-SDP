@@ -29,7 +29,7 @@ python-dotenv==1.2.1
 scikit-learn==1.8.0
 
 # AWS
-boto3
+aioboto3
 awscli
 aws-cdk-lib
 constructs

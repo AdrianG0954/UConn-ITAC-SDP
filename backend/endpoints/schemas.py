@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from pydantic import BaseModel, Field
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple
 
 # Job creation schemas
 
@@ -31,6 +31,7 @@ class JobResponse(BaseModel):
 
 # Parse schemas
 
+# TODO: is this fine for the frontend?
 class ParseBillsRequest(BaseModel):
     """Request to parse pdfs from a job"""
     pdf_name: str = Field(description="Name of the pdf")
@@ -41,13 +42,20 @@ class ParsedBillData(BaseModel):
     error: bool = Field(default=False)
     error_message: str = Field(default="")
     retryable: bool = Field(default=False)
-    bill_type: str = Field(default="")
+    bill_type: Optional[str] = Field(default=None, description="e.g. 'electric', 'water', etc.")
+    bill_splits: Optional[Tuple[int, int]] = Field(default=None, description="Page splits for the bill, as a tuple of (start_page, end_page)")
     parsed_bill: Dict[str, Any] = Field(default_factory=dict)
+
+class ParsePdfResult(BaseModel):
+    """Response containing parsed bill data and errors (if any)"""
+    error: bool = Field(default=False)
+    error_message: str = Field(default="")
+    retryable: bool = Field(default=False)
+    bills: Dict[str, ParsedBillData] = Field(default_factory=dict)
 
 class ParseBillsResponse(BaseModel):
     """Response containing parsed bill data and errors (if any)"""
-    data: Dict[str, Dict[str, ParsedBillData]] = Field(default_factory=dict, description="Map of pdfilename -> Bill_ID -> ParsedBillData")
-    errors: Dict[str, ParsedBillData] = Field(default_factory=dict, description="Map of pdfname -> error info (if any)")
+    data: Dict[str, ParsePdfResult] = Field(default_factory=dict, description="Map of pdfilename -> Bill_ID -> ParsedBillData")
 
 # Parsed Bill schemas
 

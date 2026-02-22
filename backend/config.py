@@ -3,17 +3,15 @@ from pathlib import Path
 import asyncio
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import AsyncOpenAI
 # TODO: update to use gpu if present
 from paddleocr import PaddleOCR
 from concurrent.futures import ProcessPoolExecutor
-import boto3
 import aioboto3
 
 load_dotenv()
 
-max_workers = max(2, (os.cpu_count() or 4) // 2)
-# max_workers = os.cpu_count() or 4 
+max_workers = os.cpu_count() or 4
 _process_pool_executor = ProcessPoolExecutor(max_workers=max_workers)
 
 lock = asyncio.Lock()
@@ -39,14 +37,14 @@ def get_openai_client():
     """Get or create the OpenAI client (lazy loaded)"""
     global _openai_client
     if _openai_client is None:
-        _openai_client = OpenAI(api_key=os.getenv("API_KEY"))
+        _openai_client = AsyncOpenAI(api_key=os.getenv("API_KEY"))
     return _openai_client
 
 def get_batch_openai_client():
     """Get or create the batch OpenAI client (lazy loaded)"""
     global _batch_openai_client
     if _batch_openai_client is None:
-        _batch_openai_client = OpenAI(api_key=os.getenv("BATCH_API_KEY"))
+        _batch_openai_client = AsyncOpenAI(api_key=os.getenv("BATCH_API_KEY"))
     return _batch_openai_client
 
 def get_ocr_client():

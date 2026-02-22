@@ -1,25 +1,23 @@
-import os
-from io import BytesIO
-import asyncio
-from typing import Dict, List, Tuple
-from uuid import UUID
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor, as_completed
-
 import json
-from pathlib import Path
+import asyncio
+from uuid import UUID
+from io import BytesIO
+from typing import Dict, List, Tuple
+from collections import defaultdict
 
-from backend.config import get_s3_client, lock, _process_pool_executor
+from backend.config import get_s3_client, _process_pool_executor
 from backend.repository.config import get_db_session
 from backend.repository.parsed_bills_repository import ParsedBillsRepository
-from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, JobBillInfo
+from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, ParsePdfResult
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
 from backend.config import MODEL, get_openai_client
+from backend.db_models.parsed_bills import ParsedBills, BillStatusEnum
+from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.models.bill_keywords import UtilityType
-from backend.db_models.parsed_bills import ParsedBills
+from backend.services.helpers import update_parsed_bill, update_job
 
-async def parse_bill_service(job_id: str, jobs: List[ParseBillsRequest]) -> ParseBillsResponse:
+async def parse_service(job_id: UUID, jobs: List[ParseBillsRequest]) -> ParseBillsResponse:
     """
     Service to prepare and process bill parsing requests
     
@@ -29,39 +27,40 @@ async def parse_bill_service(job_id: str, jobs: List[ParseBillsRequest]) -> Pars
     Returns:
         ParseBillsResponse: Response containing the parsed bill data or error messages.
     """
-    data: Dict[str, Dict[str, ParsedBillData] | str] = defaultdict(dict)
-    errors: Dict[str, ParsedBillData] = {}
+    data: Dict[str, ParsePdfResult] = {}
     pdf_metadata: Dict[str, Tuple[bytes, List[ParsedBills]]] = {} # pdf_name -> (pdf_bytes, parsed_bill_entries)
+
     async def fetch_pdf_data(pdf_name: str, parsed_bill_ids: List[UUID], s3_client):
         """
         Fetch PDF data from S3 and corresponding parsed bill entries from the database.
         """
-        with BytesIO() as bytes:
+        with BytesIO() as buffer:
             object_key = f"{job_id}/{pdf_name}"
-
             try:
                 await s3_client.download_fileobj(
                     Bucket="sdp13-test",
                     Key=object_key,
-                    Fileobj=bytes
+                    Fileobj=buffer
                 )
-                bytes.seek(0)
+                buffer.seek(0)
 
-                # fetch db entries
                 async with get_db_session() as session:
                     parsed_bills_repo = ParsedBillsRepository(session)
                     entries = await parsed_bills_repo.fetch_parsed_bills(parsed_bill_ids)
-                    entries = list(entries)
+                    
+                entries = list(entries)
+                if not entries:
+                    raise ValueError(f"No parsed bill entries found for {pdf_name} with IDs {parsed_bill_ids}")
 
-                async with lock:
-                    pdf_metadata[pdf_name] = (bytes.getvalue(), entries)
+                pdf_metadata[pdf_name] = (buffer.getvalue(), entries)
             except Exception as e:
                 # TODO: logging
                 print(f"Error fetching PDF data for {pdf_name}: {e}")
-                errors[pdf_name] = ParsedBillData(
+                data[pdf_name] = ParsePdfResult(
                     error=True,
                     error_message=str(e),
                     retryable=True,
+                    bills={}
                 )
 
     # Concurrently fetch PDF data and parsed bill entries
@@ -70,21 +69,19 @@ async def parse_bill_service(job_id: str, jobs: List[ParseBillsRequest]) -> Pars
             *(fetch_pdf_data(job.pdf_name, job.parsed_bill_ids, s3_client) for job in jobs)
         )
 
+    if not pdf_metadata:
+        return ParseBillsResponse(data=data)
+
     event_loop = asyncio.get_event_loop()
     # Entities might not be picklable (keep that in mind in case this fails)
     pages_text: Dict = await event_loop.run_in_executor(_process_pool_executor, process_pdf_pages, pdf_metadata)
 
-    """
-    TODO:
-    - pass pages_text to multithread (modify to use asyncio)
-        - integrate DB into multithread function
-    - implement error handling/logging for failed requests
-    - make sure we return the correct response structure
-    """
-    # res = await multithread(jobs=pages_text)
-    return ParseBillsResponse(data={}, errors=errors)
+    resp = await parse_pdfs(job_id, pages_text)
+    resp.data.update(data) # add any errors from the fetching stage
 
-def process_pdf_pages(pdf_metadata: Dict[str, Tuple[bytes, List[ParsedBills]]]) -> Dict:
+    return resp
+
+def process_pdf_pages(pdf_metadata: Dict[str, Tuple[bytes, List[ParsedBills]]]) -> Dict[str, Dict[str, Tuple]]:
     """
     Processes PDFs based on their splits (runs in a child process)
 
@@ -95,74 +92,87 @@ def process_pdf_pages(pdf_metadata: Dict[str, Tuple[bytes, List[ParsedBills]]]) 
     Returns:
         Dict[str, Dict[str, str]]: A dictionary mapping PDF names to their bill IDs and extracted text.
     """
-    res: Dict[str, Dict[str, str]] = defaultdict(dict)
+    res: Dict[str, Dict[str, Tuple]] = defaultdict(dict)
     for pdf_name, (bytes, entries) in pdf_metadata.items():
         for i, entry in enumerate(entries):
-
             # fetch text for this entries split
             pages_text = process_pdf(bytes, pages=(entry.page_start, entry.page_end))
             assert isinstance(pages_text, str), f"Expected string for pages_text, got {type(pages_text)}"
 
-            res[pdf_name][f"Bill_{i}"] = pages_text
+            res[pdf_name][f"Bill_{i}"] = (pages_text, entry.id, entry.bill_type_enum, (entry.page_start, entry.page_end))
 
     return res
 
-async def multithread(jobs: List[ParseBillsRequest]) -> ParseBillsResponse:
+async def parse_pdfs(job_id: UUID, jobs: Dict[str, Dict[str, Tuple]]) -> ParseBillsResponse:
     """
-    using multithreading, this code sends multiple requests to OpenAPI
-    to parse bills concurrently.
-
-    input: jobs to process (subject to change based on implementation) 
+    Sends PDF parsing requests for the specified jobs. (to open ai api)
 
     Args:
-        jobs: dict of bill types to list of pdf names (subject to change)
-    
+    - job_id (UUID): The ID of the job being processed.
+    - jobs (Dict[str, Dict[str, str]]): A dictionary mapping PDF names to their bill IDs and extracted text.
+
     Returns:
-        parsed bills as dict of bill types to dict of pdf names to parsed data (subject to change)
-    
-    TODO:
-        - implement error handling for failed requests
+    - ParseBillsResponse: The response containing the results of the parsing requests.
     """
-    res = defaultdict(dict)
-    with ThreadPoolExecutor(max_workers=10) as ex:
-        futures = []
-        future_to_metadata = {}
+    await update_job(job_id, Jobs(status=JobStatusEnum.PARSING))
 
-        for file_name, file_info in jobs.items():
-            for bill_id, bill_data in file_info.items():
-                splits = bill_data['split']
-                bill_type = bill_data['bill_type'].lower()
+    async def send_parse_request(
+            pdf_name: str,
+            parsed_bill_id: UUID,
+            bill_id: str,
+            text: str,
+            bill_type_enum: UtilityType,
+            page_split: Tuple[int, int]
+        ) -> Tuple[str, str, ParsedBillData]:
+        """
+        Function that sends the parsing requests and updates relevant job and parsed bill status 
+        """
+        try:
+            bill_schema, bill_template = determine_bill_schema(bill_type_enum)
+            res = await parse_bill(text, bill_schema, bill_template)
+            await update_parsed_bill(parsed_bill_id, BillStatusEnum.AWAITING_CONFIRMATION, res)
 
-                try:
-                    bill_type_enum = UtilityType(bill_type)
-                    bill_schema, bill_template = determine_bill_schema(bill_type_enum)
-                except Exception as e:
-                    # if we allow editing bill type, we can allow retry here.
-                    res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=False, bill_type=bill_type)
-                    continue
+            return (pdf_name, bill_id, ParsedBillData(
+                error=False,
+                retryable=False,
+                bill_type=bill_type_enum,
+                bill_splits=page_split,
+                parsed_bill=res
+            ))
+        except Exception as e:
+            await update_parsed_bill(parsed_bill_id=parsed_bill_id, status=BillStatusEnum.FAILED, bill_data=None)
 
-                # fetch pdf (mock object storage with local directory)
-                pdf_path = Path(os.path.join(DIRECTORY, file_name))
+            return (pdf_name, bill_id, ParsedBillData(
+                error=True,
+                error_message=str(e),
+                retryable=True,
+                bill_splits=page_split,
+                bill_type=bill_type_enum
+            ))
 
-                # extract text using the splits (maybe in the future use a cache?)
-                text = process_pdf(pdf_path, pages=splits)
+    tasks = []
+    for pdf_name, bill_data in jobs.items():
+        for bill_id, metadata in bill_data.items():
+            text, parsed_bill_id, bill_type_enum, page_split = metadata
+            tasks.append(send_parse_request(pdf_name, parsed_bill_id, bill_id, text, bill_type_enum, page_split))
 
-                future = ex.submit(parse_bill, text, bill_schema, bill_template)
-                future_to_metadata[future] = (file_name, bill_id, bill_type)
-                futures.append(future)
-        
-        for f in as_completed(futures):
-            file_name, bill_id, bill_type_str = future_to_metadata[f]
-            try:
-                parsedBill = f.result()
+    result = await asyncio.gather(*(tasks))
+    resp: Dict[str, ParsePdfResult] = {}
+    for r in result:
+        pdf_name, bill_id, bill_data = r
+        if pdf_name not in resp:
+            resp[pdf_name] = ParsePdfResult()
+        resp[pdf_name].bills[bill_id] = bill_data
 
-                res[file_name][bill_id] = ParsedBillData(error=False, retryable=False, bill_type=bill_type_str, parsed_bill=parsedBill)
-            except Exception as e:
-                res[file_name][bill_id] = ParsedBillData(error=True, error_message=str(e), retryable=True, bill_type=bill_type_str)
+    # TODO: do we want to fail on partial successes?
+    all_failed = all(bill_data.error 
+                    for pdf_data in resp.values() 
+                    for bill_data in pdf_data.bills.values()
+                )
+    await update_job(job_id, Jobs(status=JobStatusEnum.COMPLETE if not all_failed else JobStatusEnum.FAILED))
+    return ParseBillsResponse(data=resp)
 
-    return ParseBillsResponse(data=res)
-
-def parse_bill(text, bill_schema, template):
+async def parse_bill(text, bill_schema, template):
     """
     Sends request to OpenAI to parse bill depending on Bill type.
 
@@ -178,7 +188,7 @@ def parse_bill(text, bill_schema, template):
         - error handling for OpenAI request failures/refused responses
     """
     try:
-        result = get_openai_client().responses.parse(
+        result = await get_openai_client().responses.parse(
             model=MODEL,
             input=[
                 {"role": "system", "content": template},

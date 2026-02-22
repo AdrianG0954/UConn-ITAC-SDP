@@ -16,7 +16,7 @@ from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
 from backend.repository.image_objects_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
-from backend.repository.parsed_bills_repository import ParsedBillsRepository
+from backend.services.helpers import create_parsed_bill, update_job
 
 # Test UUIDs (replace with actual values in production)
 TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
@@ -99,31 +99,29 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
             image_id - id of the related DB entry
             s3_client: aioboto3 client 
         """
-        buffer = BytesIO()
-        try:
-            image_object = await get_image_object(image_id)
-            if not image_object:
-                raise Exception(f"Image object not found for ID: {image_id}")
+        with BytesIO() as buffer:
+            try:
+                image_object = await get_image_object(image_id)
+                if not image_object:
+                    raise Exception(f"Image object not found for ID: {image_id}")
 
-            await s3_client.download_fileobj(
-                Bucket="sdp13-test",
-                Key=image_object.object_key,
-                Fileobj=buffer
-            )
-            buffer.seek(0)
-
-            async with lock:
-                pdf_metadata[pdf_name] = (image_id, buffer.getvalue())
-
-        except Exception as e:
-            async with lock:
-                resp[pdf_name] = ClassifyPdfResponse(
-                    error=True, 
-                    error_message=f"Failed to fetch {pdf_name}. Please try again: {str(e)}",
-                    retryable=True
+                await s3_client.download_fileobj(
+                    Bucket="sdp13-test",
+                    Key=image_object.object_key,
+                    Fileobj=buffer
                 )
-        finally:
-            buffer.close()
+                buffer.seek(0)
+
+                async with lock:
+                    pdf_metadata[pdf_name] = (image_id, buffer.getvalue())
+
+            except Exception as e:
+                async with lock:
+                    resp[pdf_name] = ClassifyPdfResponse(
+                        error=True, 
+                        error_message=f"Failed to fetch {pdf_name}. Please try again: {str(e)}",
+                        retryable=True
+                    )
 
     # fetch pdf data concurrently
     async with get_s3_client() as s3_client: 
@@ -133,8 +131,16 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
         return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to upload PDFs. Please try again.")
     
     event_loop = asyncio.get_event_loop()
-    results = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, job_id, pdf_metadata)
+    results, to_create = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, job_id, pdf_metadata)
     resp.update(results)
+
+    # run all DB writes concurrently
+    err = await asyncio.gather(*to_create, return_exceptions=True)
+    for e in err:
+        if isinstance(e, Exception):
+            # TODO: Logging
+            print(f"Failed to create parsed bill: {str(e)} for job {job_id}")
+
 
     all_failed = all(result.error for result in resp.values())
     return JobResponse(
@@ -144,13 +150,9 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
         error_message="Failed to process PDFs. Please try again." if all_failed else ""
     )
 
-def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]]) -> Dict[str, ClassifyPdfResponse]:
+def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]]) -> Tuple[Dict[str, ClassifyPdfResponse], List[Coroutine]]:
     resp: Dict[str, ClassifyPdfResponse] = {}
     to_create: List[Coroutine] = []
-
-    # Returns a coroutine allowing asyncio.run to work
-    async def run_all(tasks):
-        return await asyncio.gather(*tasks)
 
     for pdf_name, (image_id, pdf_buffer) in pdf_metadata.items():
         try:
@@ -197,10 +199,7 @@ def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]])
                 )
             )
 
-    # create all jobs after to avoid event loop creation/deletion overhead
-    asyncio.run(run_all(tasks=to_create))
-
-    return resp
+    return resp, to_create
 
 async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, file_size: int) -> UUID:
     """
@@ -212,75 +211,34 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
     """
     object_key = f"{job_id}/{file_name}"
     file_content = await file.read()
-    file_stream = BytesIO(file_content)
-
-    async with get_s3_client() as s3_client:
-        await s3_client.upload_fileobj(
-            file_stream,
-            Bucket="sdp13-test",
-            Key=object_key,
-            ExtraArgs={"ContentType": file.content_type}
-        ) 
-
-    try:
-        async with get_db_session() as db_session:
-            image_object_id = await ImageObjectsRepository(db_session).create_image_object(
-                job_id=job_id,
-                pdf_name=file_name,
-                size_bytes=file_size,
-                uploaded_by=TEST_USER_ID,  # TODO: replace with actual user ID
-                object_key=object_key,
-            )
-    except Exception as e:
+    with BytesIO(file_content) as file_stream:
         async with get_s3_client() as s3_client:
-            await s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
-        raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
-    finally:
-        file_stream.close()
+            await s3_client.upload_fileobj(
+                file_stream,
+                Bucket="sdp13-test",
+                Key=object_key,
+                ExtraArgs={"ContentType": file.content_type}
+            ) 
+
+        try:
+            async with get_db_session() as db_session:
+                image_object_id = await ImageObjectsRepository(db_session).create_image_object(
+                    job_id=job_id,
+                    pdf_name=file_name,
+                    size_bytes=file_size,
+                    uploaded_by=TEST_USER_ID,  # TODO: replace with actual user ID
+                    object_key=object_key,
+                )
+        except Exception as e:
+            async with get_s3_client() as s3_client:
+                await s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
+            raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
 
     return image_object_id
 
-async def update_job(job_id: UUID, updates: Jobs) -> None:
-    """
-    Updates existing job using JobRepository.
-    """
-    try:
-        async with get_db_session() as db_session:
-            await JobRepository(db_session).update_job(job_id, updates)
-    except Exception as e:
-        # TODO: Logging
-        print(f"Failed to update job {job_id}: {str(e)}")
-        raise e
-
-# TODO: redo as currently its just repeated logic
-async def create_parsed_bill(
-        job_id: UUID, 
-        image_id: UUID, 
-        bill_type_enum: Optional[UtilityType] = None, 
-        page_start: Optional[int] = None, 
-        page_end: Optional[int] = None,
-        status: BillStatusEnum = BillStatusEnum.AWAITING_CONFIRMATION,
-        error_message: Optional[str] = None) -> None:
-    try:
-        async with get_db_session() as db_session:
-            to_add = ParsedBills(
-                job_id=job_id,
-                image_id=image_id,
-                bill_type_enum=bill_type_enum,
-                page_start=page_start,
-                page_end=page_end,
-                status=status,
-                error_message=error_message
-            )
-            await ParsedBillsRepository(db_session).create_parsed_bill(
-                to_add=to_add
-            )
-
-    except Exception as e:
-        # TODO: Logging
-        print(f"Failed to create parsed bill for image {image_id} for job {job_id}: {str(e)}")
-        raise e
-
 async def get_image_object(image_id: UUID) -> Optional[ImageObjects]:
+    """
+    Get an image object by its ID.
+    """
     async with get_db_session() as db_session:
         return await ImageObjectsRepository(db_session).get_image_object(image_id)
