@@ -122,17 +122,3 @@ def filter_bills(parsed_bills: FilterBillRequest):
         return start_filtering(parsed_bills.model_dump())
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-@app.delete("/pdf/{pdf_name}")
-def delete_pdf(pdf_name: str):
-    """
-    deletes a pdf from mock object storage (local directory for now)
-
-    TODO:
-    - replace with real object storage deletion
-    """
-    # file_path = Path(DIRECTORY) / pdf_name
-    # if file_path.exists():
-    #     file_path.unlink()
-    
-    return Response(status_code=204)

@@ -9,7 +9,7 @@ from backend.config import _process_pool_executor, s3_client
 from backend.core.bill_parser import process_pdf
 from backend.db_models.image_objects import ImageObjects
 from backend.db_models.jobs import Jobs, JobStatusEnum
-from backend.db_models.parsed_bills import BillStatusEnum, ParsedBills
+from backend.db_models.parsed_bills import ParsedBills, BillStatusEnum
 from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobQueryParams
 from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
