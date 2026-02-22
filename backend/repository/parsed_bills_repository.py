@@ -56,7 +56,7 @@ class ParsedBillsRepository:
 
     async def get_parsed_bills(self, job_id: UUID) -> list[tuple[UUID,BillStatusEnum]]:
         """
-        Get all bill id's and their statuses from Job, job_id
+        Get all parsed bills related to job_id
         
         Args:
             job_id: The job's id
@@ -69,9 +69,9 @@ class ParsedBillsRepository:
         if not existing_job:
             raise ValueError(f"Job {job_id} not found")
 
-        # Retrieve all parsed bills id and status related to the Job
-        query = select(ParsedBills.id, ParsedBills.status).where(ParsedBills.job_id==job_id)
+        # Retrieve ParsedBills related to job_id
+        query = select(ParsedBills).where(ParsedBills.job_id==job_id)
 
         result = await self.db_session.execute(query) 
-        join_object = result.all()
+        join_object = result.scalars().all()
         return join_object

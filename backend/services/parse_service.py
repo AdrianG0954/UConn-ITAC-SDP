@@ -115,8 +115,8 @@ async def retrieve_parsed_bills(job_id: UUID) -> list[GetParsedBillResponse]:
     """
     async with get_db_session() as db_session:
         parsed_bills_repo = ParsedBillsRepository(db_session)
-        parsed_bill_id_and_statuses = await parsed_bills_repo.get_parsed_bills(job_id)
+        parsed_bills = await parsed_bills_repo.get_parsed_bills(job_id)
         return [
-            GetParsedBillResponse(bill_id=bill_id, bill_status=bill_status)
-            for bill_id, bill_status in parsed_bill_id_and_statuses
+            GetParsedBillResponse(bill_id=parsed_bill.id, bill_status=parsed_bill.status)
+            for parsed_bill in parsed_bills
         ]
