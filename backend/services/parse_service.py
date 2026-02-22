@@ -9,7 +9,7 @@ from collections import defaultdict
 from backend.endpoints.schemas import ParseBillResponse, ParsedBillData
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
-from backend.config import DIRECTORY, MODEL, get_openai_client
+from backend.config import MODEL, get_openai_client
 from backend.models.bill_keywords import UtilityType
 from backend.models.schemas import make_result_schema
 

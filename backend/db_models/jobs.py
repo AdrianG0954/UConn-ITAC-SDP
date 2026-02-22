@@ -1,3 +1,4 @@
+from uuid import uuid4
 from enum import StrEnum
 from datetime import datetime
 
@@ -21,13 +22,13 @@ class JobStatusEnum(StrEnum):
 class Jobs(Base):
     __tablename__ = 'jobs'
 
-    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     created_by: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(Users.id), nullable=False)
     year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     company_code: Mapped[str] = mapped_column(TEXT, nullable=False)
     status: Mapped[JobStatusEnum] = mapped_column(SQLEnum(JobStatusEnum), nullable=False, default=JobStatusEnum.CLASSIFYING)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), server_onupdate=func.now(), nullable=False)
 
     def __repr__(self):
         return f"<Jobs(id={self.id}, created_by={self.created_by}, year={self.year}, company_code={self.company_code}, status={self.status})>"

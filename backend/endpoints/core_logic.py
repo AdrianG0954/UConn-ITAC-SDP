@@ -11,26 +11,13 @@ from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
                                        JobQueryParams)
-from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
+from backend.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 from backend.endpoints.server import app
 
 from uuid import UUID
-from datetime import datetime
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
-
-@app.get("/pdf/{pdf_name}")
-def get_pdf(pdf_name: str):
-    """
-    retrieves a pdf from mock object storage (local directory)
-    TODO:
-    - replace with real object storage retrieval
-    """
-    file_path = Path(os.path.join(DIRECTORY, pdf_name))
-    if file_path.exists():
-        return FileResponse(path=file_path, filename=pdf_name, media_type='application/pdf', status_code=200)
-    raise HTTPException(status_code=404, detail=f"File {pdf_name} not found")
 
 @app.post("/job", response_model=JobResponse, status_code=207)
 async def create_job(files: list[UploadFile]) -> JobResponse:
@@ -144,9 +131,8 @@ def delete_pdf(pdf_name: str):
     TODO:
     - replace with real object storage deletion
     """
-    file_path = Path(DIRECTORY) / pdf_name
-    if file_path.exists():
-        file_path.unlink()
+    # file_path = Path(DIRECTORY) / pdf_name
+    # if file_path.exists():
+    #     file_path.unlink()
     
     return Response(status_code=204)
-  

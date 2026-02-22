@@ -1,8 +1,6 @@
 import asyncio
-import os
 from io import BytesIO
-
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Coroutine
 from uuid import UUID, uuid4
 
 from fastapi import UploadFile
@@ -38,7 +36,6 @@ async def create_job_service(pdfs: list[dict]) -> JobResponse:
 
     image_ids: List[Tuple[str, UUID]] = [] 
     failed_uploads: Dict[str, str] = {}
-
     for file in pdfs:
         upload_file_obj = file['file']
         file_size = file['size']
@@ -118,24 +115,28 @@ async def process_job(image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobRes
             buffer.close()
 
     if not pdf_metadata:
-        return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to process PDFs. Please try again.")
+        return JobResponse(data=resp, job_id=job_id, error=True, error_message="Failed to upload PDFs. Please try again.")
     
     event_loop = asyncio.get_event_loop()
     results = await event_loop.run_in_executor(_process_pool_executor, process_pdf_batch, job_id, pdf_metadata)
     resp.update(results)
-
-    # TODO: memory leak from buffer?
 
     all_failed = all(result.error for result in resp.values())
     return JobResponse(
         data=resp, 
         job_id=job_id, 
         error=all_failed, 
-        error_message="Failed to process PDFs. Please try again." if all_failed else None
+        error_message="Failed to process PDFs. Please try again." if all_failed else ""
     )
 
 def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]]) -> Dict[str, ClassifyPdfResponse]:
     resp: Dict[str, ClassifyPdfResponse] = {}
+    to_create: List[Coroutine] = []
+
+    # Returns a coroutine allowing asyncio.run to work
+    async def run_all(tasks):
+        return await asyncio.gather(*tasks)
+
     for pdf_name, (image_id, pdf_buffer) in pdf_metadata.items():
         try:
             res = process_pdf(pdf_buffer)
@@ -145,26 +146,44 @@ def process_pdf_batch(job_id: UUID, pdf_metadata: Dict[str, Tuple[UUID, bytes]])
                 error=False,
                 info=res
             )
-
-            for bill, classification in resp[pdf_name].info.items():
-                bill_type = classification.bill_type.name
-                page_start = classification.split[0]
-                page_end = classification.split[1]
-
-                asyncio.run(create_parsed_bill(
-                    job_id=job_id,
-                    image_id=image_id,
-                    bill_type_enum=UtilityType(bill_type.lower()),
-                    page_start=page_start,
-                    page_end=page_end
-                ))
-
         except Exception as e:
             resp[pdf_name] = ClassifyPdfResponse(
                 error=True,
                 error_message=f"Failed to process {pdf_name}: {str(e)}",
                 retryable=True
             )
+
+            to_create.append(
+                create_parsed_bill(
+                    job_id=job_id,
+                    image_id=image_id,
+                    bill_type_enum=None,
+                    page_start=None,
+                    page_end=None,
+                    status=BillStatusEnum.FAILED,
+                    error_message=resp[pdf_name].error_message
+                )
+            )
+            continue
+
+        bills = resp[pdf_name].info
+        for bill, classification in bills.items():
+            bill_type = classification.bill_type.name.lower()
+            page_start = classification.split[0]
+            page_end = classification.split[1]
+
+            to_create.append(
+                create_parsed_bill(
+                    job_id=job_id,
+                    image_id=image_id,
+                    bill_type_enum=UtilityType(bill_type),
+                    page_start=page_start,
+                    page_end=page_end
+                )
+            )
+
+    # create all jobs after to avoid event loop creation/deletion overhead
+    asyncio.run(run_all(tasks=to_create))
 
     return resp
 
@@ -180,15 +199,12 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
     file_content = await file.read()
     file_stream = BytesIO(file_content)
 
-    try:
-        s3_client.upload_fileobj(
-            file_stream,
-            Bucket="sdp13-test",
-            Key=object_key,
-            ExtraArgs={"ContentType": file.content_type}
-        ) 
-    except Exception as e:
-        raise Exception(f"Failed to upload {file_name} to Object Storage: {str(e)}")
+    s3_client.upload_fileobj(
+        file_stream,
+        Bucket="sdp13-test",
+        Key=object_key,
+        ExtraArgs={"ContentType": file.content_type}
+    ) 
 
     try:
         async with get_db_session() as db_session:
@@ -198,15 +214,9 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
                 size_bytes=file_size,
                 uploaded_by=TEST_USER_ID,  # TODO: replace with actual user ID
                 object_key=object_key,
-                checksum="test"  # TODO: replace with actual checksum
             )
     except Exception as e:
-        try:
-            s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
-        except Exception as cleanup_error:
-            # TODO: Logging
-            print(f"Failed to cleanup S3 object {object_key}: {cleanup_error}")
-        
+        s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
         raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
 
     return image_object_id
@@ -221,6 +231,7 @@ async def update_job(job_id: UUID, updates: Jobs) -> None:
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update job {job_id}: {str(e)}")
+        raise e
 
 async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None:
     try:
@@ -229,20 +240,36 @@ async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
+        raise e
 
-async def create_parsed_bill(job_id: UUID, image_id: UUID, bill_type_enum: UtilityType, page_start: int, page_end: int) -> None:
+# TODO: redo as currently its just repeated logic
+async def create_parsed_bill(
+        job_id: UUID, 
+        image_id: UUID, 
+        bill_type_enum: Optional[UtilityType] = None, 
+        page_start: Optional[int] = None, 
+        page_end: Optional[int] = None,
+        status: BillStatusEnum = BillStatusEnum.AWAITING_CONFIRMATION,
+        error_message: Optional[str] = None) -> None:
     try:
         async with get_db_session() as db_session:
-            await ParsedBillsRepository(db_session).create_parsed_bill(
+            to_add = ParsedBills(
                 job_id=job_id,
                 image_id=image_id,
                 bill_type_enum=bill_type_enum,
                 page_start=page_start,
-                page_end=page_end
+                page_end=page_end,
+                status=status,
+                error_message=error_message
             )
+            await ParsedBillsRepository(db_session).create_parsed_bill(
+                to_add=to_add
+            )
+
     except Exception as e:
         # TODO: Logging
         print(f"Failed to create parsed bill for image {image_id} for job {job_id}: {str(e)}")
+        raise e
 
 async def get_image_object(image_id: UUID) -> Optional[ImageObjects]:
     async with get_db_session() as db_session:

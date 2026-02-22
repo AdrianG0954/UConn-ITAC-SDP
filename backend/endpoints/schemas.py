@@ -28,7 +28,7 @@ class JobResponse(BaseModel):
     data: Dict[str, ClassifyPdfResponse]  # Map of filename -> ClassifyPdfResponse
     job_id: UUID | None = None
     error: bool = False
-    error_message: str | None = None  # Only present when error=True
+    error_message: str = "" 
 
 # Bill parsing schemas
 
