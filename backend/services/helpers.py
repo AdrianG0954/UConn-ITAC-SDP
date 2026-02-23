@@ -3,10 +3,12 @@ from typing import Optional
 
 from backend.repository.config import get_db_session
 from backend.models.bill_keywords import UtilityType
-from backend.repository.parsed_bills_repository import ParsedBillsRepository
+from backend.repository.parsed_bills_repository import BillsRepository
+from backend.repository.image_objects_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 from backend.db_models.jobs import Jobs
-from backend.db_models.parsed_bills import ParsedBills, BillStatusEnum
+from backend.db_models.image_objects import ImageObjects
+from backend.db_models.bills import Bills, BillStatusEnum
 
 async def create_parsed_bill(
         job_id: UUID, 
@@ -23,7 +25,7 @@ async def create_parsed_bill(
     """
     try:
         async with get_db_session() as db_session:
-            to_add = ParsedBills(
+            to_add = Bills(
                 job_id=job_id,
                 image_id=image_id,
                 bill_type_enum=bill_type_enum,
@@ -32,7 +34,7 @@ async def create_parsed_bill(
                 status=status,
                 error_message=error_message
             )
-            await ParsedBillsRepository(db_session).create_parsed_bill(
+            await BillsRepository(db_session).create_bill(
                 to_add=to_add
             )
 
@@ -51,8 +53,8 @@ async def update_parsed_bill(parsed_bill_id: UUID, status: BillStatusEnum, bill_
         status: New status for the parsed bill
     """
     async with get_db_session() as session:
-        repo = ParsedBillsRepository(session)
-        await repo.update_parsed_bill(parsed_bill_id, ParsedBills(
+        repo = BillsRepository(session)
+        await repo.update_bill(parsed_bill_id, Bills(
             parsed_bill=bill_data,
             status=status
         ))
@@ -68,4 +70,22 @@ async def update_job(job_id: UUID, updates: Jobs) -> None:
         # TODO: Logging
         print(f"Failed to update job {job_id}: {str(e)}")
         raise e
-    
+
+async def get_image_object(image_id: UUID) -> ImageObjects:
+    """
+    Get an image object by its ID.
+    """
+    async with get_db_session() as db_session:
+        res = await ImageObjectsRepository(db_session).get_image_object(image_id) 
+        if not res:
+            raise ValueError(f"Image object with ID {image_id} not found")
+        return res
+
+async def update_bill(parsed_bill_id: UUID, updates: Bills) -> None:
+    try:
+        async with get_db_session() as db_session:
+            await BillsRepository(db_session).update_bill(parsed_bill_id, updates)
+    except Exception as e:
+        # TODO: Logging
+        print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
+        raise e

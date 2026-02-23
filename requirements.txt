@@ -28,8 +28,5 @@ openai==2.7.2
 python-dotenv==1.2.1
 scikit-learn==1.8.0
 
-# AWS
-aioboto3
-awscli
-aws-cdk-lib
-constructs
+# Object Storage
+aioboto3==15.5.0

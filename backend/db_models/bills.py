@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import ForeignKey, func, Table, Enum as SQLEnum, SmallInteger, TIMESTAMP
+from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID, JSONB, TEXT
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,8 +29,8 @@ class BillStatusEnum(StrEnum):
     COMPLETE = 'complete'
     FAILED = 'failed'
 
-class ParsedBills(Base):
-    __tablename__ = 'parsed_bills'
+class Bills(Base):
+    __tablename__ = 'bills'
 
     id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     job_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)

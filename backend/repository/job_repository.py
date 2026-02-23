@@ -60,3 +60,4 @@ class JobRepository:
         job = await self.db_session.get(Jobs, job_id)
         if job:
             await self.db_session.delete(job)
+            

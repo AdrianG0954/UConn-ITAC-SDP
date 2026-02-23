@@ -2,12 +2,12 @@ from uuid import UUID
 from typing import List, Dict
 
 from backend.endpoints.schemas import ConfirmedBillInfo
-from backend.db_models.parsed_bills import ParsedBills
 from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
-from backend.repository.parsed_bills_repository import ParsedBillsRepository
+from backend.repository.parsed_bills_repository import BillsRepository
+from backend.services.helpers import update_parsed_bill
 
-async def confirm_parsed_bills_service(req: List[ConfirmedBillInfo]):
+async def confirm_bills_service(req: List[ConfirmedBillInfo]):
     """
     Update parsed bills with confirmed bill type and splits.
 
@@ -27,23 +27,15 @@ async def confirm_parsed_bills_service(req: List[ConfirmedBillInfo]):
             "bill_type_enum": UtilityType(bill_data.bill_type.lower())
         })
 
-    await confirm_parsed_bills(to_update)
+    await confirm_bills(to_update)
 
-async def confirm_parsed_bills(updates: List[Dict]) -> None:
+async def confirm_bills(updates: List[Dict]) -> None:
     try:
         async with get_db_session() as session:
-            repo = ParsedBillsRepository(session)
-            await repo.confirm_parsed_bills(updates=updates)
+            repo = BillsRepository(session)
+            await repo.confirm_bills(updates=updates)
     except Exception as e:
         # TODO: Logging
         print(f"Failed to confirm parsed bills: {str(e)}")
         raise e
-
-async def update_parsed_bill(parsed_bill_id: UUID, updates: ParsedBills) -> None:
-    try:
-        async with get_db_session() as db_session:
-            await ParsedBillsRepository(db_session).update_parsed_bill(parsed_bill_id, updates)
-    except Exception as e:
-        # TODO: Logging
-        print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
-        raise e
+    

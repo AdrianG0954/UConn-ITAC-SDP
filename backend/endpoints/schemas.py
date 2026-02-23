@@ -34,7 +34,7 @@ class JobResponse(BaseModel):
 # TODO: is this fine for the frontend?
 class ParseBillsRequest(BaseModel):
     """Request to parse pdfs from a job"""
-    pdf_name: str = Field(description="Name of the pdf")
+    image_id: UUID = Field(description="ID of the image")
     parsed_bill_ids: list[UUID] = Field(description="IDs of parsed bills to process")
 
 class ParsedBillData(BaseModel):
@@ -57,7 +57,7 @@ class ParseBillsResponse(BaseModel):
     """Response containing parsed bill data and errors (if any)"""
     data: Dict[str, ParsePdfResult] = Field(default_factory=dict, description="Map of pdfilename -> Bill_ID -> ParsedBillData")
 
-# Parsed Bill schemas
+# Bill schemas
 
 class ConfirmedBillInfo(BaseModel):
     """Information about a bill to be confirmed"""
