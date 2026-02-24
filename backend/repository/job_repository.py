@@ -6,6 +6,7 @@ from sqlalchemy import select
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.db_models.users import Users
 from backend.endpoints.schemas import JobQueryParams, SortDirection
+
 class JobRepository:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session

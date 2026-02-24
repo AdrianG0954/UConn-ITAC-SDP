@@ -15,10 +15,10 @@ from fastapi.testclient import TestClient
 
 from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
-    ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
-    BillInfo, BillType, BillInfoRequest, FilterBillResponse, JobQueryParams,
-    SortByOptions, SortDirection, GetJobsResponse, GetParsedBillResponse,
-    GetParsedBillsID)
+    ClassifyPdfResponse, ParseBillsResponse, ParsedBillData, JobResponse,
+    FilterBillResponse, JobQueryParams,
+    SortByOptions, SortDirection, GetJobsResponse, GetBillsResponse,
+    GetBillsID)
 from backend.db_models.jobs import JobStatusEnum 
 from uuid import UUID
 
@@ -101,7 +101,10 @@ class TestCreateJobEndpointHTTP:
             # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
             # triggered
             mock_pipeline.return_value = None
-            
+            data = {
+                    "company_code": "CMP",
+                    "year": 2026
+                    }
             response = client.post(
                 "/job",
                 files=[
@@ -128,7 +131,7 @@ class TestCreateJobEndpointHTTP:
                     ("files", ("file21.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file22.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file23.pdf", BytesIO(mock_pdf_content), "application/pdf"))
-                    ]
+                    ], data=data
             )
             
             assert response.status_code == 400
@@ -140,10 +143,14 @@ class TestCreateJobEndpointHTTP:
             mock_pipeline.return_value = None
             
             beefy_mock_content = mock_pdf_content*900000
+            data = {
+                    "company_code": "CMP",
+                    "year": 2026
+                }
             response = client.post(
                 "/job",
                 files=[
-                    ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
+                    ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"), data=data)
                 ]
             )
             
@@ -453,6 +460,7 @@ class TestParseBillRequestValidation:
         assert response.status_code == 422
         error_detail = response.json()
         assert "detail" in error_detail
+
 class TestFilterEndpointHTTP:    
     def test_returns_200(self, client, filter_request_data):
         with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
@@ -644,7 +652,7 @@ class TestGetParsedBillStatuses:
         """Tests "/bills/{job_id} endpont with valid job_id """
     
         with patch('backend.endpoints.core_logic.retrieve_bills', new_callable=AsyncMock) as mock_get_bill_statuses:
-            mock_get_bill_statuses.return_value = GetParsedBillResponse(bills={"14de4ab7-1fb0-46f3-8ae0-e1063e2a08d7": [GetParsedBillsID(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7")]})
+            mock_get_bill_statuses.return_value = GetBillsResponse(bills={"14de4ab7-1fb0-46f3-8ae0-e1063e2a08d7": [GetParsedBillsID(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7")]})
 
             response = client.get(f"/bills/{job_id}")
             assert response.status_code==200

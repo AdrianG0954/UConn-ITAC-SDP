@@ -16,18 +16,21 @@ Base = declarative_base()
 metadata = Base.metadata
 
 """
-TODO: Remove classifying? (since we create after)
-keep until we decide whether were using a job queue
+TODO: 
+- Remove classifying? (since we create an entry after classifying)
+  keep until we decide whether were using a job queue
+- do we want to add 'retryable' here?
 """
 class BillStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
     AWAITING_CONFIRMATION = 'awaiting_confirmation'
+    CONFIRMED = 'confirmed'
     PARSING = 'parsing'
     COMPLETE = 'complete'
     FAILED = 'failed'
 
-class ParsedBills(Base):
-    __tablename__ = 'parsed_bills'
+class Bills(Base):
+    __tablename__ = 'bills'
 
     id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     job_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)

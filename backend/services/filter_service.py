@@ -39,4 +39,3 @@ def start_filtering(parsed_bills: dict):
             output[file_name][bill_id] = FinalParsedBillData(bill_type=bill_type, parsed_bill=parsed_bill)
         
     return FilterBillResponse(data=output)
-

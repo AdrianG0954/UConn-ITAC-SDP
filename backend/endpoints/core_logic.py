@@ -1,26 +1,26 @@
-import os
-from pathlib import Path
-from typing import Dict, Annotated
 import asyncio
+from uuid import UUID
+from typing import Dict, List, Annotated
 
-from fastapi import UploadFile, HTTPException, Header, Query
-from fastapi.responses import FileResponse, Response
+from fastapi import UploadFile, HTTPException, Header, Form, Query
 
-from backend.services.parse_service import multithread, retrieve_bills
+from backend.endpoints.server import app
+from backend.services.parse_service import parse_service
 from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
-from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
-                                       JobQueryParams, GetJobsResponse, GetParsedBillResponse)
+from backend.services.bill_service import confirm_bills_service, retrieve_bills
+from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, 
+                                       FilterBillRequest, FilterBillResponse, JobQueryParams, GetJobsResponse,
+                                       GetBillsResponse)
+from backend.services.filter_service import start_filtering
 from backend.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
-from backend.endpoints.server import app
 
-from uuid import UUID
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
 
 @app.post("/job", response_model=JobResponse, status_code=207)
-async def create_job(files: list[UploadFile]) -> JobResponse:
+async def create_job(files: list[UploadFile], company_code: Annotated[str, Form()], year: Annotated[int, Form()]) -> JobResponse:
     """
     responsible for creating a new job upon pdfs being uploaded.
     We are not yet storing any job info; that is after LLM parsing.
@@ -59,7 +59,7 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
                             )
 
     try:
-        res = await asyncio.create_task(create_job_service(file_metadata))
+        res = await create_job_service(file_metadata, year, company_code)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -81,13 +81,13 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
         raise HTTPException(status_code=500, detail= str(e))
     
 @app.get("/bills/{job_id}", status_code=200)
-async def get_parsed_bills(job_id: UUID) -> GetParsedBillResponse:
+async def get_bills(job_id: UUID) -> GetBillsResponse:
     """
     Args:
     - job_id (UUID): Specific Job UUID 
 
     Returns:
-    - GetParsedBillResponse: A list of all bill ids and their statuses grouped by image_id
+    - GetBillsResponse: A list of all bill ids grouped by image_id
     """
     try:
         parsed_bill_ids_and_statuses = await retrieve_bills(job_id)
@@ -95,29 +95,33 @@ async def get_parsed_bills(job_id: UUID) -> GetParsedBillResponse:
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
-@app.post("/parse", response_model=ParseBillResponse, status_code=207)
-async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillResponse:
+@app.post("/parse/{job_id}", response_model=ParseBillsResponse, status_code=207)
+async def parse_bills(job_id: UUID, req: List[ParseBillsRequest], idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]) -> ParseBillsResponse:
     """
     Args:
-    - req (ParsedBillRequest): Request containing files to be parsed.
+    - req (ParsedBillRequest): Request containing the PDF name and the IDs of the parsed bills to process for that PDF.
     
     Returns:
     - ParseBillResponse: Response containing parsed data or error message. 
 
     TODO:
-    - add idempotency key handling (same as above to handle duplicate requests)
+    - check edge cases 
+        - pdf name but no IDs
+        - no pdf name but IDs
+        - fake IDs
     """
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
 
     async with lock:
         if idempotency_key not in idempotency_map:
-            # Convert Pydantic model to dict for the multithread function
-            task = asyncio.create_task(multithread(req.model_dump()))
+            task = asyncio.create_task(parse_service(job_id=job_id, jobs=req))
             idempotency_map[idempotency_key] = task
     try:
         res = await idempotency_map[idempotency_key]
         return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
@@ -135,5 +139,19 @@ def filter_bills(parsed_bills: FilterBillRequest):
     """
     try:
         return start_filtering(parsed_bills.model_dump())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.patch("/bills/confirm", status_code=200)
+async def confirm_bills(req: List[ConfirmedBillInfo]):
+    """
+    Confirm the classification(s) of the parsed bill(s). 
+    Request contains each parsed bill's ID and its confirmed classification.
+    """
+    try:
+        res = await confirm_bills_service(req)
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -9,7 +9,7 @@ from pymupdf import Document
 
 from backend.config import get_ocr_client
 from backend.models.helpers import determine_bill_type
-from backend.endpoints.schemas import BillType, BillInfo
+from backend.endpoints.schemas import BillType, JobBillInfo
 from backend.core.helpers import (
     find_amount_due, 
     find_account_number, 
@@ -17,7 +17,7 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-def process_pdf(pdf_source: bytes, pages: tuple[int, int] | None = None) -> Dict[str, BillInfo] | str:
+def process_pdf(pdf_source: bytes, pages: tuple[int, int] | None = None) -> Dict[str, JobBillInfo] | str:
     """
     Process a PDF from bytes.
     
@@ -34,7 +34,7 @@ def process_pdf(pdf_source: bytes, pages: tuple[int, int] | None = None) -> Dict
         return extract_text_from_pages(doc, pages)
     return extract_text_from_pdf(doc)
 
-def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, BillInfo]:
+def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, JobBillInfo]:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -77,7 +77,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Bi
             page_start, page_end = split_info
             bill_type_enum, confidence = determine_bill_type(bill_text)
 
-            bill_splits[f"Bill_{len(bill_splits)}"] = BillInfo(
+            bill_splits[f"Bill_{len(bill_splits)}"] = JobBillInfo(
                 split=(page_start, page_end),
                 bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
             )
@@ -100,7 +100,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Bi
     # capturing last bill 
     if bill_text.strip():
         bill_type_enum, confidence = determine_bill_type(bill_text)
-        bill_splits[f"Bill_{len(bill_splits)}"] = BillInfo(
+        bill_splits[f"Bill_{len(bill_splits)}"] = JobBillInfo(
             split=(start_page, curr_page - 1),
             bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
         )
