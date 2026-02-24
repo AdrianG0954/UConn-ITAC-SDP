@@ -4,8 +4,7 @@ from typing import List, Dict
 from backend.endpoints.schemas import ConfirmedBillInfo
 from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
-from backend.repository.parsed_bills_repository import BillsRepository
-from backend.services.helpers import update_parsed_bill
+from backend.repository.bills_repository import BillsRepository
 
 async def confirm_bills_service(req: List[ConfirmedBillInfo]):
     """
@@ -21,7 +20,7 @@ async def confirm_bills_service(req: List[ConfirmedBillInfo]):
     for bill_data in req:
 
         to_update.append({
-            "bill_id": bill_data.id,
+            "bill_id": bill_data.bill_id,
             "page_start": bill_data.split[0],
             "page_end": bill_data.split[1],
             "bill_type_enum": UtilityType(bill_data.bill_type.lower())

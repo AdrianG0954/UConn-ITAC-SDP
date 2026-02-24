@@ -60,3 +60,7 @@ OPENAI_CLIENT = get_openai_client
 BATCH_OPENAI_CLIENT = get_batch_openai_client
 OCR_CLIENT = get_ocr_client  
 MODEL = "gpt-5-mini"
+
+# Constants 
+MAX_PDF_SIZE = 3000000 #bytes 
+MAX_UPLOAD_LIMIT = 22

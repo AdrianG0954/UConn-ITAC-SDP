@@ -8,7 +8,9 @@ from backend.endpoints.server import app
 from backend.services.parse_service import parse_service
 from backend.services.job_service import create_job_service
 from backend.services.bill_service import confirm_bills_service
-from backend.endpoints.schemas import JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo
+from backend.endpoints.schemas import JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, FilterBillRequest, FilterBillResponse
+from backend.services.filter_service import start_filtering
+from backend.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
@@ -23,6 +25,14 @@ async def create_job(files: list[UploadFile], company_code: Annotated[str, Form(
     - each name of the uploaded pdf (as key)
     - value containing proposed page splits for that pdf and billtype for each split
     """
+
+    # Do some guard checking first
+    if len(files) > MAX_UPLOAD_LIMIT:
+        raise HTTPException(status_code=400, detail = f"Upload limit of {MAX_UPLOAD_LIMIT} reached")
+    for file in files:
+        if file.size > MAX_PDF_SIZE:
+            raise HTTPException(status_code=413, detail = f"{file.filename} exceeded Max pdf size of {MAX_PDF_SIZE}")
+
     try:
         res = await create_job_service(files, year, company_code)
         return res
@@ -61,6 +71,21 @@ async def parse_bills(job_id: UUID, req: List[ParseBillsRequest], idempotency_ke
     finally:
         async with lock:
             idempotency_map.pop(idempotency_key, None)
+
+
+@app.post("/filter", response_model = FilterBillResponse, status_code=200)
+def filter_bills(parsed_bills: FilterBillRequest):
+    """
+    Args:
+    - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
+    
+    Returns:
+    - FilterBillResponse: Response containing filtered parsed data 
+    """
+    try:
+        return start_filtering(parsed_bills.model_dump())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.patch("/bills/confirm", status_code=200)
 async def confirm_bills(req: List[ConfirmedBillInfo]):

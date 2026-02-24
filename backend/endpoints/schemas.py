@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, RootModel
 from typing import Dict, Any, Optional, Tuple
 
 # Job creation schemas
@@ -61,6 +61,20 @@ class ParseBillsResponse(BaseModel):
 
 class ConfirmedBillInfo(BaseModel):
     """Information about a bill to be confirmed"""
-    id: UUID = Field()
+    bill_id: UUID = Field()
     split: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
+
+# Filtering schemas
+class FilterBillRequest(RootModel[Dict[str, Dict[str, ParsedBillData]]]):
+    """Allows no key to be present in the request"""
+    pass
+
+class FinalParsedBillData(BaseModel):
+    """ Contain only important details from bill """
+    bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
+    parsed_bill: Dict[str, Any] = Field(default_factory=dict)
+
+class FilterBillResponse(BaseModel):
+    """ Response containing filtered parsed bill data"""
+    data: Dict[str, Dict[str, FinalParsedBillData]] = Field(description="Map of filename -> Bill_ID -> ParsedBillData ")

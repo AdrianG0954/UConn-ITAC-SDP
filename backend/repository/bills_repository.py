@@ -16,11 +16,11 @@ class BillsRepository:
     ) -> None:
         self.db_session.add(to_add)
 
-    async def fetch_bills(self, job_id: UUID, parsed_bill_ids: List[UUID]):
+    async def fetch_bills(self, job_id: UUID, bill_ids: List[UUID]):
         stmt = select(Bills)\
         .where(
             Bills.job_id == job_id,
-            Bills.id.in_(parsed_bill_ids),
+            Bills.id.in_(bill_ids),
             Bills.status == BillStatusEnum.CONFIRMED
         )\
         .order_by(Bills.page_start, Bills.page_end)
@@ -28,14 +28,14 @@ class BillsRepository:
         res = await self.db_session.execute(stmt)
         rows = res.scalars().all()
 
-        if len(rows) != len(parsed_bill_ids):
+        if len(rows) != len(bill_ids):
             raise ValueError("One or more parsed bills not found or not confirmed.")
         return rows
 
-    async def update_bill(self, parsed_bill_id: UUID, updates: Bills) -> None:
-        existing_bill = await self.db_session.get(Bills, parsed_bill_id)
+    async def update_bill(self, bill_id: UUID, updates: Bills) -> None:
+        existing_bill = await self.db_session.get(Bills, bill_id)
         if not existing_bill:
-            raise ValueError(f"Parsed bill with ID {parsed_bill_id} not found")
+            raise ValueError(f"Parsed bill with ID {bill_id} not found")
 
         if updates.bill_type_enum is not None:
             existing_bill.bill_type_enum = updates.bill_type_enum

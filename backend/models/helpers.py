@@ -1,7 +1,7 @@
 import re
 
 from backend.models.bill_keywords import UtilityType
-from backend.models.schemas import ElectricityBill, GasBill, WaterBill
+from backend.models.schemas import ElectricityBill, WaterBill, GasBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
 from backend.models.bill_keywords import (
     UtilityType,

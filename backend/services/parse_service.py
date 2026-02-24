@@ -7,7 +7,7 @@ from collections import defaultdict
 
 from backend.config import get_s3_client, _process_pool_executor
 from backend.repository.config import get_db_session
-from backend.repository.parsed_bills_repository import BillsRepository
+from backend.repository.bills_repository import BillsRepository
 from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, ParsePdfResult
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
@@ -16,6 +16,7 @@ from backend.db_models.bills import Bills, BillStatusEnum
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.models.bill_keywords import UtilityType
 from backend.services.helpers import update_parsed_bill, update_job, get_image_object
+from backend.models.schemas import make_result_schema
 
 async def parse_service(job_id: UUID, jobs: List[ParseBillsRequest]) -> ParseBillsResponse:
     """
@@ -186,9 +187,6 @@ async def parse_bill(text, bill_schema, template):
 
     Returns:
         parsed bill data as per schema
-
-    TODO: 
-        - error handling for OpenAI request failures/refused responses
     """
     try:
         result = await get_openai_client().responses.parse(
@@ -197,13 +195,15 @@ async def parse_bill(text, bill_schema, template):
                 {"role": "system", "content": template},
                 {"role": "user", "content": text},
             ],
-            text_format=bill_schema
+            text_format=make_result_schema(bill_schema)
         )
+
+        # Check if openAI refused to parse and output an error message
+        output = result.output_parsed
+        error = output.error # type: ignore
+        if error:
+            raise ValueError(error)
     except Exception as e:
         raise e
-    
-    # need to address refused responses here
-    if result.output_parsed is None:
-        raise Exception("Failed to parse bill")
 
-    return json.loads(result.output_parsed.json())   
+    return json.loads(output.data.json())  # type: ignore

@@ -3,7 +3,7 @@ from typing import Optional
 
 from backend.repository.config import get_db_session
 from backend.models.bill_keywords import UtilityType
-from backend.repository.parsed_bills_repository import BillsRepository
+from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_objects_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 from backend.db_models.jobs import Jobs
@@ -89,3 +89,4 @@ async def update_bill(parsed_bill_id: UUID, updates: Bills) -> None:
         # TODO: Logging
         print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
         raise e
+    

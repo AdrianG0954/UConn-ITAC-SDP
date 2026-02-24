@@ -1,5 +1,6 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Literal, Type
+from functools import lru_cache
 
 # Schemas
 class ElectricityCharges(BaseModel):
@@ -55,6 +56,24 @@ class GasBill(BaseModel):
     other_charges: Optional[dict[str, float]] = None
     total_current_charges: Optional[float] = None
 
+# Result schema
+@lru_cache()
+def make_result_schema(data_model: Type[BaseModel]):
+    name = f"{data_model.__name__}Result"
+    return type(
+        name,
+        (BaseModel,),
+        {
+            "__annotations__": {
+                "status": Literal["success", "error"],
+                "error": Optional[str],
+                "data": Optional[data_model],
+            },
+            "status": "success",
+            "error": None,
+            "data": None
+        }
+    )
 
 # Batch schemas
 ElectricityBillJson = {
