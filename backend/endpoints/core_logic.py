@@ -6,7 +6,7 @@ import asyncio
 from fastapi import UploadFile, HTTPException, Header, Query
 from fastapi.responses import FileResponse, Response
 
-from backend.services.parse_service import multithread, retrieve_parsed_bills
+from backend.services.parse_service import multithread, retrieve_bills
 from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
 from backend.endpoints.schemas import (JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse,
@@ -80,17 +80,17 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
     
-@app.get("/parsed-bills/{job_id}", status_code=200)
-async def get_parsed_bills(job_id: UUID) -> list[GetParsedBillResponse]:
+@app.get("/bills/{job_id}", status_code=200)
+async def get_parsed_bills(job_id: UUID) -> GetParsedBillResponse:
     """
     Args:
     - job_id (UUID): Specific Job UUID 
 
     Returns:
-    - list[GetParsedBillResponse]: A list of all bill ids and their statuses
+    - GetParsedBillResponse: A list of all bill ids and their statuses grouped by image_id
     """
     try:
-        parsed_bill_ids_and_statuses = await retrieve_parsed_bills(job_id)
+        parsed_bill_ids_and_statuses = await retrieve_bills(job_id)
         return parsed_bill_ids_and_statuses
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))

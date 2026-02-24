@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from backend.db_models.parsed_bills import ParsedBills, BillStatusEnum
 from backend.db_models.jobs import Jobs
+
 class ParsedBillsRepository:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
@@ -37,12 +38,15 @@ class ParsedBillsRepository:
 
         self.db_session.add(existing_bill)
 
-    async def get_parsed_bills(self, job_id: UUID) -> list[tuple[UUID,BillStatusEnum]]:
+    async def get_parsed_bills(self, job_id: UUID) -> list[ParsedBills]:
         """
         Get all parsed bills related to job_id
         
         Args:
             job_id: The job's id
+
+        Returns:
+            list[ParsedBills]: List of ParsedBills objects belonging to job_id
 
         Raises:
             ValueError: If job is not found

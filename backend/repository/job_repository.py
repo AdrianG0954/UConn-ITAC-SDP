@@ -40,6 +40,9 @@ class JobRepository:
         Args:
             user_id: The user's id
             query_params: Contains all query params for filtering and sorting Jobs table
+
+        Returns: 
+            list[Jobs]: List of Jobs objects belonging to user_id
         
         Raises:
             ValueError: If user is not found

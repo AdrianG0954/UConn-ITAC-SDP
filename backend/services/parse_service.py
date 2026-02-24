@@ -103,7 +103,7 @@ def parse_bill(text, bill_schema, template):
 
     return json.loads(output.data.json())
 
-async def retrieve_parsed_bills(job_id: UUID) -> list[GetParsedBillResponse]:
+async def retrieve_bills(job_id: UUID)-> GetParsedBillResponse:
     """
     Gets all parsed_bill's id's and status's pertaining to a specific Job using ParsedBillsRepository
 
@@ -111,12 +111,22 @@ async def retrieve_parsed_bills(job_id: UUID) -> list[GetParsedBillResponse]:
         - job_id: UUID of job
 
     Returns:
-        - list[GetParsedBillResponse]: A list of all parsed_bill ids and their statuses
+        - GetParsedBillResponses: A list of all parsed_bill ids and their statuses grouped by image_id
     """
     async with get_db_session() as db_session:
         parsed_bills_repo = ParsedBillsRepository(db_session)
         parsed_bills = await parsed_bills_repo.get_parsed_bills(job_id)
-        return [
-            GetParsedBillResponse(bill_id=parsed_bill.id, bill_status=parsed_bill.status)
-            for parsed_bill in parsed_bills
-        ]
+        grouped = {}
+
+        for bill in parsed_bills:
+            image_id = bill.image_id
+            bill_id = bill.id
+            bill_status = bill.status
+            if image_id not in grouped:
+                grouped[image_id] = []
+
+            grouped[image_id].append({
+                "bill_id": bill_id,
+                "bill_status": bill_status
+            })
+        return GetParsedBillResponse(bills=grouped)

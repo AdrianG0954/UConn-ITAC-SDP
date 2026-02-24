@@ -99,6 +99,9 @@ class GetJobsResponse(BaseModel):
     created_at: datetime
     updated_at: datetime | None
 
-class GetParsedBillResponse(BaseModel):
+class GetParsedBillsSummary(BaseModel):
     bill_id: UUID
     bill_status: BillStatusEnum
+
+class GetParsedBillResponse(BaseModel):
+    bills: dict[UUID, list[GetParsedBillsSummary]]
