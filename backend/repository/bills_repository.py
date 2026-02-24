@@ -117,15 +117,15 @@ class BillsRepository:
         result = await self.db_session.execute(query) 
         return result.scalars().all()
 
-    async def get_bill(self, bill_id: UUID) -> list[Bills]:
+    async def get_bill(self, bill_id: UUID) -> Bills:
         """
         Get bill
         
         Args:
-            bill_id: The job's id
+            bill_id: The bill's id
 
         Returns:
-            list[Bills]: List of Bill objects belonging to job_id
+            Bills: Billj object belonging to bill_id
 
         Raises:
             ValueError: If job is not found

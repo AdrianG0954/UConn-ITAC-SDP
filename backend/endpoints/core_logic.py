@@ -3,7 +3,7 @@ from uuid import UUID
 from typing import Dict, List, Annotated
 
 from fastapi import UploadFile, HTTPException, Header, Form, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 
 from backend.endpoints.server import app
 from backend.services.parse_service import parse_service
@@ -174,19 +174,19 @@ async def get_bill(bill_id: UUID) -> GetBillResponse:
         raise HTTPException(status_code=500, detail= str(e))
 
 @app.get("/image/{image_id}", status_code=200)
-async def get_image(image_id: UUID) -> StreamingResponse:
+async def get_image(image_id: UUID) -> Response:
     """
     Args:
-    - image_id (UUID): Specific image
+    - image_id (UUID): Specific image id
     
     Returns
-    - StreamingResponse: The pdf in bytes and the pdf name as a custom header
+    - Response: The pdf in bytes and the pdf name as a custom header
     """
     try:
         pdf_name, pdf = await retrieve_image(image_id)
         headers = {"X-Pdf-Name": pdf_name}
 
-        return StreamingResponse(pdf, media_type="application/pdf", headers=headers)
+        return Response(pdf, media_type="application/pdf", headers=headers)
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

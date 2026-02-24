@@ -79,5 +79,6 @@ async def retrieve_bill(bill_id: UUID) -> GetBillResponse:
             bill_error_message = "" 
         if not bill_info.parsed_bill:
             bill_error_parsed_bill = {}
+        
         return GetBillResponse(page_start=bill_info.page_start, page_end=bill_info.page_end, 
                                error_message=bill_error_message, parsed_bill=bill_error_parsed_bill) 

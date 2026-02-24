@@ -3,7 +3,7 @@ from io import BytesIO
 from backend.services.helpers import get_image_object
 from backend.config import get_s3_client
 
-async def retrieve_image(image_id: UUID) -> tuple[str, BytesIO]:
+async def retrieve_image(image_id: UUID) -> tuple[str, bytes]:
     """
     Retrieves a pdf from object storage
 
@@ -11,17 +11,15 @@ async def retrieve_image(image_id: UUID) -> tuple[str, BytesIO]:
     - image_id (UUID): Specific image
     
     Returns
-    - StreamingResponse: The pdf in bytes and the pdf name as a custom header
+    - tuple[str, bytes]: A tuple containing the name of the pdf and the pdf contents in bytes
     """
     async with get_s3_client() as s3_client: 
-        buffer = BytesIO()
-
         image_object = await get_image_object(image_id)
-        
-        await s3_client.download_fileobj(
-            Bucket="sdp13-test",
-            Key=image_object.object_key,
-            Fileobj=buffer
-        )
-        buffer.seek(0)
-        return image_object.pdf_name, buffer
+        with BytesIO() as buffer:
+            await s3_client.download_fileobj(
+                Bucket="sdp13-test",
+                Key=image_object.object_key,
+                Fileobj=buffer
+            )
+            buffer.seek(0)
+            return image_object.pdf_name, buffer.getvalue()
