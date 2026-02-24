@@ -18,7 +18,7 @@ from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
     BillInfo, BillType, BillInfoRequest, FilterBillResponse, JobQueryParams,
     SortByOptions, SortDirection, GetJobsResponse, GetParsedBillResponse,
-    GetParsedBillsSummary)
+    GetParsedBillsID)
 from backend.db_models.jobs import JobStatusEnum 
 from uuid import UUID
 
@@ -644,7 +644,7 @@ class TestGetParsedBillStatuses:
         """Tests "/bills/{job_id} endpont with valid job_id """
     
         with patch('backend.endpoints.core_logic.retrieve_bills', new_callable=AsyncMock) as mock_get_bill_statuses:
-            mock_get_bill_statuses.return_value = GetParsedBillResponse(bills={"14de4ab7-1fb0-46f3-8ae0-e1063e2a08d7": [GetParsedBillsSummary(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7", bill_status="awaiting_confirmation")]})
+            mock_get_bill_statuses.return_value = GetParsedBillResponse(bills={"14de4ab7-1fb0-46f3-8ae0-e1063e2a08d7": [GetParsedBillsID(bill_id="13de4ab6-1fb0-46f3-8ae0-e1063e2a07d7")]})
 
             response = client.get(f"/bills/{job_id}")
             assert response.status_code==200

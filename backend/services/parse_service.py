@@ -121,12 +121,10 @@ async def retrieve_bills(job_id: UUID)-> GetParsedBillResponse:
         for bill in parsed_bills:
             image_id = bill.image_id
             bill_id = bill.id
-            bill_status = bill.status
             if image_id not in grouped:
                 grouped[image_id] = []
 
             grouped[image_id].append({
-                "bill_id": bill_id,
-                "bill_status": bill_status
+                "bill_id": bill_id
             })
         return GetParsedBillResponse(bills=grouped)
