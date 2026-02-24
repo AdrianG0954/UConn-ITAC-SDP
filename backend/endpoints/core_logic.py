@@ -15,7 +15,6 @@ from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBill
 from backend.services.filter_service import start_filtering
 from backend.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
-
 lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
 
