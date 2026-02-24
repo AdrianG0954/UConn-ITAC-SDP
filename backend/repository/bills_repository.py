@@ -93,7 +93,7 @@ class BillsRepository:
             } for bill_data in updates
         ])
 
-    async def get_parsed_bills(self, job_id: UUID) -> list[Bills]:
+    async def get_bills(self, job_id: UUID) -> list[Bills]:
         """
         Get all bills related to job_id
         
@@ -101,7 +101,7 @@ class BillsRepository:
             job_id: The job's id
 
         Returns:
-            list[ParsedBills]: List of Bill objects belonging to job_id
+            list[Bills]: List of Bill objects belonging to job_id
 
         Raises:
             ValueError: If job is not found
@@ -111,9 +111,28 @@ class BillsRepository:
         if not existing_job:
             raise ValueError(f"Job {job_id} not found")
 
-        # Retrieve ParsedBills related to job_id
+        # Retrieve Bills related to job_id
         query = select(Bills).where(Bills.job_id==job_id)
 
         result = await self.db_session.execute(query) 
-        join_object = result.scalars().all()
-        return join_object
+        return result.scalars().all()
+
+    async def get_bill(self, bill_id: UUID) -> list[Bills]:
+        """
+        Get bill
+        
+        Args:
+            bill_id: The job's id
+
+        Returns:
+            list[Bills]: List of Bill objects belonging to job_id
+
+        Raises:
+            ValueError: If job is not found
+        """
+        # Validate bill exists first
+        existing_job = await self.db_session.get(Bills, bill_id)
+        if not existing_job:
+            raise ValueError(f"Bill {bill_id} not found")
+
+        return existing_job
