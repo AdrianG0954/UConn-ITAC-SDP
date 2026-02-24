@@ -5,6 +5,7 @@ from typing import Dict, Any, Optional, Tuple
 from enum import StrEnum
 from backend.db_models.jobs import JobStatusEnum
 from datetime import datetime
+from fastapi.responses import StreamingResponse
 
 # Job creation schemas
 
@@ -112,8 +113,17 @@ class GetJobsResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+# GET /bills response schema
 class GetBillsID(BaseModel):
     bill_id: UUID
 
 class GetBillsResponse(BaseModel):
     bills: dict[UUID, list[GetBillsID]]
+
+# GET /bill response schema
+class GetBillResponse(BaseModel):
+    page_start: int 
+    page_end: int 
+    error_message: str 
+    parsed_bill: dict 
+

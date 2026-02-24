@@ -3,15 +3,17 @@ from uuid import UUID
 from typing import Dict, List, Annotated
 
 from fastapi import UploadFile, HTTPException, Header, Form, Query
+from fastapi.responses import Response
 
 from backend.endpoints.server import app
 from backend.services.parse_service import parse_service
 from backend.services.job_service import create_job_service, retrieve_jobs
 from backend.services.filter_service import start_filtering
-from backend.services.bill_service import confirm_bills_service, retrieve_bills
+from backend.services.bill_service import confirm_bills_service, retrieve_bills, retrieve_bill
+from backend.services.image_sevice import retrieve_image
 from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, 
                                        FilterBillRequest, FilterBillResponse, JobQueryParams, GetJobsResponse,
-                                       GetBillsResponse)
+                                       GetBillsResponse, GetBillResponse)
 from backend.services.filter_service import start_filtering
 from backend.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
@@ -78,21 +80,6 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
         return jobs
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
-    
-@app.get("/bills/{job_id}", status_code=200)
-async def get_bills(job_id: UUID) -> GetBillsResponse:
-    """
-    Args:
-    - job_id (UUID): Specific Job UUID 
-
-    Returns:
-    - GetBillsResponse: A list of all bill ids grouped by image_id
-    """
-    try:
-        parsed_bill_ids_and_statuses = await retrieve_bills(job_id)
-        return parsed_bill_ids_and_statuses
-    except Exception as e:
-        raise HTTPException(status_code=500, detail= str(e))
 
 @app.post("/parse/{job_id}", response_model=ParseBillsResponse, status_code=207)
 async def parse_bills(job_id: UUID, req: List[ParseBillsRequest], idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]) -> ParseBillsResponse:
@@ -152,5 +139,54 @@ async def confirm_bills(req: List[ConfirmedBillInfo]):
         return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/bills/{job_id}", status_code=200)
+async def get_bills(job_id: UUID) -> GetBillsResponse:
+    """
+    Args:
+    - job_id (UUID): Specific Job UUID 
+
+    Returns:
+    - GetBillsResponse: A list of all bill ids grouped by image_id
+    """
+    try:
+        parsed_bill_ids_and_statuses = await retrieve_bills(job_id)
+        return parsed_bill_ids_and_statuses
+    except Exception as e:
+        raise HTTPException(status_code=500, detail= str(e))
+
+@app.get("/bill/{bill_id}", status_code=200)
+async def get_bill(bill_id: UUID) -> GetBillResponse:
+    """
+    Args:
+    - bill_id (UUID): Specific Job UUID 
+
+    Returns:
+    - GetBillResponse: Grabs page_start, page_end, error_message, and parsed_bill column values for the specific bill
+    """
+    try:
+        bill = await retrieve_bill(bill_id)
+        return bill
+    except Exception as e:
+        raise HTTPException(status_code=500, detail= str(e))
+
+@app.get("/image/{image_id}", status_code=200)
+async def get_image(image_id: UUID) -> Response:
+    """
+    Args:
+    - image_id (UUID): Specific image id
+    
+    Returns
+    - Response: The pdf in bytes and the pdf name as a custom header
+    """
+    try:
+        pdf_name, pdf = await retrieve_image(image_id)
+        headers = {"X-Pdf-Name": pdf_name}
+
+        return Response(pdf, media_type="application/pdf", headers=headers)
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

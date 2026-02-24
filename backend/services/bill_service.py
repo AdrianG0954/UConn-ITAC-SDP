@@ -1,7 +1,7 @@
 from uuid import UUID
 from typing import List, Dict
 
-from backend.endpoints.schemas import ConfirmedBillInfo, GetBillsResponse
+from backend.endpoints.schemas import ConfirmedBillInfo, GetBillsResponse, GetBillResponse
 from backend.models.bill_keywords import UtilityType
 from backend.repository.config import get_db_session
 from backend.repository.bills_repository import BillsRepository
@@ -50,7 +50,7 @@ async def retrieve_bills(job_id: UUID)-> GetBillsResponse:
     """
     async with get_db_session() as db_session:
         parsed_bills_repo = BillsRepository(db_session)
-        parsed_bills = await parsed_bills_repo.get_parsed_bills(job_id)
+        parsed_bills = await parsed_bills_repo.get_bills(job_id)
         grouped = {}
 
         for bill in parsed_bills:
@@ -63,3 +63,22 @@ async def retrieve_bills(job_id: UUID)-> GetBillsResponse:
                 "bill_id": bill_id
             })
         return GetBillsResponse(bills=grouped)
+    
+async def retrieve_bill(bill_id: UUID) -> GetBillResponse:
+    """
+    Args:
+    - bill_id (UUID): Specific Job UUID 
+
+    Returns:
+    - GetBillResponse: Grabs page_start, page_end, error_message, and parsed_bill column values for the specific bill
+    """
+    async with get_db_session() as db_session:
+        bill_repo = BillsRepository(db_session)
+        bill_info = await bill_repo.get_bill(bill_id)
+        if not bill_info.error_message:
+            bill_error_message = "" 
+        if not bill_info.parsed_bill:
+            bill_error_parsed_bill = {}
+        
+        return GetBillResponse(page_start=bill_info.page_start, page_end=bill_info.page_end, 
+                               error_message=bill_error_message, parsed_bill=bill_error_parsed_bill) 
