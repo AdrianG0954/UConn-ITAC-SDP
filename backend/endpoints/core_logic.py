@@ -78,6 +78,8 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     try:
         jobs = await retrieve_jobs(user_id, query_params)
         return jobs
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
@@ -155,6 +157,8 @@ async def get_bills(job_id: UUID) -> GetBillsResponse:
     try:
         parsed_bill_ids_and_statuses = await retrieve_bills(job_id)
         return parsed_bill_ids_and_statuses
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
@@ -170,6 +174,8 @@ async def get_bill(bill_id: UUID) -> GetBillResponse:
     try:
         bill = await retrieve_bill(bill_id)
         return bill
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
@@ -187,6 +193,7 @@ async def get_image(image_id: UUID) -> Response:
         headers = {"X-Pdf-Name": pdf_name}
 
         return Response(pdf, media_type="application/pdf", headers=headers)
-
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -524,12 +524,22 @@ class TestGetJobs:
             response = client.get(f"/jobs/{user_id}")
             assert response.status_code==200
 
-    def test_get_jobs_failure(self, client, user_id):
+    def test_get_jobs_user_id_failure(self, client, user_id):
         """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
             wrong_user_id = user_id.replace('0', '1')
             mock_getJobs.side_effect = ValueError(f"User {wrong_user_id} not found")
+
+            response = client.get(f"/jobs/{wrong_user_id}")
+            assert response.status_code==404
+
+    def test_get_jobs_random_failure(self, client, user_id):
+        """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
+
+        with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
+            wrong_user_id = user_id.replace('0', '1')
+            mock_getJobs.side_effect = Exception("Error")
 
             response = client.get(f"/jobs/{wrong_user_id}")
             assert response.status_code==500
@@ -634,7 +644,6 @@ class TestGetJobs:
         """Test an error occurs when the endpoint has incorrect filter_status query parameter value"""
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.side_effect = ValueError("Invalid JobStatusEnum value")
 
             response = client.get(f"/jobs/{user_id}?filter_status=norreal")
             assert response.status_code==422
@@ -643,7 +652,6 @@ class TestGetJobs:
         """Test an error occurs when the endpoint has incorrect sort_by query parameter value"""
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.side_effect = ValueError("Invalid SortByOptions value")
 
             response = client.get(f"/jobs/{user_id}?sort_by=notreal&?sort_direction=ASC")
             assert response.status_code==422
@@ -652,7 +660,6 @@ class TestGetJobs:
         """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.side_effect = ValueError("Invalid SortDirection value")
 
             response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=notreal")
             assert response.status_code==422
@@ -661,7 +668,6 @@ class TestGetJobs:
         """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
 
         with patch('backend.endpoints.core_logic.retrieve_jobs', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.side_effect = ValueError("Invalid SortDirection value")
 
             response = client.get(f"/jobs/{user_id}?sort_by=year")
             assert response.status_code==422
@@ -676,12 +682,22 @@ class TestGetBills:
             response = client.get(f"/bills/{job_id}")
             assert response.status_code==200
 
-    def test_get_bills_failure(self, client, job_id):
+    def test_get_bills_job_id_failure(self, client, job_id):
         """Tests "/bills/{job_id} endpont with invalid job_id """
     
         with patch('backend.endpoints.core_logic.retrieve_bills', new_callable=AsyncMock) as mock_get_bills:
             wrong_job_id = job_id.replace('0', '1')
             mock_get_bills.side_effect = ValueError(f"Job id {wrong_job_id} is not found")
+
+            response = client.get(f"/bills/{wrong_job_id}")
+            assert response.status_code==404
+
+    def test_get_bills_random_failure(self, client, job_id):
+        """Tests "/bills/{job_id} endpont with invalid job_id """
+    
+        with patch('backend.endpoints.core_logic.retrieve_bills', new_callable=AsyncMock) as mock_get_bills:
+            wrong_job_id = job_id.replace('0', '1')
+            mock_get_bills.side_effect = Exception("Error")
 
             response = client.get(f"/bills/{wrong_job_id}")
             assert response.status_code==500
@@ -696,12 +712,22 @@ class TestGetBill:
             response = client.get(f"/bill/{bill_id}")
             assert response.status_code==200
 
-    def test_get_bill_failure(self, client, bill_id):
+    def test_get_bill_bill_id_failure(self, client, bill_id):
         "Tests /bill/{bill_id} endpoint with invalid bill_id"
 
         with patch('backend.endpoints.core_logic.retrieve_bill', new_callable=AsyncMock) as mock_get_bill:
             wrong_bill_id = bill_id.replace('0', '1')
             mock_get_bill.side_effect = ValueError(f"Bill {wrong_bill_id} does not exist")
+
+            response = client.get(f"/bill/{wrong_bill_id}")
+            assert response.status_code==404
+
+    def test_get_bill_random_failure(self, client, bill_id):
+        "Tests /bill/{bill_id} endpoint with invalid bill_id"
+
+        with patch('backend.endpoints.core_logic.retrieve_bill', new_callable=AsyncMock) as mock_get_bill:
+            wrong_bill_id = bill_id.replace('0', '1')
+            mock_get_bill.side_effect = Exception("Error")
 
             response = client.get(f"/bill/{wrong_bill_id}")
             assert response.status_code==500
@@ -718,12 +744,23 @@ class TestGetImage:
             assert response.headers['X-Pdf-Name'] == 'mock_pdf_content'
             assert response.status_code==200
 
-    def test_get_image_failure(self, client, image_id):
+    def test_get_image_image_id_failure(self, client, image_id):
         "Tests /image/{image_id} endpoint with valid image_id"
 
         with patch('backend.endpoints.core_logic.retrieve_image', new_callable=AsyncMock) as mock_get_image:
             wrong_image_id = image_id.replace("0", "1")
             mock_get_image.side_effect = ValueError(f"Image id {wrong_image_id} does not exist")
+
+            response = client.get(f"/image/{wrong_image_id}")
+            
+            assert response.status_code==404
+
+    def test_get_image_random_failure(self, client, image_id):
+        "Tests /image/{image_id} endpoint with valid image_id"
+
+        with patch('backend.endpoints.core_logic.retrieve_image', new_callable=AsyncMock) as mock_get_image:
+            wrong_image_id = image_id.replace("0", "1")
+            mock_get_image.side_effect = Exception("Error")
 
             response = client.get(f"/image/{wrong_image_id}")
             
