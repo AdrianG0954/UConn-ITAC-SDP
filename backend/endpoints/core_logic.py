@@ -7,10 +7,10 @@ from fastapi.responses import Response
 
 from backend.endpoints.server import app
 from backend.services.parse_service import parse_service
-from backend.services.job_service import create_job_service, retrieve_jobs
+from backend.services.job_service import create_job_service, retrieve_jobs_service
 from backend.services.filter_service import start_filtering
-from backend.services.bill_service import confirm_bills_service, retrieve_bills, retrieve_bill
-from backend.services.image_sevice import retrieve_image
+from backend.services.bill_service import confirm_bills_service, retrieve_bills_service, retrieve_bill_service
+from backend.services.image_sevice import retrieve_image_service
 from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, 
                                        FilterBillRequest, FilterBillResponse, JobQueryParams, GetJobsResponse,
                                        GetBillsResponse, GetBillResponse)
@@ -76,7 +76,7 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     - list[GetJobsResponse]: A list of all Jobs created by user
     """
     try:
-        jobs = await retrieve_jobs(user_id, query_params)
+        jobs = await retrieve_jobs_service(user_id, query_params)
         return jobs
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
@@ -155,7 +155,7 @@ async def get_bills(job_id: UUID) -> GetBillsResponse:
     - GetBillsResponse: A list of all bill ids grouped by image_id
     """
     try:
-        parsed_bill_ids_and_statuses = await retrieve_bills(job_id)
+        parsed_bill_ids_and_statuses = await retrieve_bills_service(job_id)
         return parsed_bill_ids_and_statuses
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
@@ -172,7 +172,7 @@ async def get_bill(bill_id: UUID) -> GetBillResponse:
     - GetBillResponse: Grabs page_start, page_end, error_message, and parsed_bill column values for the specific bill
     """
     try:
-        bill = await retrieve_bill(bill_id)
+        bill = await retrieve_bill_service(bill_id)
         return bill
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
@@ -189,7 +189,7 @@ async def get_image(image_id: UUID) -> Response:
     - Response: The pdf in bytes and the pdf name as a custom header
     """
     try:
-        pdf_name, pdf = await retrieve_image(image_id)
+        pdf_name, pdf = await retrieve_image_service(image_id)
         headers = {"X-Pdf-Name": pdf_name}
 
         return Response(pdf, media_type="application/pdf", headers=headers)

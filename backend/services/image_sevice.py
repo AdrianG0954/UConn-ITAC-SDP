@@ -3,7 +3,7 @@ from io import BytesIO
 from backend.services.helpers import get_image_object
 from backend.config import get_s3_client
 
-async def retrieve_image(image_id: UUID) -> tuple[str, bytes]:
+async def retrieve_image_service(image_id: UUID) -> tuple[str, bytes]:
     """
     Retrieves a pdf from object storage
 

@@ -38,7 +38,7 @@ async def confirm_bills(updates: List[Dict]) -> None:
         print(f"Failed to confirm parsed bills: {str(e)}")
         raise e
     
-async def retrieve_bills(job_id: UUID)-> GetBillsResponse:
+async def retrieve_bills_service(job_id: UUID)-> GetBillsResponse:
     """
     Gets all parsed_bill's id's and status's pertaining to a specific Job using ParsedBillsRepository
 
@@ -59,12 +59,10 @@ async def retrieve_bills(job_id: UUID)-> GetBillsResponse:
             if image_id not in grouped:
                 grouped[image_id] = []
 
-            grouped[image_id].append({
-                "bill_id": bill_id
-            })
-        return GetBillsResponse(bills=grouped)
+            grouped[image_id].append(bill_id)
+        return GetBillsResponse(imageId_to_billIDs=grouped)
     
-async def retrieve_bill(bill_id: UUID) -> GetBillResponse:
+async def retrieve_bill_service(bill_id: UUID) -> GetBillResponse:
     """
     Args:
     - bill_id (UUID): Specific Job UUID 

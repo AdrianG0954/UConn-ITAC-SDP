@@ -235,7 +235,7 @@ async def create_image_object(file: UploadFile, job_id: UUID, file_name: str, fi
 
     return image_object_id
 
-async def retrieve_jobs(user_id: UUID, query_params: JobQueryParams) -> list[dict]:
+async def retrieve_jobs_service(user_id: UUID, query_params: JobQueryParams) -> list[dict]:
     """
     Gets all Jobs pertaining to the user_id using JobRepository
 

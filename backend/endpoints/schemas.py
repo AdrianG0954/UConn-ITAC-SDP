@@ -5,7 +5,6 @@ from typing import Dict, Any, Optional, Tuple
 from enum import StrEnum
 from backend.db_models.jobs import JobStatusEnum
 from datetime import datetime
-from fastapi.responses import StreamingResponse
 
 # Job creation schemas
 
@@ -81,49 +80,54 @@ class FinalParsedBillData(BaseModel):
 
 class FilterBillResponse(BaseModel):
     """ Response containing filtered parsed bill data"""
-    data: Dict[str, Dict[str, FinalParsedBillData]]  # Map of filename -> Bill_ID -> FinalParsedBillData 
+    data: Dict[str, Dict[str, FinalParsedBillData]] = Field(default_factory=dict, description="Map of pdffilename -> Bill_ID ->FinalParsedBillData")
 
-# /get_jobs Query params schema
+# get_jobs Query params schema
 class SortDirection(StrEnum):
+    """ Possible values for SortDirection query parameter"""
     ASC = "ASC"
-    DESC = "DESC" 
+    DESC = "DESC"
 
 class SortByOptions(StrEnum):
+    """ Possible values for SortByOptions query parameter"""
     year = "year"
     company_code = "company_code"
     created_at = "created_at"
     updated_at = "updated_at"
 
 class JobQueryParams(BaseModel):
-    filter_status: JobStatusEnum | None = None 
-    sort_by: SortByOptions | None = None 
-    sort_direction: SortDirection | None = None
+    filter_status: JobStatusEnum | None = Field(default=None, description="Query parameter to access status column of jobs table that is either classifying, awaiting" \
+    "confirmation, complete, or failed")
+    sort_by: SortByOptions | None = Field(default=None, description = "Query parameter to sort return jobs which can either be year, company_code," \
+    "created_at, or updated_at") 
+    sort_direction: SortDirection | None = Field(default=None, description="Query paremeter to specify sort direction which is either ASC or DESC")
 
     @model_validator(mode='after')
     def check_sort_by_and_sort_direction_are_given_together(self):
+        """ Make sure when sort_by query paramter is provided, sort_direction is also provided """
         if (self.sort_by is None and self.sort_direction is not None) or (self.sort_by is not None and self.sort_direction is None):
             raise ValueError("When sorting by a column, sort direction needs to be specified")
         return self 
     
+# get_jobs Response  schema
 class GetJobsResponse(BaseModel):
-    job_id: UUID
-    year: int
-    company_code: str
-    status: JobStatusEnum
-    created_at: datetime
-    updated_at: datetime
+    """ Reponse containg information for each job from jobs table"""
+    job_id: UUID = Field(description="ID of job")
+    year: int = Field(description="Year all bills will belong to")
+    company_code: str = Field("Code to distinguish company")
+    status: JobStatusEnum = Field("Status of job")
+    created_at: datetime = Field("Datetime the job was created")
+    updated_at: datetime = Field("Datetime the job was updated")
 
-# GET /bills response schema
-class GetBillsID(BaseModel):
-    bill_id: UUID
-
+# get_bills response schema
 class GetBillsResponse(BaseModel):
-    bills: dict[UUID, list[GetBillsID]]
+    """ Response containing mapping of bill_ids to image_id """
+    imageId_to_billIDs: dict[UUID, list[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
 
-# GET /bill response schema
+# get_bill response schema
 class GetBillResponse(BaseModel):
-    page_start: int 
-    page_end: int 
-    error_message: str 
-    parsed_bill: dict 
-
+    """ Response containing information from bills table for a specific bill """
+    page_start: int = Field(description="Pdf page number where bill starts")
+    page_end: int = Field(description="pdf page number where bill ends")
+    error_message: str = Field(default="", description="Error message if there is one")
+    parsed_bill: dict = Field(default_factory=dict, description="Dictionary containing parsed bill info")
