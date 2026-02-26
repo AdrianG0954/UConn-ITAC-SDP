@@ -59,7 +59,7 @@ async def retrieve_bills_service(job_id: UUID)-> GetBillsResponse:
             if image_id not in grouped:
                 grouped[image_id] = []
 
-            grouped[image_id].append(bill_id)
+            grouped[image_id].append({"bill_id":bill_id})
         return GetBillsResponse(imageId_to_billIDs=grouped)
     
 async def retrieve_bill_service(bill_id: UUID) -> GetBillResponse:

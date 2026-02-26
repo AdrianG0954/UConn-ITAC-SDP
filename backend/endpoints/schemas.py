@@ -122,7 +122,7 @@ class GetJobsResponse(BaseModel):
 # get_bills response schema
 class GetBillsResponse(BaseModel):
     """ Response containing mapping of bill_ids to image_id """
-    imageId_to_billIDs: dict[UUID, list[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
+    imageId_to_billIDs: dict[UUID, list[dict[str,UUID]]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
 
 # get_bill response schema
 class GetBillResponse(BaseModel):

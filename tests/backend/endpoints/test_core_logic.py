@@ -677,7 +677,7 @@ class TestGetBills:
         """Tests "/bills/{job_id} endpont with valid job_id """
     
         with patch('backend.endpoints.core_logic.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
-            mock_get_bills.return_value = GetBillsResponse(imageId_to_billIDs={image_id: [bill_id]})
+            mock_get_bills.return_value = GetBillsResponse(imageId_to_billIDs={image_id: [{"bill_id":bill_id}]})
 
             response = client.get(f"/bills/{job_id}")
             assert response.status_code==200
