@@ -1,40 +1,43 @@
-from uuid import UUID
 from typing import List, Dict
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.endpoints.schemas import ConfirmedBillInfo
 from backend.models.bill_keywords import UtilityType
-from backend.repository.config import get_db_session
 from backend.repository.bills_repository import BillsRepository
 
-async def confirm_bills_service(req: List[ConfirmedBillInfo]):
-    """
-    Update parsed bills with confirmed bill type and splits.
+class BillService:
+    def __init__(self, db_session: AsyncSession):
+        self.db_session = db_session
 
-    Args:
-        req (ConfirmParsedBillsRequest): contains a mapping of bill IDs to their confirmed bill type and splits.
-    
-    Response:
-        ConfirmParsedBillsResponse: states whether an error occurred during the update process.
-    """
-    to_update: List[Dict] = []
-    for bill_data in req:
+    async def confirm_bills_service(self, req: List[ConfirmedBillInfo]):
+        """
+        Update parsed bills with confirmed bill type and splits.
 
-        to_update.append({
-            "bill_id": bill_data.bill_id,
-            "page_start": bill_data.split[0],
-            "page_end": bill_data.split[1],
-            "bill_type_enum": UtilityType(bill_data.bill_type.lower())
-        })
+        Args:
+            req (ConfirmParsedBillsRequest): contains a mapping of bill IDs to their confirmed bill type and splits.
+        
+        Response:
+            ConfirmParsedBillsResponse: states whether an error occurred during the update process.
+        """
+        to_update: List[Dict] = []
+        for bill_data in req:
 
-    await confirm_bills(to_update)
+            to_update.append({
+                "bill_id": bill_data.bill_id,
+                "page_start": bill_data.pages[0],
+                "page_end": bill_data.pages[1],
+                "bill_type_enum": UtilityType(bill_data.bill_type.lower())
+            })
 
-async def confirm_bills(updates: List[Dict]) -> None:
-    try:
-        async with get_db_session() as session:
-            repo = BillsRepository(session)
+        await self.confirm_bills(to_update)
+
+    async def confirm_bills(self, updates: List[Dict]) -> None:
+        try:
+            repo = BillsRepository(self.db_session)
             await repo.confirm_bills(updates=updates)
-    except Exception as e:
-        # TODO: Logging
-        print(f"Failed to confirm parsed bills: {str(e)}")
-        raise e
+        except Exception as e:
+            # TODO: Logging
+            print(f"Failed to confirm parsed bills: {str(e)}")
+            raise e
     

@@ -78,7 +78,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Jo
             bill_type_enum, confidence = determine_bill_type(bill_text)
 
             bill_splits[f"Bill_{len(bill_splits)}"] = JobBillInfo(
-                split=(page_start, page_end),
+                pages=(page_start, page_end),
                 bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
             )
             start_page = curr_page
@@ -101,7 +101,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Jo
     if bill_text.strip():
         bill_type_enum, confidence = determine_bill_type(bill_text)
         bill_splits[f"Bill_{len(bill_splits)}"] = JobBillInfo(
-            split=(start_page, curr_page - 1),
+            pages=(start_page, curr_page - 1),
             bill_type=BillType(name=bill_type_enum.name, confidence=confidence)
         )
 

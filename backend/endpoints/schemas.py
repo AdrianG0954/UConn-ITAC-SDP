@@ -3,6 +3,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field, RootModel
 from typing import Dict, Any, Optional, Tuple
 
+# TODO: omit none fields 
+
 # Job creation schemas
 
 class BillType(BaseModel):
@@ -12,7 +14,7 @@ class BillType(BaseModel):
 
 class JobBillInfo(BaseModel):
     """Bill information with type and confidence"""
-    split: tuple[int, int] = Field(description="Page split for the bill, as a tuple of (start_page, end_page)")
+    pages: tuple[int, int] = Field(description="Page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: BillType = Field()
 
 class ClassifyPdfResponse(BaseModel):
@@ -24,7 +26,7 @@ class ClassifyPdfResponse(BaseModel):
 
 class JobResponse(BaseModel):
     """Response for creating a job"""
-    data: Dict[str, ClassifyPdfResponse] = Field(description="Map of filename -> ClassifyPdfResponse")
+    data: Dict[UUID, ClassifyPdfResponse] = Field(description="Map of Image_ID -> ClassifyPdfResponse")
     job_id: Optional[UUID] = Field(default=None, description="ID of the created job, if creation was successful")
     error: bool = Field(default=False)
     error_message: str = Field(default="")
@@ -35,7 +37,7 @@ class JobResponse(BaseModel):
 class ParseBillsRequest(BaseModel):
     """Request to parse pdfs from a job"""
     image_id: UUID = Field(description="ID of the image")
-    parsed_bill_ids: list[UUID] = Field(description="IDs of parsed bills to process")
+    bill_ids: list[UUID] = Field(description="IDs of parsed bills to process")
 
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
@@ -43,7 +45,7 @@ class ParsedBillData(BaseModel):
     error_message: str = Field(default="")
     retryable: bool = Field(default=False)
     bill_type: Optional[str] = Field(default=None, description="e.g. 'electric', 'water', etc.")
-    bill_splits: Optional[Tuple[int, int]] = Field(default=None, description="Page splits for the bill, as a tuple of (start_page, end_page)")
+    page_splits: Optional[Tuple[int, int]] = Field(default=None, description="Page splits for the bill, as a tuple of (start_page, end_page)")
     parsed_bill: Dict[str, Any] = Field(default_factory=dict)
 
 class ParsePdfResult(BaseModel):
@@ -51,18 +53,18 @@ class ParsePdfResult(BaseModel):
     error: bool = Field(default=False)
     error_message: str = Field(default="")
     retryable: bool = Field(default=False)
-    bills: Dict[str, ParsedBillData] = Field(default_factory=dict)
+    bills: Dict[UUID, ParsedBillData] = Field(default_factory=dict)
 
 class ParseBillsResponse(BaseModel):
     """Response containing parsed bill data and errors (if any)"""
-    data: Dict[str, ParsePdfResult] = Field(default_factory=dict, description="Map of pdfilename -> Bill_ID -> ParsedBillData")
+    data: Dict[UUID, ParsePdfResult] = Field(default_factory=dict, description="Map of image_id -> Bill_id -> ParsedBillData")
 
 # Bill schemas
 
 class ConfirmedBillInfo(BaseModel):
     """Information about a bill to be confirmed"""
     bill_id: UUID = Field()
-    split: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
+    pages: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
 
 # Filtering schemas
@@ -77,4 +79,5 @@ class FinalParsedBillData(BaseModel):
 
 class FilterBillResponse(BaseModel):
     """ Response containing filtered parsed bill data"""
+    # TODO: change to reflect current pattern
     data: Dict[str, Dict[str, FinalParsedBillData]] = Field(description="Map of filename -> Bill_ID -> ParsedBillData ")

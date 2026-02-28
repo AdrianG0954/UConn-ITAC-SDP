@@ -1,6 +1,4 @@
 import os
-from pathlib import Path
-import asyncio
 
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
@@ -13,8 +11,6 @@ load_dotenv()
 
 max_workers = os.cpu_count() or 4
 _process_pool_executor = ProcessPoolExecutor(max_workers=max_workers)
-
-lock = asyncio.Lock()
 
 # Initialize Boto3 S3 client
 s3_session = aioboto3.Session()
@@ -60,7 +56,3 @@ OPENAI_CLIENT = get_openai_client
 BATCH_OPENAI_CLIENT = get_batch_openai_client
 OCR_CLIENT = get_ocr_client  
 MODEL = "gpt-5-mini"
-
-# Constants 
-MAX_PDF_SIZE = 3000000 #bytes 
-MAX_UPLOAD_LIMIT = 22

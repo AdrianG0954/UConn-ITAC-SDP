@@ -51,7 +51,7 @@ class JobRepository:
         if updates.company_code is not None:
             existing_job.company_code = updates.company_code
         if updates.status is not None:
-            existing_job.status = updates.status
+            existing_job.status = updates.status 
 
     async def delete_job(self, job_id: UUID) -> None:
         """
@@ -60,4 +60,3 @@ class JobRepository:
         job = await self.db_session.get(Jobs, job_id)
         if job:
             await self.db_session.delete(job)
-            
