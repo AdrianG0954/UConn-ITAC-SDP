@@ -83,7 +83,7 @@ class FinalParsedBillData(BaseModel):
 
 class FilterBillResponse(BaseModel):
     """ Response containing filtered parsed bill data"""
-    data: Dict[UUID, Dict[UUID, FinalParsedBillData]] = Field(default_factory=dict, description="Map of pdffilename -> Bill_ID ->FinalParsedBillData")
+    data: Dict[UUID, Dict[UUID, FinalParsedBillData]] = Field(default_factory=dict, description="Map of Image_ID -> Bill_ID ->FinalParsedBillData")
 
 # get_jobs Query params schema
 class SortDirection(StrEnum):
