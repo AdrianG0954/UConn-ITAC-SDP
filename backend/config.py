@@ -13,7 +13,7 @@ max_workers = os.cpu_count() or 4
 _process_pool_executor = ProcessPoolExecutor(max_workers=max_workers)
 
 # Initialize Boto3 S3 client
-s3_session = aioboto3.Session()
+_s3_session = aioboto3.Session()
 
 # Lazy loading - clients are initialized only when first accessed
 _openai_client = None
@@ -21,7 +21,7 @@ _batch_openai_client = None
 _ocr_client = None
 
 def get_s3_client():
-    return s3_session.client(
+    return _s3_session.client(
         "s3",
         endpoint_url=os.getenv("MINIO_ENDPOINT"),
         region_name="us-east-1",

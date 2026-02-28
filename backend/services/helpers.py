@@ -42,7 +42,7 @@ async def create_parsed_bill(
         )
         return bill_id
     except Exception as e:
-        raise e
+        raise 
     
 async def update_parsed_bill(
         db_session: AsyncSession,
@@ -63,7 +63,8 @@ async def update_parsed_bill(
         parsed_bill=bill_data,
         status=status
     ))
-    await db_session.commit()
+    # to add when we have as-we-go updates
+    # await db_session.commit()
 
 async def update_job(db_session: AsyncSession, job_id: UUID, updates: Jobs) -> None:
     """
@@ -71,7 +72,9 @@ async def update_job(db_session: AsyncSession, job_id: UUID, updates: Jobs) -> N
     """
     try:
         await JobRepository(db_session).update_job(job_id, updates)
-        await db_session.commit()
+
+        # to add when we have as-we-go updates
+        # await db_session.commit()
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update job {job_id}: {str(e)}")
@@ -89,9 +92,11 @@ async def get_image_object(db_session: AsyncSession, image_id: UUID) -> ImageObj
 async def update_bill(db_session: AsyncSession, parsed_bill_id: UUID, updates: Bills) -> None:
     try:
         await BillsRepository(db_session).update_bill(parsed_bill_id, updates)
-        await db_session.commit()
+
+        # to add when we have as-we-go updates
+        # await db_session.commit()
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update parsed bill {parsed_bill_id}: {str(e)}")
-        raise e
+        raise
     

@@ -97,8 +97,9 @@ class ParseService:
         Returns:
         - ParseBillsResponse: The response containing the results of the parsing requests.
         """
+        # to add when we have as-we-go updates
         # create a short-lived session to update job status
-        await update_job(self.db_session, job_id, Jobs(status=JobStatusEnum.PARSING))
+        # await update_job(self.db_session, job_id, Jobs(status=JobStatusEnum.PARSING))
 
         async def send_parse_request(
                 image_id: UUID,
@@ -113,8 +114,8 @@ class ParseService:
             async with get_db_session() as session:
                 try:
                     bill_schema, bill_template = determine_bill_schema(bill_type_enum)
-                    await update_parsed_bill(session, bill_id, BillStatusEnum.PARSING)
-
+                    # to add when we have as-we-go updates
+                    # await update_parsed_bill(session, bill_id, BillStatusEnum.PARSING)
                     res = await self.parse_bill(text, bill_schema, bill_template)
                     await update_parsed_bill(session, bill_id, BillStatusEnum.AWAITING_CONFIRMATION, res)
 
