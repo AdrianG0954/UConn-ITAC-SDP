@@ -2,26 +2,29 @@ import asyncio
 from uuid import UUID
 from typing import Dict, List, Annotated
 
-from fastapi import UploadFile, HTTPException, Header, Form, Query
+from fastapi import UploadFile, HTTPException, Header, Form, Depends, Query
 from fastapi.responses import Response
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.endpoints.server import app
-from backend.services.parse_service import parse_service
-from backend.services.job_service import create_job_service, retrieve_jobs_service
-from backend.services.filter_service import start_filtering
-from backend.services.bill_service import confirm_bills_service, retrieve_bills_service, retrieve_bill_service
-from backend.services.image_sevice import retrieve_image_service
+from backend.endpoints.server import app, lock, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT, request_db_session
+from backend.services.parse_service import ParseService
+from backend.services.job_service import JobService
+from backend.services.bill_service import BillService
+from backend.services.image_sevice import ImageService
+from backend.services.filter_service import FilterService
 from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, 
-                                       FilterBillRequest, FilterBillResponse, JobQueryParams, GetJobsResponse,
+                                       FilterBillRequest, FilterBillResponse, GetJobsQueryParams, GetJobsResponse,
                                        GetBillsResponse, GetBillResponse)
-from backend.services.filter_service import start_filtering
-from backend.config import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
-lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
 
 @app.post("/job", response_model=JobResponse, status_code=207)
-async def create_job(files: list[UploadFile], company_code: Annotated[str, Form()], year: Annotated[int, Form()]) -> JobResponse:
+async def create_job(
+    session: Annotated[AsyncSession, Depends(request_db_session)], 
+    files: list[UploadFile], 
+    company_code: Annotated[str, Form()], 
+    year: Annotated[int, Form()]
+) -> JobResponse:
     """
     responsible for creating a new job upon pdfs being uploaded.
     We are not yet storing any job info; that is after LLM parsing.
@@ -60,13 +63,17 @@ async def create_job(files: list[UploadFile], company_code: Annotated[str, Form(
                             )
 
     try:
-        res = await create_job_service(file_metadata, year, company_code)
+        res = await JobService(session).create_job_service(file_metadata, year, company_code)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/jobs/{user_id}", status_code=200)
-async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query()]) -> list[GetJobsResponse]:
+async def get_jobs(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    user_id: UUID,
+    query_params: Annotated[GetJobsQueryParams, Query()]
+) -> list[GetJobsResponse]:
     """
     Args:
     - user_id (UUID): user's UUID assocated with the job
@@ -76,7 +83,7 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
     - list[GetJobsResponse]: A list of all Jobs created by user
     """
     try:
-        jobs = await retrieve_jobs_service(user_id, query_params)
+        jobs = await JobService(session).retrieve_jobs_service(user_id, query_params)
         return jobs
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
@@ -84,7 +91,12 @@ async def get_jobs(user_id: UUID, query_params: Annotated[JobQueryParams, Query(
         raise HTTPException(status_code=500, detail= str(e))
 
 @app.post("/parse/{job_id}", response_model=ParseBillsResponse, status_code=207)
-async def parse_bills(job_id: UUID, req: List[ParseBillsRequest], idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]) -> ParseBillsResponse:
+async def parse_bills(
+    session: Annotated[AsyncSession, Depends(request_db_session)], 
+    job_id: UUID, 
+    req: List[ParseBillsRequest], 
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]
+) -> ParseBillsResponse:
     """
     Args:
     - req (ParsedBillRequest): Request containing the PDF name and the IDs of the parsed bills to process for that PDF.
@@ -103,7 +115,8 @@ async def parse_bills(job_id: UUID, req: List[ParseBillsRequest], idempotency_ke
 
     async with lock:
         if idempotency_key not in idempotency_map:
-            task = asyncio.create_task(parse_service(job_id=job_id, jobs=req))
+            parse_service = ParseService(session)
+            task = asyncio.create_task(parse_service.parse(job_id=job_id, parse_requests=req))
             idempotency_map[idempotency_key] = task
     try:
         res = await idempotency_map[idempotency_key]
@@ -117,7 +130,7 @@ async def parse_bills(job_id: UUID, req: List[ParseBillsRequest], idempotency_ke
             idempotency_map.pop(idempotency_key, None)
 
 @app.post("/filter", response_model = FilterBillResponse, status_code=200)
-def filter_bills(parsed_bills: FilterBillRequest):
+def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
     """
     Args:
     - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
@@ -126,18 +139,19 @@ def filter_bills(parsed_bills: FilterBillRequest):
     - FilterBillResponse: Response containing filtered parsed data 
     """
     try:
-        return start_filtering(parsed_bills.model_dump())
+        return FilterService().start_filtering(parsed_bills.model_dump())
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# TODO: should this be a generic confirm endpoint? (for both parse and classify steps)
 @app.patch("/bills/confirm", status_code=200)
-async def confirm_bills(req: List[ConfirmedBillInfo]):
+async def confirm_bills(session: Annotated[AsyncSession, Depends(request_db_session)], req: List[ConfirmedBillInfo]):
     """
     Confirm the classification(s) of the parsed bill(s). 
     Request contains each parsed bill's ID and its confirmed classification.
     """
     try:
-        res = await confirm_bills_service(req)
+        res = await BillService(session).confirm_bills_service(req)
         return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
@@ -146,7 +160,7 @@ async def confirm_bills(req: List[ConfirmedBillInfo]):
 
 
 @app.get("/bills/{job_id}", status_code=200)
-async def get_bills(job_id: UUID) -> GetBillsResponse:
+async def get_bills(session: Annotated[AsyncSession, Depends(request_db_session)], job_id: UUID) -> GetBillsResponse:
     """
     Args:
     - job_id (UUID): Specific Job UUID 
@@ -155,7 +169,7 @@ async def get_bills(job_id: UUID) -> GetBillsResponse:
     - GetBillsResponse: A list of all bill ids grouped by image_id
     """
     try:
-        parsed_bill_ids_and_statuses = await retrieve_bills_service(job_id)
+        parsed_bill_ids_and_statuses = await BillService(session).retrieve_bills_service(job_id)
         return parsed_bill_ids_and_statuses
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
@@ -163,7 +177,7 @@ async def get_bills(job_id: UUID) -> GetBillsResponse:
         raise HTTPException(status_code=500, detail= str(e))
 
 @app.get("/bill/{bill_id}", status_code=200)
-async def get_bill(bill_id: UUID) -> GetBillResponse:
+async def get_bill(session: Annotated[AsyncSession, Depends(request_db_session)], bill_id: UUID) -> GetBillResponse:
     """
     Args:
     - bill_id (UUID): Specific Job UUID 
@@ -172,7 +186,7 @@ async def get_bill(bill_id: UUID) -> GetBillResponse:
     - GetBillResponse: Grabs page_start, page_end, error_message, and parsed_bill column values for the specific bill
     """
     try:
-        bill = await retrieve_bill_service(bill_id)
+        bill = await BillService(session).retrieve_bill_service(bill_id)
         return bill
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
@@ -180,7 +194,7 @@ async def get_bill(bill_id: UUID) -> GetBillResponse:
         raise HTTPException(status_code=500, detail= str(e))
 
 @app.get("/image/{image_id}", status_code=200)
-async def get_image(image_id: UUID) -> Response:
+async def get_image(session: Annotated[AsyncSession, Depends(request_db_session)], image_id: UUID) -> Response:
     """
     Args:
     - image_id (UUID): Specific image id
@@ -189,7 +203,7 @@ async def get_image(image_id: UUID) -> Response:
     - Response: The pdf in bytes and the pdf name as a custom header
     """
     try:
-        pdf_name, pdf = await retrieve_image_service(image_id)
+        pdf_name, pdf = await ImageService(session).retrieve_image_service(image_id)
         headers = {"X-Pdf-Name": pdf_name}
 
         return Response(pdf, media_type="application/pdf", headers=headers)

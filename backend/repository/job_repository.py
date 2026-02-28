@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.db_models.users import Users
-from backend.endpoints.schemas import JobQueryParams, SortDirection
+from backend.endpoints.schemas import GetJobsQueryParams, SortDirection
 
 class JobRepository:
     def __init__(self, db_session: AsyncSession):
@@ -34,7 +34,7 @@ class JobRepository:
         self.db_session.add(new_job) 
         return job_id
     
-    async def get_jobs(self, user_id: UUID, query_params: JobQueryParams) -> list[Jobs]:
+    async def get_jobs(self, user_id: UUID, query_params: GetJobsQueryParams) -> list[Jobs]:
         """
         Get all Job entries for a user_id and potentially filter them
         
@@ -92,7 +92,7 @@ class JobRepository:
         if updates.company_code is not None:
             existing_job.company_code = updates.company_code
         if updates.status is not None:
-            existing_job.status = updates.status
+            existing_job.status = updates.status 
 
     async def delete_job(self, job_id: UUID) -> None:
         """
