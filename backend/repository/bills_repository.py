@@ -136,3 +136,17 @@ class BillsRepository:
             raise ValueError(f"Bill {bill_id} not found")
 
         return existing_job
+
+    async def delete_bill(self, bill_id: UUID) -> None:
+        """
+        Remove a bill with bill_id from bills table
+
+        Args:
+        - bill_id (UUID): The specific bill's id
+        """
+         # Validate bill exists first
+        existing_job = await self.db_session.get(Bills, bill_id)
+        if not existing_job:
+            raise ValueError(f"Bill {bill_id} not found")
+        
+        await self.db_session.delete(existing_job)

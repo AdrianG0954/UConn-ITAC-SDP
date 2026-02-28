@@ -3,9 +3,11 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.endpoints.schemas import ConfirmedBillInfo,GetBillsResponse, GetBillResponse
+from backend.endpoints.schemas import ConfirmedBillInfo,GetBillsResponse, GetBillResponse, AddBillRequest
 from backend.models.bill_keywords import UtilityType
 from backend.repository.bills_repository import BillsRepository
+from backend.services.helpers import create_parsed_bill
+from backend.db_models.bills import BillStatusEnum
 
 class BillService:
     def __init__(self, db_session: AsyncSession):
@@ -96,4 +98,51 @@ class BillService:
             raise ve
         except Exception as e:
             print(f"Failed to retrieve bill ID {bill_id}")
+            raise e
+        
+    async def add_bill_service(self, req: AddBillRequest) -> None:
+        """
+        Add a bill to bills table
+
+         Args:
+         - AddBillRequest: Information to create Bills object
+        """
+        try:
+            job_id = req.job_id 
+            image_id = req.image_id 
+            status = BillStatusEnum.AWAITING_CONFIRMATION
+            bill_type_enum = req.bill_type_enum 
+            page_start = req.page_start 
+            page_end = req.page_end 
+            await create_parsed_bill(
+                            db_session=self.db_session,
+                            job_id=job_id,
+                            image_id=image_id,
+                            bill_type_enum=bill_type_enum,
+                            status=status,
+                            page_start=page_start,
+                            page_end=page_end
+                            )
+
+        except Exception as e:
+           # Logging
+           print("Error adding bill")
+           raise e
+
+    async def delete_bill_service(self, bill_id: UUID) -> None:
+        """
+        Remove a bill with bill_id from bills table
+
+        Args:
+        - bill_id (UUID): The specific bill's id
+        """
+        try:
+            bills_repo = BillsRepository(self.db_session)
+            await bills_repo.delete_bill(bill_id)
+        except ValueError as ve:
+            print(f"Bills object with ID {bill_id} not found")
+            raise ve
+        except Exception as e:
+            # Logging
+            print("Error deleting bill")
             raise e
