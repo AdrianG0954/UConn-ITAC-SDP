@@ -4,12 +4,7 @@ Tests the determine_bill_split function for bill boundary detection.
 Run with: pytest tests/backend/core/test_bill_parser.py -v
 """
 
-import os
-import sys
 from datetime import datetime
-
-# Add parent directory to path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
 from backend.core.bill_parser import determine_bill_split
 

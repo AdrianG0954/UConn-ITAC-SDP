@@ -1,14 +1,13 @@
 from datetime import datetime
-from uuid import uuid4
+from uuid import uuid4, UUID
 
 from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
-from sqlalchemy.dialects.postgresql import UUID, JSONB, TEXT
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import UUID as SQLUUID, JSONB, TEXT
+from sqlalchemy.orm import Mapped, mapped_column, declarative_base
 from enum import StrEnum
 
 from backend.db_models.jobs import Jobs
-from backend.db_models.image_objects import ImageObjects
+from backend.db_models.images import ImageObjects
 from backend.models.bill_keywords import UtilityType
 from backend.config import MODEL
 
@@ -32,9 +31,9 @@ class BillStatusEnum(StrEnum):
 class Bills(Base):
     __tablename__ = 'bills'
 
-    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
-    job_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
-    image_id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(ImageObjects.id, ondelete='CASCADE'), nullable=False)
+    id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    job_id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
+    image_id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(ImageObjects.id, ondelete='CASCADE'), nullable=False)
     bill_type_enum: Mapped[UtilityType] = mapped_column(SQLEnum(UtilityType), nullable=True)
     page_start: Mapped[int] = mapped_column(SmallInteger, nullable=True)
     page_end: Mapped[int] = mapped_column(SmallInteger, nullable=True)

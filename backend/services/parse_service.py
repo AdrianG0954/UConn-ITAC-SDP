@@ -8,7 +8,7 @@ from collections import defaultdict
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from backend.config import get_s3_client, _process_pool_executor
+from backend.config import get_s3_client, _process_pool_executor, get_bucket_name
 from backend.repository.bills_repository import BillsRepository
 from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, ParsePdfResult
 from backend.models.helpers import determine_bill_schema
@@ -18,7 +18,7 @@ from backend.repository.config import get_db_session
 from backend.db_models.bills import Bills, BillStatusEnum
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.models.bill_keywords import UtilityType
-from backend.services.helpers import update_parsed_bill, update_job, get_image_object
+from backend.services.helpers import update_bill, update_job, get_image_object
 from backend.models.schemas import make_result_schema
 
 class ParseService:
@@ -46,14 +46,14 @@ class ParseService:
                 try:
                     async with get_s3_client() as s3_client:
                         await s3_client.download_fileobj(
-                            Bucket="sdp13-test",
+                            Bucket=get_bucket_name(),
                             Key=f"{job_id}/{pdf_name}",
                             Fileobj=buffer
                         )
                     buffer.seek(0)
 
                     parsed_bills_repo = BillsRepository(self.db_session)
-                    entries = await parsed_bills_repo.fetch_bills(job_id, parse_request.bill_ids)
+                    entries = await parsed_bills_repo.get_bills(job_id, parse_request.bill_ids)
 
                     entries = list(entries)
                     if not entries:
@@ -115,9 +115,14 @@ class ParseService:
                 try:
                     bill_schema, bill_template = determine_bill_schema(bill_type_enum)
                     # to add when we have as-we-go updates
-                    # await update_parsed_bill(session, bill_id, BillStatusEnum.PARSING)
+                    # await update_bill(session, bill_id, BillStatusEnum.PARSING)
                     res = await self.parse_bill(text, bill_schema, bill_template)
-                    await update_parsed_bill(session, bill_id, BillStatusEnum.AWAITING_CONFIRMATION, res)
+                    await update_bill(
+                        db_session=session,
+                        bill_id=bill_id,
+                        status=BillStatusEnum.AWAITING_CONFIRMATION,
+                        parsed_bill=res
+                    )
 
                     return (image_id, bill_id, ParsedBillData(
                         error=False,
@@ -127,7 +132,12 @@ class ParseService:
                         parsed_bill=res
                     ))
                 except Exception as e:
-                    await update_parsed_bill(session, bill_id, status=BillStatusEnum.FAILED, bill_data=None)
+                    await update_bill(
+                        session, 
+                        bill_id, 
+                        status=BillStatusEnum.FAILED, 
+                        parsed_bill=None
+                    )
 
                     return (image_id, bill_id, ParsedBillData(
                         error=True,

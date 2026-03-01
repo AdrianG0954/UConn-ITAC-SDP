@@ -5,20 +5,16 @@ Does NOT test business logic.
 Run with: pytest tests/backend/endpoints/test_core_logic.py -v
 """
 
-import os
-import sys
 from io import BytesIO
 from unittest.mock import patch, AsyncMock
+from uuid import uuid4
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
-    ClassifyPdfResponse, ParseBillResponse, ParsedBillData, JobResponse,
-    BillInfo, BillType, BillInfoRequest, FilterBillResponse)
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
+    ClassifyPdfResponse, ParseBillsResponse, ParsedBillData, JobResponse,
+    FilterBillResponse)
 
 @pytest.fixture
 def client():
@@ -34,7 +30,7 @@ def filter_request_data():
             "file.pdf": {
                 "Bill_0": {
                         "error": False,
-                        "error_message": None,
+                        "error_message": "",
                         "retryable": False,
                         "bill_type": "electricity",
                         "parsed_bill": {
@@ -85,16 +81,19 @@ def filter_request_data():
 
 class TestCreateJobEndpointHTTP:   
     def test_handles_file_upload_limit(self, client, mock_pdf_content):
-        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
+        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
             # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
             # triggered
-            mock_pipeline.return_value = JobResponse(data={
-                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
-                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
             })
             
             response = client.post(
                 "/job",
+                data={"company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
@@ -126,17 +125,20 @@ class TestCreateJobEndpointHTTP:
 
 
     def test_handles_max_pdf_size(self, client, mock_pdf_content):
-        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
+        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
             # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
             # triggered
-            mock_pipeline.return_value = JobResponse(data={
-                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
-                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
             })
             
             beefy_mock_content = mock_pdf_content*900000
             response = client.post(
                 "/job",
+                data={"company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
                 ]
@@ -145,14 +147,17 @@ class TestCreateJobEndpointHTTP:
             assert response.status_code == 413
 
     def test_handles_multiple_files(self, client, mock_pdf_content):
-        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
-            mock_pipeline.return_value = JobResponse(data={
-                "file1.pdf": ClassifyPdfResponse(error=False, info={}),
-                "file2.pdf": ClassifyPdfResponse(error=False, info={})
+        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
             })
             
             response = client.post(
                 "/job",
+                data={"company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
@@ -162,37 +167,44 @@ class TestCreateJobEndpointHTTP:
             assert response.status_code == 207
             data = response.json()
             assert "data" in data
-            assert "file1.pdf" in data["data"]
-            assert "file2.pdf" in data["data"]
+            # Check that we have the two image IDs in the response
+            assert str(file1_id) in data["data"]
+            assert str(file2_id) in data["data"]
     
     def test_response_structure_has_required_fields(self, client, mock_pdf_content):
-        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
-            mock_pipeline.return_value = JobResponse(data={
-                "test.pdf": ClassifyPdfResponse(error=False, info={})
+        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            test_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                test_id: ClassifyPdfResponse(error=False, info={})
             })
             
             response = client.post(
                 "/job",
+                data={"company_code": "TEST", "year": 2024},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
             )
             
             data = response.json()
             assert "data" in data
-            assert "error" in data["data"]["test.pdf"]
-            assert isinstance(data["data"]["test.pdf"]["error"], bool)
+            # Use the UUID we created for assertions
+            test_id_str = str(test_id)
+            assert test_id_str in data["data"]
+            assert "error" in data["data"][test_id_str]
+            assert isinstance(data["data"][test_id_str]["error"], bool)
             # Check that either info or error_message is present based on error status
-            test_pdf_data = data["data"]["test.pdf"]
+            test_pdf_data = data["data"][test_id_str]
             if test_pdf_data["error"]:
                 assert "error_message" in test_pdf_data
             else:
                 assert "info" in test_pdf_data
     
     def test_returns_500_with_detail(self, client, mock_pdf_content):
-        with patch('backend.endpoints.core_logic.run_ocr_pipeline', new_callable=AsyncMock) as mock_pipeline:
-            mock_pipeline.side_effect = Exception("Service error")
+        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            mock_service.side_effect = Exception("Service error")
             
             response = client.post(
                 "/job",
+                data={"company_code": "TEST", "year": 2024},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
             )
             
@@ -201,54 +213,57 @@ class TestCreateJobEndpointHTTP:
 
 class TestParseBillsEndpointHTTP:    
     def test_returns_207(self, client):
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 1],
-                    "bill_type": "electricity"
-                }
+        job_id = uuid4()
+        image_id = uuid4()
+        bill_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
-        }
+        ]
         
-        with patch('backend.endpoints.core_logic.multithread', new_callable=AsyncMock) as mock_multithread:
-            mock_multithread.return_value = ParseBillResponse(data={})
+        with patch('backend.services.parse_service.ParseService.parse', new_callable=AsyncMock) as mock_parse:
+            mock_parse.return_value = ParseBillsResponse(data={})
             
             response = client.post(
-                "/parse",
+                f"/parse/{job_id}",
                 json=request_data,
                 headers={"Idempotency-Key": "test-parse-key-1"}
             )
             assert response.status_code == 207
     
     def test_returns_422_without_idempotency_key(self, client):
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 1],
-                    "bill_type": "electricity"
-                }
+        job_id = uuid4()
+        image_id = uuid4()
+        bill_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
-        }
+        ]
         
-        response = client.post("/parse", json=request_data)
+        response = client.post(f"/parse/{job_id}", json=request_data)
         # FastAPI returns 422 for missing required header parameters
         assert response.status_code == 422
     
     def test_returns_500_with_detail(self, client):
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 1],
-                    "bill_type": "electricity"
-                }
+        job_id = uuid4()
+        image_id = uuid4()
+        bill_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
-        }
+        ]
         
-        with patch('backend.endpoints.core_logic.multithread', new_callable=AsyncMock) as mock_multithread:
-            mock_multithread.side_effect = Exception("Test error")
+        with patch('backend.services.parse_service.ParseService.parse', new_callable=AsyncMock) as mock_parse:
+            mock_parse.side_effect = Exception("Test error")
             
             response = client.post(
-                "/parse",
+                f"/parse/{job_id}",
                 json=request_data,
                 headers={"Idempotency-Key": "test-parse-key-2"}
             )
@@ -257,39 +272,49 @@ class TestParseBillsEndpointHTTP:
     
     def test_parsed_bill_has_required_fields(self, client):
         """Verify parsed bill response has required fields"""
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 1],
-                    "bill_type": "gas"
-                }
+        job_id = uuid4()
+        image_id = uuid4()
+        bill_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
-        }
+        ]
         
-        mock_response = ParseBillResponse(
+        from backend.endpoints.schemas import ParsePdfResult
+        mock_response = ParseBillsResponse(
             data={
-                "file.pdf": {
-                    "Bill_0": ParsedBillData(
-                        error=False,
-                        retryable=False,
-                        bill_type="gas",
-                        parsed_bill={}
-                    )
-                }
+                image_id: ParsePdfResult(
+                    error=False,
+                    retryable=False,
+                    bills={
+                        bill_id: ParsedBillData(
+                            error=False,
+                            retryable=False,
+                            bill_type="gas",
+                            parsed_bill={}
+                        )
+                    }
+                )
             }
         )
         
-        with patch('backend.endpoints.core_logic.multithread', new_callable=AsyncMock) as mock_multithread:
-            mock_multithread.return_value = mock_response
+        with patch('backend.services.parse_service.ParseService.parse', new_callable=AsyncMock) as mock_parse:
+            mock_parse.return_value = mock_response
             
             response = client.post(
-                "/parse",
+                f"/parse/{job_id}",
                 json=request_data,
                 headers={"Idempotency-Key": "test-parse-key-4"}
             )
             data = response.json()
             
-            split_data = data["data"]["file.pdf"]["Bill_0"]
+            # Get the first (and only) image_id and bill_id from the response
+            first_image_id = str(image_id)
+            first_bill_id = str(bill_id)
+            
+            split_data = data["data"][first_image_id]["bills"][first_bill_id]
             assert "error" in split_data
             assert "retryable" in split_data
             assert "bill_type" in split_data
@@ -304,20 +329,21 @@ class TestParseBillRequestValidation:
     
     def test_valid_parse_request_structure(self, client):
         """Test valid parse request with correct schema"""
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 2],
-                    "bill_type": "electricity"
-                }
+        job_id = uuid4()
+        image_id = uuid4()
+        bill_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
-        }
+        ]
         
-        with patch('backend.endpoints.core_logic.multithread', new_callable=AsyncMock) as mock_multithread:
-            mock_multithread.return_value = ParseBillResponse(data={})
+        with patch('backend.services.parse_service.ParseService.parse', new_callable=AsyncMock) as mock_parse:
+            mock_parse.return_value = ParseBillsResponse(data={})
             
             response = client.post(
-                "/parse",
+                f"/parse/{job_id}",
                 json=request_data,
                 headers={"Idempotency-Key": "test-schema-1"}
             )
@@ -325,18 +351,18 @@ class TestParseBillRequestValidation:
             assert response.status_code == 207
     
     def test_invalid_parse_request_missing_field(self, client):
-        """Test parse request rejects missing bill_type"""
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 2]
-                    # Missing bill_type
-                }
+        """Test parse request rejects missing bill_ids"""
+        job_id = uuid4()
+        image_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id)
+                # Missing bill_ids
             }
-        }
+        ]
         
         response = client.post(
-            "/parse",
+            f"/parse/{job_id}",
             json=request_data,
             headers={"Idempotency-Key": "test-schema-2"}
         )
@@ -346,18 +372,18 @@ class TestParseBillRequestValidation:
         assert "detail" in error_detail
     
     def test_invalid_parse_request_wrong_bill_type_format(self, client):
-        """Test parse request rejects bill_type as object instead of string"""
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": [0, 2],
-                    "bill_type": {"name": "electricity", "confidence": 1.0}  # Wrong: should be string
-                }
+        """Test parse request rejects image_id as string instead of UUID"""
+        job_id = uuid4()
+        bill_id = uuid4()
+        request_data = [
+            {
+                "image_id": "not-a-uuid",  # Wrong: should be valid UUID
+                "bill_ids": [str(bill_id)]
             }
-        }
+        ]
         
         response = client.post(
-            "/parse",
+            f"/parse/{job_id}",
             json=request_data,
             headers={"Idempotency-Key": "test-schema-3"}
         )
@@ -367,18 +393,18 @@ class TestParseBillRequestValidation:
         assert "detail" in error_detail
     
     def test_invalid_parse_request_wrong_split_type(self, client):
-        """Test parse request rejects split as string instead of array"""
-        request_data = {
-            "file.pdf": {
-                "Bill_0": {
-                    "split": "0-2",  # Wrong: should be array
-                    "bill_type": "electricity"
-                }
+        """Test parse request rejects bill_ids as string instead of array"""
+        job_id = uuid4()
+        image_id = uuid4()
+        request_data = [
+            {
+                "image_id": str(image_id),
+                "bill_ids": "not-an-array"  # Wrong: should be array
             }
-        }
+        ]
         
         response = client.post(
-            "/parse",
+            f"/parse/{job_id}",
             json=request_data,
             headers={"Idempotency-Key": "test-schema-5"}
         )
@@ -389,7 +415,7 @@ class TestParseBillRequestValidation:
 
 class TestFilterEndpointHTTP:    
     def test_returns_200(self, client, filter_request_data):
-        with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
+        with patch('backend.services.filter_service.FilterService.start_filtering') as mock_start_filtering:
             mock_start_filtering.return_value = FilterBillResponse(data={})
             
             response = client.post(
@@ -399,7 +425,7 @@ class TestFilterEndpointHTTP:
             assert response.status_code == 200
     
     def test_returns_500_with_detail(self, client, filter_request_data):
-        with patch('backend.endpoints.core_logic.start_filtering') as mock_start_filtering:
+        with patch('backend.services.filter_service.FilterService.start_filtering') as mock_start_filtering:
             mock_start_filtering.side_effect = Exception("Test error")
             
             response = client.post(
@@ -407,4 +433,59 @@ class TestFilterEndpointHTTP:
                 json=filter_request_data
             )
             assert response.status_code == 500
+            assert "detail" in response.json()
+
+class TestConfirmBillsEndpointHTTP:
+    """Test /bills/confirm endpoint - PATCH method"""
+    
+    def test_returns_200(self, client):
+        """Test successful confirmation of multiple bills"""
+        request_data = [
+            {"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"},
+            {"bill_id": str(uuid4()), "pages": [3, 5], "bill_type": "water"}
+        ]
+        
+        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
+            mock_confirm.return_value = {"status": "confirmed"}
+            
+            response = client.patch("/bills/confirm", json=request_data)
+            
+            assert response.status_code == 200
+            mock_confirm.assert_called_once()
+    
+    def test_returns_404_when_bill_not_found(self, client):
+        """Test returns 404 for ValueError (bill not found)"""
+        request_data = [{"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"}]
+        
+        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
+            mock_confirm.side_effect = ValueError("Bill not found")
+            
+            response = client.patch("/bills/confirm", json=request_data)
+            
+            assert response.status_code == 404
+            assert "detail" in response.json()
+    
+    def test_returns_500_with_detail(self, client):
+        """Test returns 500 on service error"""
+        request_data = [{"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"}]
+        
+        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
+            mock_confirm.side_effect = Exception("Database error")
+            
+            response = client.patch("/bills/confirm", json=request_data)
+            
+            assert response.status_code == 500
+            assert "detail" in response.json()
+    
+    def test_rejects_invalid_schema(self, client):
+        """Test validation errors return 422 for various invalid inputs"""
+        invalid_requests = [
+            [{"bill_id": "not-a-uuid", "pages": [0, 2], "bill_type": "electricity"}],  # Invalid UUID
+            [{"bill_id": str(uuid4()), "pages": [0, 2]}],  # Missing bill_type
+            [{"bill_id": str(uuid4()), "pages": "0-2", "bill_type": "electricity"}],  # Invalid pages format
+        ]
+        
+        for invalid_data in invalid_requests:
+            response = client.patch("/bills/confirm", json=invalid_data)
+            assert response.status_code == 422
             assert "detail" in response.json()
