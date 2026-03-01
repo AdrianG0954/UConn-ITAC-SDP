@@ -3,6 +3,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sqlalchemy.exc import IntegrityError
+
 from backend.endpoints.schemas import ConfirmedBillInfo,GetBillsResponse, GetBillResponse, AddBillRequest
 from backend.models.bill_keywords import UtilityType
 from backend.repository.bills_repository import BillsRepository
@@ -107,6 +109,7 @@ class BillService:
          Args:
          - AddBillRequest: Information to create Bills object
         """
+
         try:
             job_id = req.job_id 
             image_id = req.image_id 
@@ -123,10 +126,13 @@ class BillService:
                             page_start=page_start,
                             page_end=page_end
                             )
-
+            await self.db_session.flush()
         except Exception as e:
            # Logging
            print("Error adding bill")
+           if isinstance(e, IntegrityError):
+                print("Image ID or Job ID do not exist")
+                raise ValueError("Image ID or Job ID do not exist")
            raise e
 
     async def delete_bill_service(self, bill_id: UUID) -> None:

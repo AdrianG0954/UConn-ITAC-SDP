@@ -32,8 +32,6 @@ class ImageService:
                     buffer.seek(0)
                     return image_object.pdf_name, buffer.getvalue()
             except ValueError as ve:
-                # Logging
-                print(f"Image object with ID {image_id} not found")
                 raise ve 
             except Exception as e:
                 # Logging

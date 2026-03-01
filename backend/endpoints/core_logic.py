@@ -158,7 +158,6 @@ async def confirm_bills(session: Annotated[AsyncSession, Depends(request_db_sess
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
 @app.get("/bills/{job_id}", status_code=200)
 async def get_bills(session: Annotated[AsyncSession, Depends(request_db_session)], job_id: UUID) -> GetBillsResponse:
     """
@@ -200,13 +199,12 @@ async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
 
     Args:
     - AddBillRequest: Information to create Bills object
-    
-    Returns:
-    - AddBillResponse: Populates error, error_message, and retryable fields
     """
     try:
         res = await BillService(session).add_bill_service(req)
         return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
     
