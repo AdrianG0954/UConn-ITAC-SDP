@@ -81,7 +81,7 @@ class JobRepository:
             updates: Jobs object with fields to update (None fields are ignored)
         
         Raises:
-            ValueError: If job not found
+            ValueError: If job is not found
         """
         existing_job = await self.db_session.get(Jobs, job_id)
         if not existing_job:
@@ -96,8 +96,16 @@ class JobRepository:
 
     async def delete_job(self, job_id: UUID) -> None:
         """
-        Delete a job from the database.
+        Deletes a job from the database.
+        
+        Args:
+            job_id: The job to update
+
+        Raises:
+            ValueError: If job is not found
         """
         job = await self.db_session.get(Jobs, job_id)
-        if job:
-            await self.db_session.delete(job)
+        if not job:
+            raise ValueError(f"Job {job_id} not found")
+            
+        await self.db_session.delete(job)

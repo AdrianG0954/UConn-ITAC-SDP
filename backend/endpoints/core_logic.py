@@ -14,7 +14,7 @@ from backend.services.image_sevice import ImageService
 from backend.services.filter_service import FilterService
 from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, 
                                        FilterBillRequest, FilterBillResponse, GetJobsQueryParams, GetJobsResponse,
-                                       GetBillsResponse, GetBillResponse)
+                                       GetBillsResponse, GetBillResponse, AddBillRequest)
 
 idempotency_map: Dict[str, asyncio.Task] = {}
 
@@ -158,7 +158,6 @@ async def confirm_bills(session: Annotated[AsyncSession, Depends(request_db_sess
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
 @app.get("/bills/{job_id}", status_code=200)
 async def get_bills(session: Annotated[AsyncSession, Depends(request_db_session)], job_id: UUID) -> GetBillsResponse:
     """
@@ -188,6 +187,38 @@ async def get_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
     try:
         bill = await BillService(session).retrieve_bill_service(bill_id)
         return bill
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail= str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail= str(e))
+
+@app.post('/bill', status_code=200)
+async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)], req: AddBillRequest) -> None:
+    """
+    Add a bill to bills table
+
+    Args:
+    - AddBillRequest: Information to create Bills object
+    """
+    try:
+        res = await BillService(session).add_bill_service(req)
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail= str(e))
+    
+@app.delete('/bill/{bill_id}', status_code=200)
+async def delete_bill(session: Annotated[AsyncSession, Depends(request_db_session)], bill_id: UUID) -> None:
+    """
+    Remove a bill with bill_id from bills table
+
+    Args:
+    - bill_id (UUID): The specific bill's id
+    """
+    try:
+        res = await BillService(session).delete_bill_service(bill_id)
+        return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:

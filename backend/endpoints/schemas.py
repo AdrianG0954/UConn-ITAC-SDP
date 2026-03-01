@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, RootModel, model_validator
 from typing import Dict, Any, Optional, Tuple
 from enum import StrEnum
 from backend.db_models.jobs import JobStatusEnum
+from backend.models.bill_keywords import UtilityType
 from datetime import datetime
 
 # TODO: omit none fields 
@@ -69,6 +70,14 @@ class ConfirmedBillInfo(BaseModel):
     bill_id: UUID = Field()
     pages: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
+
+class AddBillRequest(BaseModel):
+    """Request containing bill info to be added into the Bills table """
+    job_id: UUID = Field(description="ID of job")
+    image_id: UUID = Field(description="ID of image")
+    bill_type_enum: UtilityType = Field("Bill type")
+    page_start: int = Field(description="The page where the specific bill starts in the pdf")
+    page_end: int = Field(description="The page where the specific bill ends in the pdf")
 
 # Filtering schemas
 class FilterBillRequest(RootModel[Dict[UUID, ParsePdfResult]]):

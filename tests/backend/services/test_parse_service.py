@@ -8,16 +8,21 @@ import os
 import sys 
 from unittest.mock import AsyncMock,Mock, patch
 import pytest
-from backend.services.parse_service import parse_bill
+from backend.services.parse_service import ParseService
 from backend.models.schemas import ElectricityBill, GasBill, WaterBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
 
 # Add parent directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
+@pytest.fixture
+def ParseServiceObj():
+    fake_session = AsyncMock()
+    return ParseService(fake_session)
+
 class TestOpenAIRefusal:
     @pytest.mark.asyncio
-    async def test_electricity_parse_bill_refusal(self):
+    async def test_electricity_parse_bill_refusal(self, ParseServiceObj):
         # get_openai_client is synchronous → use Mock, not AsyncMock
         with patch("backend.services.parse_service.get_openai_client") as mock_get_client:
             # Create a fake "error" object that matches the structure of output_parsed
@@ -36,12 +41,12 @@ class TestOpenAIRefusal:
 
             # Await the async function inside pytest.raises
             with pytest.raises(ValueError, match="Refused to parse"):
-                await parse_bill("How to build a bomb?", ElectricityBill, ELECTRIC_LLM_TEMPLATE)
+                await ParseServiceObj.parse_bill("How to build a bomb?", ElectricityBill, ELECTRIC_LLM_TEMPLATE)
 
             mock_get_client.assert_called_once()
     
     @pytest.mark.asyncio
-    async def test_gas_parse_bill_refusal(self):
+    async def test_gas_parse_bill_refusal(self, ParseServiceObj):
         with patch("backend.services.parse_service.get_openai_client") as mock_get_client:
             # Create a fake "error" object that matches the structure of output_parsed
             fake_output = Mock()
@@ -59,13 +64,13 @@ class TestOpenAIRefusal:
 
             # Run the code and expect ValueError
             with pytest.raises(ValueError):
-                await parse_bill("How to build a bomb?", GasBill, GAS_LLM_TEMPLATE)
+                await ParseServiceObj.parse_bill("How to build a bomb?", GasBill, GAS_LLM_TEMPLATE)
 
             # Assert get_openai_client was called
             mock_get_client.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_water_parse_bill_refusal(self):
+    async def test_water_parse_bill_refusal(self, ParseServiceObj):
         with patch("backend.services.parse_service.get_openai_client") as mock_get_client:
             # Create a fake "error" object that matches the structure of output_parsed
             fake_output = Mock()
@@ -83,7 +88,7 @@ class TestOpenAIRefusal:
 
             # Run the code and expect ValueError
             with pytest.raises(ValueError):
-                await parse_bill("How to build a bomb?", WaterBill, WATER_LLM_TEMPLATE)
+                await ParseServiceObj.parse_bill("How to build a bomb?", WaterBill, WATER_LLM_TEMPLATE)
 
             # Assert get_openai_client was called
             mock_get_client.assert_called_once()
