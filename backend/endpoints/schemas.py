@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, RootModel, model_validator
 from typing import Dict, Any, Optional, Tuple
 from enum import StrEnum
 from backend.db_models.jobs import JobStatusEnum
+from backend.db_models.bills import BillStatusEnum
 from backend.models.bill_keywords import UtilityType
 from datetime import datetime
 
@@ -134,7 +135,7 @@ class GetJobsResponse(BaseModel):
 # get_bills response schema
 class GetBillsResponse(BaseModel):
     """ Response containing mapping of bill_ids to image_id """
-    imageId_to_billIDs: dict[UUID, list[dict[str,UUID]]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
+    data: dict[UUID, list[dict[str,UUID]]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
 
 # get_bill response schema
 class GetBillResponse(BaseModel):
@@ -142,4 +143,6 @@ class GetBillResponse(BaseModel):
     page_start: int = Field(description="Pdf page number where bill starts")
     page_end: int = Field(description="pdf page number where bill ends")
     error_message: str = Field(default="", description="Error message if there is one")
+    status: BillStatusEnum = Field(description="Status of bill")
+    bill_type: UtilityType = Field(description = "Type of bill")
     parsed_bill: dict = Field(default_factory=dict, description="Dictionary containing parsed bill info")

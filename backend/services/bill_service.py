@@ -68,7 +68,7 @@ class BillService:
                     grouped[image_id] = []
 
                 grouped[image_id].append({"bill_id":bill_id})
-            return GetBillsResponse(imageId_to_billIDs=grouped)
+            return GetBillsResponse(data=grouped)
         except ValueError as ve:
             # Logging
             print(f"Jobs object with ID {job_id} not found")
@@ -94,7 +94,9 @@ class BillService:
                 bill_error_parsed_bill = {}
             
             return GetBillResponse(page_start=bill_info.page_start, page_end=bill_info.page_end, 
-                                error_message=bill_error_message, parsed_bill=bill_error_parsed_bill) 
+                                error_message=bill_error_message, parsed_bill=bill_error_parsed_bill,
+                                status = bill_info.status, bill_type=bill_info.bill_type_enum
+                                ) 
         except ValueError as ve:
             print(f"Bills object with ID {bill_id} not found")
             raise ve
