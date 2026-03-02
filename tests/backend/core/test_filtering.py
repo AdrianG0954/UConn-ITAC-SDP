@@ -4,20 +4,14 @@ Tests filtering and date conversion functions for billing data.
 Run with: pytest tests/backend/core/test_filtering.py -v
 """
 
-import os
-import sys
 import pytest
 from datetime import datetime, date
-
-# Add parent directory to path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
 from backend.core.filtering import (
     convert_to_date_objects,
     filter_by_last_12_months,
     convert_back_to_str
 )
-from backend.endpoints.schemas import ParsedBillData
 
 @pytest.fixture
 def sample_data1():

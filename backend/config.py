@@ -2,7 +2,6 @@ import os
 
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
-# TODO: update to use gpu if present
 from paddleocr import PaddleOCR
 from concurrent.futures import ProcessPoolExecutor
 import aioboto3
@@ -28,6 +27,10 @@ def get_s3_client():
         aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
         aws_secret_access_key=os.getenv("MINIO_SECRET_KEY")
     )
+
+def get_bucket_name() -> str:
+    """Get the S3/MinIO bucket name from environment"""
+    return os.getenv("MINIO_BUCKET_NAME", "sdp13-test")
 
 def get_openai_client():
     """Get or create the OpenAI client (lazy loaded)"""

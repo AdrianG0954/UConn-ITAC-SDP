@@ -1,21 +1,21 @@
+from uuid import UUID
 from typing import List, Dict
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from sqlalchemy.exc import IntegrityError
 
 from backend.endpoints.schemas import ConfirmedBillInfo,GetBillsResponse, GetBillResponse, AddBillRequest
 from backend.models.bill_keywords import UtilityType
-from backend.repository.bills_repository import BillsRepository
-from backend.services.helpers import create_parsed_bill
+from backend.repository.bills_repository import BillsRepository, BillStatusEnum
+from backend.services.helpers import create_bill
 from backend.db_models.bills import BillStatusEnum
 
 class BillService:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def confirm_bills_service(self, req: List[ConfirmedBillInfo]):
+    async def confirm_bills_service(self, job_id: UUID, req: List[ConfirmedBillInfo]):
         """
         Update parsed bills with confirmed bill type and splits.
 
@@ -25,22 +25,29 @@ class BillService:
         Response:
             ConfirmParsedBillsResponse: states whether an error occurred during the update process.
         """
-        to_update: List[Dict] = []
+        to_confirm: List[Dict] = []
         for bill_data in req:
 
-            to_update.append({
+            to_confirm.append({
                 "bill_id": bill_data.bill_id,
                 "page_start": bill_data.pages[0],
                 "page_end": bill_data.pages[1],
-                "bill_type_enum": UtilityType(bill_data.bill_type.lower())
+                "bill_type_enum": UtilityType(bill_data.bill_type.lower()),
+                "status": BillStatusEnum.CONFIRMED
             })
 
-        await self.confirm_bills(to_update)
+        await self.confirm_bills(job_id=job_id, confirmations=to_confirm)
 
-    async def confirm_bills(self, updates: List[Dict]) -> None:
+    async def confirm_bills(self, job_id: UUID, confirmations: List[Dict]) -> None:
         try:
             repo = BillsRepository(self.db_session)
-            await repo.confirm_bills(updates=updates)
+
+            bills = await repo.get_bills(job_id=job_id, bill_ids=[bill_data["bill_id"] for bill_data in confirmations])
+            if len(bills) != len(confirmations):
+                raise ValueError("One or more parsed bills not found.")
+            
+            await repo.confirm_bills(job_id=job_id, confirmations=confirmations)
+            await self.db_session.flush() # flush to raise any potential errors
         except Exception as e:
             # TODO: Logging
             print(f"Failed to confirm parsed bills: {str(e)}")
@@ -56,9 +63,11 @@ class BillService:
         Returns:
             - GetBillsResponse: A list of all parsed_bill ids grouped by image_id
         """
-        parsed_bills_repo = BillsRepository(self.db_session)
         try:
-            parsed_bills = await parsed_bills_repo.get_bills(job_id)
+            parsed_bills_repo = BillsRepository(self.db_session)
+            parsed_bills = await parsed_bills_repo.get_all_bills(job_id)
+            if not parsed_bills:
+                raise ValueError(f"Job ID  {job_id} do not exist")
             grouped = {}
 
             for bill in parsed_bills:
@@ -69,13 +78,9 @@ class BillService:
 
                 grouped[image_id].append({"bill_id":bill_id})
             return GetBillsResponse(data=grouped)
-        except ValueError as ve:
-            # Logging
-            print(f"Jobs object with ID {job_id} not found")
-            raise ve
         except Exception as e:
-            print("Failed to retrieve bills")
-            raise e
+            print(f"Failed to retrieve parsed bills: {str(e)}")
+            raise
 
     async def retrieve_bill_service(self, bill_id: UUID) -> GetBillResponse:
         """
@@ -88,6 +93,8 @@ class BillService:
         try:
             bill_repo = BillsRepository(self.db_session)
             bill_info = await bill_repo.get_bill(bill_id)
+            if bill_info is None:
+                raise ValueError(f"Bills object with ID {bill_id} not found")
             if not bill_info.error_message:
                 bill_error_message = "" 
             if not bill_info.parsed_bill:
@@ -97,13 +104,10 @@ class BillService:
                                 error_message=bill_error_message, parsed_bill=bill_error_parsed_bill,
                                 status = bill_info.status, bill_type=bill_info.bill_type_enum
                                 ) 
-        except ValueError as ve:
-            print(f"Bills object with ID {bill_id} not found")
-            raise ve
         except Exception as e:
-            print(f"Failed to retrieve bill ID {bill_id}")
-            raise e
-        
+            print(f"Failed to retrieve parsed bill: {str(e)}")
+            raise 
+
     async def add_bill_service(self, req: AddBillRequest) -> None:
         """
         Add a bill to bills table
@@ -111,7 +115,6 @@ class BillService:
          Args:
          - AddBillRequest: Information to create Bills object
         """
-
         try:
             job_id = req.job_id 
             image_id = req.image_id 
@@ -119,7 +122,7 @@ class BillService:
             bill_type_enum = req.bill_type_enum 
             page_start = req.page_start 
             page_end = req.page_end 
-            await create_parsed_bill(
+            await create_bill(
                             db_session=self.db_session,
                             job_id=job_id,
                             image_id=image_id,
@@ -131,11 +134,11 @@ class BillService:
             await self.db_session.flush()
         except Exception as e:
            # Logging
-           print("Error adding bill")
+           print("Failed adding bill")
            if isinstance(e, IntegrityError):
-                print("Image ID or Job ID do not exist")
-                raise ValueError("Image ID or Job ID do not exist")
-           raise e
+                print(f"Image ID {image_id} or Job ID {job_id} do not exist")
+                raise ValueError(f"Image ID {image_id} or Job ID {job_id} do not exist")
+           raise
 
     async def delete_bill_service(self, bill_id: UUID) -> None:
         """
@@ -146,11 +149,7 @@ class BillService:
         """
         try:
             bills_repo = BillsRepository(self.db_session)
-            await bills_repo.delete_bill(bill_id)
-        except ValueError as ve:
-            print(f"Bills object with ID {bill_id} not found")
-            raise ve
+            await bills_repo.delete_bill(bill_id) 
         except Exception as e:
-            # Logging
-            print("Error deleting bill")
-            raise e
+            print(f"Failed to confirm parsed bills: {str(e)}")
+            raise

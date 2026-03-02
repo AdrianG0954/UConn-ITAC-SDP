@@ -1,7 +1,8 @@
 from uuid import uuid4, UUID
+from typing import Optional, Dict, Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, update, delete
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.db_models.users import Users
@@ -13,7 +14,7 @@ class JobRepository:
 
     async def create_job(
             self, 
-            user_id: UUID, 
+            created_by: UUID, 
             year: int, 
             company_code: str, 
             status: JobStatusEnum = JobStatusEnum.CLASSIFYING
@@ -26,12 +27,13 @@ class JobRepository:
         job_id = uuid4()
         new_job = Jobs(
             id=job_id,
-            created_by=user_id,
+            created_by=created_by,
             year=year,
             company_code=company_code,
             status=status
         )
-        self.db_session.add(new_job) 
+        self.db_session.add(new_job)
+
         return job_id
     
     async def get_jobs(self, user_id: UUID, query_params: GetJobsQueryParams) -> list[Jobs]:
@@ -44,15 +46,7 @@ class JobRepository:
 
         Returns: 
             list[Jobs]: List of Jobs objects belonging to user_id
-        
-        Raises:
-            ValueError: If user is not found
         """
-        # Validate user exists first
-        existing_user = await self.db_session.get(Users, user_id)
-        if not existing_user:
-            raise ValueError(f"User {user_id} not found")
-        
         # Retrieve Jobs for user_id
         query = select(Jobs).where(Jobs.created_by == user_id)
 
@@ -72,27 +66,31 @@ class JobRepository:
         job_objects = result.scalars().all()
         return job_objects
 
-    async def update_job(self, job_id: UUID, updates: Jobs) -> None:
+    async def get_job(self, job_id: UUID) -> Optional[Jobs]:
+        return await self.db_session.get(Jobs, job_id)
+
+    async def update_job(
+            self, 
+            job_id: UUID,
+            status: Optional[JobStatusEnum], 
+            year: Optional[int], 
+            company_code: Optional[str]
+        ) -> Optional[UUID]:
         """
-        Update job fields. Only non-None fields in 'updates' will be applied.
-        
-        Args:
-            job_id: The job to update
-            updates: Jobs object with fields to update (None fields are ignored)
-        
-        Raises:
-            ValueError: If job is not found
+        Update job. Only non-None fields in 'updates' will be applied.
         """
-        existing_job = await self.db_session.get(Jobs, job_id)
-        if not existing_job:
-            raise ValueError(f"Job {job_id} not found")
-        
-        if updates.year is not None:
-            existing_job.year = updates.year
-        if updates.company_code is not None:
-            existing_job.company_code = updates.company_code
-        if updates.status is not None:
-            existing_job.status = updates.status 
+        updates: Dict[str, Any] = {}
+        if status is not None:
+            updates["status"] = status
+        if year is not None:
+            updates["year"] = year
+        if company_code is not None:
+            updates["company_code"] = company_code
+
+        stmt = update(Jobs).where(Jobs.id == job_id).values(**updates).returning(Jobs.id)
+        res = await self.db_session.execute(stmt)
+        return res.scalar_one_or_none()
+
 
     async def delete_job(self, job_id: UUID) -> None:
         """
@@ -104,8 +102,5 @@ class JobRepository:
         Raises:
             ValueError: If job is not found
         """
-        job = await self.db_session.get(Jobs, job_id)
-        if not job:
-            raise ValueError(f"Job {job_id} not found")
-            
-        await self.db_session.delete(job)
+        stmt = delete(Jobs).where(Jobs.id == job_id)
+        await self.db_session.execute(stmt)

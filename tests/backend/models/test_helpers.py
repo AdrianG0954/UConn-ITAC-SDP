@@ -1,9 +1,9 @@
-import os
-import sys
+"""
+Unit tests for backend/models/helpers.py
+Tests helper functions for bill type and schema determination.
+Run with: pytest tests/backend/models/test_helpers.py -v
+"""
 import pytest
-
-# Add parent directory to path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
 from backend.models.helpers import determine_bill_type, determine_bill_schema
 from backend.models.bill_keywords import UtilityType

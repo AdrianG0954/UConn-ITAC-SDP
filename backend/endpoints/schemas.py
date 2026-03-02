@@ -27,7 +27,7 @@ class ClassifyPdfResponse(BaseModel):
     error: bool = Field(default=False)
     error_message: str = Field(default="")
     retryable: bool = Field(default=False)
-    info: Dict[str, JobBillInfo] = Field(default_factory=dict, description="Map of Bill_ID -> BillInfo, only present when error=False")
+    info: Dict[UUID, JobBillInfo] = Field(default_factory=dict, description="Map of Bill_ID -> BillInfo, only present when error=False")
 
 class JobResponse(BaseModel):
     """Response for creating a job"""

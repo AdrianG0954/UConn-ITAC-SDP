@@ -5,16 +5,17 @@ from uuid import UUID
 
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
-from backend.config import _process_pool_executor, get_s3_client
+from backend.config import _process_pool_executor, get_s3_client, get_bucket_name
 from backend.core.bill_parser import process_pdf
-from backend.db_models.jobs import Jobs, JobStatusEnum
+from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.bills import BillStatusEnum
 from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobBillInfo, GetJobsQueryParams
 from backend.models.bill_keywords import UtilityType
-from backend.repository.image_objects_repository import ImageObjectsRepository
+from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
-from backend.services.helpers import create_parsed_bill, update_job, get_image_object
+from backend.services.helpers import create_bill, update_job, get_image_object
 
 # Test UUIDs (replace with actual values in production)
 TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
@@ -31,9 +32,10 @@ class JobService:
         # TODO: do we want to commit creations immediately?
         job_repo = JobRepository(self.db_session)
         job_id = await job_repo.create_job(
-            user_id=TEST_USER_ID,
+            created_by=TEST_USER_ID,
             year=year,
-            company_code=company_code
+            company_code=company_code,
+            status=JobStatusEnum.CLASSIFYING
         )
         await self.db_session.flush()
 
@@ -53,11 +55,11 @@ class JobService:
         try:
             result = await self.process_job(image_ids, job_id)
             status = JobStatusEnum.COMPLETE if not result.error else JobStatusEnum.FAILED
-            await update_job(self.db_session, job_id=job_id, updates=Jobs(status=status))
+            await update_job(self.db_session, job_id=job_id, status=status)
 
         except Exception as e:
             print(f"Error occurred with job {job_id}: {str(e)}")
-            await update_job(self.db_session, job_id=job_id, updates=Jobs(status=JobStatusEnum.FAILED))
+            await update_job(self.db_session, job_id=job_id, status=JobStatusEnum.FAILED)
             result = JobResponse(data={}, job_id=job_id, error=True, error_message="Error occurred while processing job")
 
         return result
@@ -80,7 +82,7 @@ class JobService:
                             raise Exception(f"Image object not found for ID: {image_id}")
 
                         await s3_client.download_fileobj(
-                            Bucket="sdp13-test",
+                            Bucket=get_bucket_name(),
                             Key=image_object.object_key,
                             Fileobj=buffer
                         )
@@ -105,9 +107,9 @@ class JobService:
 
         for image_id, result in results.items():
             if isinstance(result, dict):
-                info: Dict[str, JobBillInfo] = {}
+                info: Dict[UUID, JobBillInfo] = {}
                 for _, bill_info in result.items():
-                    bill_id = await create_parsed_bill(
+                    bill_id = await create_bill(
                         db_session=self.db_session,
                         job_id=job_id,
                         image_id=image_id,
@@ -115,9 +117,8 @@ class JobService:
                         bill_type_enum=UtilityType(bill_info.bill_type.name.lower()),
                         page_start=bill_info.pages[0],
                         page_end=bill_info.pages[1],
-                        error_message=None
                     )
-                    info[str(bill_id)] = bill_info
+                    info[bill_id] = bill_info
 
                 resp[image_id] = ClassifyPdfResponse(
                     error=False,
@@ -151,7 +152,7 @@ class JobService:
             async with get_s3_client() as s3_client:
                 await s3_client.upload_fileobj(
                     file_stream,
-                    Bucket="sdp13-test",
+                    Bucket=get_bucket_name(),
                     Key=object_key,
                     ExtraArgs={"ContentType": file.content_type}
                 )
@@ -166,7 +167,7 @@ class JobService:
                 )
             except Exception as e:
                 async with get_s3_client() as s3_client:
-                    await s3_client.delete_object(Bucket="sdp13-test", Key=object_key)
+                    await s3_client.delete_object(Bucket=get_bucket_name(), Key=object_key)
                 raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
 
         return image_object_id
@@ -182,9 +183,11 @@ class JobService:
         Returns:
             - list[dict]: A list of all Jobs created by user
         """
+        job_repo = JobRepository(self.db_session)
         try:
-            job_repo = JobRepository(self.db_session)
             jobs = await job_repo.get_jobs(user_id,query_params)
+            if not jobs:
+                raise ValueError(f"User ID {user_id} not found")
             return [
                 {
                     "job_id": job.id,
@@ -195,14 +198,9 @@ class JobService:
                     "updated_at": job.updated_at
                 } for job in jobs
             ]
-        except ValueError as ve:
-            # Logging
-            print(f'Users object with ID {user_id} not found')
-            raise ve
         except Exception as e:
-            # Logging
-            print(f'Error retrieving Jobs')
-            raise e
+            print(f"Failed to retrieve jobs: {str(e)}")
+            raise 
 
 def process_pdf_batch(pdf_metadata: Dict[UUID, Tuple[str, bytes]]) -> Dict[UUID, Dict[str, JobBillInfo] | str]:
     """
