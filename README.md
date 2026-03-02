@@ -6,7 +6,7 @@ Bill parsing and processing system with OCR capabilities.
 
 ### 1. Install Dependencies
 
-Required packages located in `requirements.txt`. Install using: 
+Required packages located in `requirements.txt`. Install using:
 
 ```bash
 pip install -r requirements.txt
@@ -23,9 +23,10 @@ Create a `.env` file in the project root with the following variables:
 DATABASE_URL=postgresql://username:password@host:port/database_name
 
 # MinIO Configuration
-MINIO_ENDPOINT=minio:9000
+MINIO_ENDPOINT=your_minio_endpoint
 MINIO_ACCESS_KEY=your_minio_access_key
 MINIO_SECRET_KEY=your_minio_secret_key
+MINIO_BUCKET_NAME=your_bucket_name
 
 # PostgreSQL Configuration (for docker-compose)
 POSTGRES_USER=your_db_user
@@ -86,6 +87,47 @@ docker exec -ti sdp_13-database-1 psql -U <USERNAME> -d <DATABASE_NAME>
 
 ## Testing
 
+### Prerequisites
+
+Before running tests, ensure PostgreSQL is installed and properly configured:
+
+#### macOS (using Homebrew):
+
+```bash
+# Install PostgreSQL
+brew install postgresql@16
+
+# Add pg_config to PATH (add to ~/.zshrc or ~/.bash_profile)
+echo 'export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+
+# Verify installation
+pg_config --version
+```
+
+#### Linux (Ubuntu/Debian):
+
+```bash
+# Install PostgreSQL
+sudo apt update
+sudo apt install postgresql postgresql-contrib libpq-dev
+
+# Verify installation
+pg_config --version
+```
+
+#### Windows:
+
+1. Download PostgreSQL from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/)
+2. During installation, ensure "Command Line Tools" is selected
+3. Add PostgreSQL bin directory to PATH:
+   - Default: `C:\Program Files\PostgreSQL\16\bin`
+4. Verify: `pg_config --version` in Command Prompt
+
+**Note:** If you get `pg_config: command not found`, you need to add PostgreSQL's bin directory to your system PATH.
+
+### Running Tests
+
 Run all tests:
 
 ```bash
@@ -95,7 +137,7 @@ python -m pytest tests/ -v
 Run specific test file:
 
 ```bash
-python -m pytest tests/backend/core/test_bill_parser.py -v
+python -m pytest tests/backend/endpoints/test_core_logic.py -v
 ```
 
 Run specific test:
@@ -109,3 +151,18 @@ python -m pytest tests/backend/core/test_bill_parser.py::test_find_account_numbe
 - `-v` - Verbose output (shows each test name)
 - `-s` - Show print statements
 - `-x` - Stop on first failure
+- `--maxfail=N` - Stop after N failures
+
+### Common Test Issues
+
+**Issue:** `Error: pg_config executable not found`
+
+- **Solution:** Install PostgreSQL and add `pg_config` to PATH (see Prerequisites above)
+
+**Issue:** `ImportError: cannot import name 'X' from 'backend.Y'`
+
+- **Solution:** Ensure you're running tests from the project root directory
+
+**Issue:** Database connection errors
+
+- **Solution:** Ensure Docker containers are running (`docker compose up -d`)

@@ -31,9 +31,9 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 from backend.db_models.users import Users
 from backend.db_models.jobs import Jobs
-from backend.db_models.image_objects import ImageObjects
-from backend.db_models.parsed_bills import ParsedBills
-target_metadata = [Users.metadata, Jobs.metadata, ImageObjects.metadata, ParsedBills.metadata]
+from backend.db_models.images import ImageObjects
+from backend.db_models.bills import Bills
+target_metadata = [Users.metadata, Jobs.metadata, ImageObjects.metadata, Bills.metadata]
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

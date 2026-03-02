@@ -1,8 +1,11 @@
+from uuid import uuid4, UUID
 from enum import StrEnum
+from datetime import datetime
 
-from sqlalchemy import Column, ForeignKey, func, SmallInteger, Enum as SQLEnum, TIMESTAMP
-from sqlalchemy.dialects.postgresql import UUID, TEXT
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy import ForeignKey, func, SmallInteger, Enum as SQLEnum, TIMESTAMP
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import UUID as SQLUUID, TEXT
+from sqlalchemy.orm import declarative_base
 
 from backend.db_models.users import Users
 
@@ -11,7 +14,6 @@ metadata = Base.metadata
 
 class JobStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
-    AWAITING_CONFIRMATION = 'awaiting_confirmation'
     PARSING = 'parsing'
     COMPLETE = 'complete'
     FAILED = 'failed'
@@ -20,13 +22,13 @@ class JobStatusEnum(StrEnum):
 class Jobs(Base):
     __tablename__ = 'jobs'
 
-    id = Column(UUID(as_uuid=True), primary_key=True)
-    created_by = Column(UUID(as_uuid=True), ForeignKey(Users.id), nullable=False)
-    year = Column(SmallInteger, nullable=False)
-    company_code = Column(TEXT, nullable=False)
-    status = Column(SQLEnum(JobStatusEnum), nullable=False, default=JobStatusEnum.CLASSIFYING)
-    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(TIMESTAMP(timezone=True), onupdate=func.now(), nullable=True)
+    id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    created_by: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Users.id), nullable=False)
+    year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    company_code: Mapped[str] = mapped_column(TEXT, nullable=False)
+    status: Mapped[JobStatusEnum] = mapped_column(SQLEnum(JobStatusEnum), nullable=False, default=JobStatusEnum.CLASSIFYING)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), server_onupdate=func.now(), nullable=False)
 
     def __repr__(self):
         return f"<Jobs(id={self.id}, created_by={self.created_by}, year={self.year}, company_code={self.company_code}, status={self.status})>"

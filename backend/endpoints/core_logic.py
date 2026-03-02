@@ -1,43 +1,26 @@
-import os
-from pathlib import Path
-from typing import Dict
 import asyncio
-from contextlib import asynccontextmanager
+from uuid import UUID
+from typing import Dict, List, Annotated
 
-from fastapi import FastAPI, UploadFile, HTTPException, Header
-from fastapi.responses import FileResponse, Response
+from fastapi import UploadFile, HTTPException, Header, Form, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.services.parse_service import multithread
-from backend.services.job_service import run_ocr_pipeline
-from backend.services.filter_service import start_filtering
-from backend.endpoints.schemas import JobResponse, ParseBillResponse, ParsedBillRequest, FilterBillRequest, FilterBillResponse
-from backend.config import DIRECTORY, _process_pool_executor, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
+from backend.endpoints.server import app, lock, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT, request_db_session
+from backend.services.parse_service import ParseService
+from backend.services.job_service import JobService
+from backend.services.bill_service import BillService
+from backend.endpoints.schemas import JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, FilterBillRequest, FilterBillResponse
+from backend.services.filter_service import FilterService
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup
-    yield
-    # Shutdown
-    _process_pool_executor.shutdown(wait=True)
-
-app = FastAPI(lifespan=lifespan)
-lock = asyncio.Lock()
 idempotency_map: Dict[str, asyncio.Task] = {}
 
-@app.get("/pdf/{pdf_name}")
-def get_pdf(pdf_name: str):
-    """
-    retrieves a pdf from mock object storage (local directory)
-    TODO:
-    - replace with real object storage retrieval
-    """
-    file_path = Path(os.path.join(DIRECTORY, pdf_name))
-    if file_path.exists():
-        return FileResponse(path=file_path, filename=pdf_name, media_type='application/pdf', status_code=200)
-    raise HTTPException(status_code=404, detail=f"File {pdf_name} not found")
-
 @app.post("/job", response_model=JobResponse, status_code=207)
-async def create_job(files: list[UploadFile]) -> JobResponse:
+async def create_job(
+    session: Annotated[AsyncSession, Depends(request_db_session)], 
+    files: list[UploadFile], 
+    company_code: Annotated[str, Form()], 
+    year: Annotated[int, Form()]
+) -> JobResponse:
     """
     responsible for creating a new job upon pdfs being uploaded.
     We are not yet storing any job info; that is after LLM parsing.
@@ -55,42 +38,53 @@ async def create_job(files: list[UploadFile]) -> JobResponse:
             raise HTTPException(status_code=413, detail = f"{file.filename} exceeded Max pdf size of {MAX_PDF_SIZE}")
 
     try:
-        res = await asyncio.create_task(run_ocr_pipeline(files))
+        res = await JobService(session).create_job_service(files, year, company_code)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    
-@app.post("/parse", response_model=ParseBillResponse, status_code=207)
-async def parse_bills(req: ParsedBillRequest, idempotency_key: str = Header(alias="Idempotency-Key")) -> ParseBillResponse:
+
+@app.post("/parse/{job_id}", response_model=ParseBillsResponse, status_code=207)
+async def parse_bills(
+    session: Annotated[AsyncSession, Depends(request_db_session)], 
+    job_id: UUID, 
+    req: List[ParseBillsRequest], 
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]
+) -> ParseBillsResponse:
     """
     Args:
-    - req (ParsedBillRequest): Request containing files to be parsed.
+    - req (ParsedBillRequest): Request containing the PDF name and the IDs of the parsed bills to process for that PDF.
     
     Returns:
     - ParseBillResponse: Response containing parsed data or error message. 
 
     TODO:
-    - add idempotency key handling (same as above to handle duplicate requests)
+    - check edge cases 
+        - pdf name but no IDs
+        - no pdf name but IDs
+        - fake IDs
     """
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
 
     async with lock:
         if idempotency_key not in idempotency_map:
-            # Convert Pydantic model to dict for the multithread function
-            task = asyncio.create_task(multithread(req.model_dump()))
+            parse_service = ParseService(session)
+            task = asyncio.create_task(parse_service.parse(job_id=job_id, parse_requests=req))
             idempotency_map[idempotency_key] = task
     try:
         res = await idempotency_map[idempotency_key]
         return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         async with lock:
             idempotency_map.pop(idempotency_key, None)
 
+
 @app.post("/filter", response_model = FilterBillResponse, status_code=200)
-def filter_bills(parsed_bills: FilterBillRequest):
+def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
     """
     Args:
     - parsed_bills (FilterBillRequest): Request contaning all parsed bills with no errors
@@ -99,21 +93,24 @@ def filter_bills(parsed_bills: FilterBillRequest):
     - FilterBillResponse: Response containing filtered parsed data 
     """
     try:
-        return start_filtering(parsed_bills.model_dump())
+        return FilterService().start_filtering(parsed_bills.model_dump())
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.delete("/pdf/{pdf_name}")
-def delete_pdf(pdf_name: str):
+# TODO: should this be a generic confirm endpoint? (for both parse and classify steps)
+@app.patch("/jobs/{job_id}/bills/confirm", status_code=200)
+async def confirm_bills(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    req: List[ConfirmedBillInfo]):
     """
-    deletes a pdf from mock object storage (local directory for now)
-
-    TODO:
-    - replace with real object storage deletion
+    Confirm the classification(s) of the parsed bill(s). 
+    Request contains each parsed bill's ID and its confirmed classification.
     """
-    file_path = Path(DIRECTORY) / pdf_name
-    if file_path.exists():
-        file_path.unlink()
-    
-    return Response(status_code=204)
-  
+    try:
+        res = await BillService(session).confirm_bills_service(job_id, req)
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
