@@ -1,4 +1,4 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.images import ImageObjects
-from backend.db_models.bills import Bills, BillStatusEnum
+from backend.db_models.bills import BillStatusEnum
 
 async def create_bill(
         db_session: AsyncSession,

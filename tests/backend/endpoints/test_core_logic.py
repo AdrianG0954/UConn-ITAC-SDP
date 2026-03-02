@@ -436,10 +436,11 @@ class TestFilterEndpointHTTP:
             assert "detail" in response.json()
 
 class TestConfirmBillsEndpointHTTP:
-    """Test /bills/confirm endpoint - PATCH method"""
+    """Test /jobs/{job_id}/bills/confirm endpoint - PATCH method"""
     
     def test_returns_200(self, client):
         """Test successful confirmation of multiple bills"""
+        job_id = uuid4()
         request_data = [
             {"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"},
             {"bill_id": str(uuid4()), "pages": [3, 5], "bill_type": "water"}
@@ -448,37 +449,40 @@ class TestConfirmBillsEndpointHTTP:
         with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
             mock_confirm.return_value = {"status": "confirmed"}
             
-            response = client.patch("/bills/confirm", json=request_data)
+            response = client.patch(f"/jobs/{job_id}/bills/confirm", json=request_data)
             
             assert response.status_code == 200
             mock_confirm.assert_called_once()
     
     def test_returns_404_when_bill_not_found(self, client):
         """Test returns 404 for ValueError (bill not found)"""
+        job_id = uuid4()
         request_data = [{"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"}]
         
         with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
             mock_confirm.side_effect = ValueError("Bill not found")
             
-            response = client.patch("/bills/confirm", json=request_data)
+            response = client.patch(f"/jobs/{job_id}/bills/confirm", json=request_data)
             
             assert response.status_code == 404
             assert "detail" in response.json()
     
     def test_returns_500_with_detail(self, client):
         """Test returns 500 on service error"""
+        job_id = uuid4()
         request_data = [{"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"}]
         
         with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
             mock_confirm.side_effect = Exception("Database error")
             
-            response = client.patch("/bills/confirm", json=request_data)
+            response = client.patch(f"/jobs/{job_id}/bills/confirm", json=request_data)
             
             assert response.status_code == 500
             assert "detail" in response.json()
     
     def test_rejects_invalid_schema(self, client):
         """Test validation errors return 422 for various invalid inputs"""
+        job_id = uuid4()
         invalid_requests = [
             [{"bill_id": "not-a-uuid", "pages": [0, 2], "bill_type": "electricity"}],  # Invalid UUID
             [{"bill_id": str(uuid4()), "pages": [0, 2]}],  # Missing bill_type
@@ -486,6 +490,6 @@ class TestConfirmBillsEndpointHTTP:
         ]
         
         for invalid_data in invalid_requests:
-            response = client.patch("/bills/confirm", json=invalid_data)
+            response = client.patch(f"/jobs/{job_id}/bills/confirm", json=invalid_data)
             assert response.status_code == 422
             assert "detail" in response.json()

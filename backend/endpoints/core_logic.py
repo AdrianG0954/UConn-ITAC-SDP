@@ -98,14 +98,17 @@ def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
         raise HTTPException(status_code=500, detail=str(e))
 
 # TODO: should this be a generic confirm endpoint? (for both parse and classify steps)
-@app.patch("/bills/confirm", status_code=200)
-async def confirm_bills(session: Annotated[AsyncSession, Depends(request_db_session)], req: List[ConfirmedBillInfo]):
+@app.patch("/jobs/{job_id}/bills/confirm", status_code=200)
+async def confirm_bills(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    req: List[ConfirmedBillInfo]):
     """
     Confirm the classification(s) of the parsed bill(s). 
     Request contains each parsed bill's ID and its confirmed classification.
     """
     try:
-        res = await BillService(session).confirm_bills_service(req)
+        res = await BillService(session).confirm_bills_service(job_id, req)
         return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
