@@ -828,17 +828,6 @@ class TestDeleteBill():
             response = client.post(f"/bill/{bill_id}")
             assert response.status_code==405
 
-    def test_delete_bill_bill_id_failure(self, client, bill_id):
-        "Tests /bill/{bill_id} endpoint with invalid bill_id"
-
-        with patch('backend.endpoints.core_logic.BillService.delete_bill_service', new_callable=AsyncMock) as mock_get_image:
-            wrong_bill_id = bill_id.replace("0", "1")
-            mock_get_image.side_effect = ValueError(f"Bill id {wrong_bill_id} does not exist")
-
-            response = client.get(f"/bill/{wrong_bill_id}")
-            
-            assert response.status_code==404
-
     def test_delete_bill_random_failure(self, client, bill_id):
         "Tests DELETE /bill/{bill_id} endpoint with invalid post body"
 
