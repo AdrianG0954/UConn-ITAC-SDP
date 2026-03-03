@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import update, bindparam, select, delete
 
 from backend.db_models.bills import Bills, BillStatusEnum
+from backend.db_models.jobs import Jobs
 from backend.models.bill_keywords import UtilityType
 
 class BillsRepository:
@@ -36,9 +37,6 @@ class BillsRepository:
         )
         self.db_session.add(to_add)
         return bill_id
-    
-    async def get_bill(self, bill_id: UUID) -> Optional[Bills]:
-        return await self.db_session.get(Bills, bill_id)
 
     async def get_bills(self, job_id: UUID, bill_ids: List[UUID]):
         """Get bills by job ID and bill IDs."""
@@ -121,7 +119,40 @@ class BillsRepository:
             } for bill_data in confirmations
         ])
 
+    async def get_all_bills(self, job_id: UUID) -> list[Bills]:
+        """
+        Get all bills related to job_id
+        
+        Args:
+            job_id: The job's id
+
+        Returns:
+            list[Bills]: List of Bill objects belonging to job_id
+        """
+        # Retrieve Bills related to job_id
+        query = select(Bills).where(Bills.job_id==job_id)
+
+        result = await self.db_session.execute(query) 
+        return list(result.scalars().all())
+
+    async def get_bill(self, bill_id: UUID) -> Optional[Bills]:
+        """
+        Get bill from bills table
+        
+        Args:
+            bill_id: The bill's id
+
+        Returns:
+            Bills: Bills object belonging to bill_id
+        """
+        return await self.db_session.get(Bills, bill_id)
+
     async def delete_bill(self, bill_id: UUID) -> None:
+        """
+        Removes a bill with bill_id from bills table
+
+        Args:
+        - bill_id (UUID): The specific bill's id
+        """
         stmt = delete(Bills).where(Bills.id == bill_id)
         await self.db_session.execute(stmt)
-        

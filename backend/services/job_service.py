@@ -10,7 +10,7 @@ from backend.config import _process_pool_executor, get_s3_client, get_bucket_nam
 from backend.core.bill_parser import process_pdf
 from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.bills import BillStatusEnum
-from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobBillInfo
+from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobBillInfo, GetJobsQueryParams, GetJobsResponse
 from backend.models.bill_keywords import UtilityType
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
@@ -19,12 +19,11 @@ from backend.services.helpers import create_bill, update_job, get_image_object
 # Test UUIDs (replace with actual values in production)
 TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
 
-
 class JobService:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def create_job_service(self, pdfs: list[UploadFile], year: int, company_code: str) -> JobResponse:
+    async def create_job_service(self, pdfs: list[dict], year: int, company_code: str) -> JobResponse:
         """
         Runs OCR pipeline on the provided PDF files.
         Returns a JobResponse containing the classification results.
@@ -43,13 +42,11 @@ class JobService:
 
         # Upload PDFs and create image objects
         for file in pdfs:
-            if not file.filename:
-                raise ValueError("Uploaded file must have a filename")
+            upload_file_obj = file['file']
+            file_size = file['size']
 
-            file_size = file.size if file.size is not None else 0
-
-            image_id = await self.create_image_object(file, job_id, file.filename, file_size)
-            image_ids.append((file.filename, image_id))
+            image_id = await self.create_image_object(upload_file_obj, job_id, upload_file_obj.filename, file_size)
+            image_ids.append((upload_file_obj.filename, image_id))
 
         # Flush created image objects to DB
         await self.db_session.flush()
@@ -174,6 +171,34 @@ class JobService:
 
         return image_object_id
 
+    async def retrieve_jobs_service(self, user_id: UUID, query_params: GetJobsQueryParams) -> List[GetJobsResponse]:
+        """
+        Gets all Jobs pertaining to the user_id using JobRepository
+
+        Args:
+            - user_id: UUID of user
+            - query_params: Contains all query params for filtering and sorting Jobs table
+
+        Returns:
+            - list[GetJobsResponse]: A list of all Jobs created by user
+        """
+        job_repo = JobRepository(self.db_session)
+        try:
+            jobs = await job_repo.get_jobs(user_id, query_params)
+        
+            return [
+                GetJobsResponse(
+                    job_id=job.id,
+                    year=job.year,
+                    company_code=job.company_code,
+                    status=job.status,
+                    created_at=job.created_at,
+                    updated_at=job.updated_at
+                ) for job in jobs
+            ] 
+        except Exception as e:
+            print(f"Failed to retrieve jobs: {str(e)}")
+            raise 
 
 def process_pdf_batch(pdf_metadata: Dict[UUID, Tuple[str, bytes]]) -> Dict[UUID, Dict[str, JobBillInfo] | str]:
     """

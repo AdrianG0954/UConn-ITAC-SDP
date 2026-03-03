@@ -7,14 +7,23 @@ Run with: pytest tests/backend/endpoints/test_core_logic.py -v
 
 from io import BytesIO
 from unittest.mock import patch, AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 import pytest
+from datetime import datetime
+
 from fastapi.testclient import TestClient
 
 from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillsResponse, ParsedBillData, JobResponse,
-    FilterBillResponse)
+    FilterBillResponse, GetJobsQueryParams,
+    SortByOptions, SortDirection, GetJobsResponse, GetBillResponse,
+    GetBillsResponse)
+from backend.models.bill_keywords import UtilityType
+from backend.db_models.jobs import JobStatusEnum 
+from backend.db_models.bills import BillStatusEnum
+from backend.endpoints.server import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
+
 
 @pytest.fixture
 def client():
@@ -27,57 +36,81 @@ def mock_pdf_content():
 @pytest.fixture
 def filter_request_data():
     return  {
-            "file.pdf": {
-                "Bill_0": {
-                        "error": False,
-                        "error_message": "",
-                        "retryable": False,
-                        "bill_type": "electricity",
-                        "parsed_bill": {
-                            "billing_period_start_date": "12/01/2023",
-                            "billing_period_end_date": "01/03/2024",
-                            "monthly_usage": {
-                                "on_peak": 30960,
-                                "off_peak": 95040,
-                                "total": 126000
-                            },
-                            "total_demand_use_kw": 205.2,
-                            "total_demand_use_kva": None,
-                            "power_factor": None,
-                            "supply_charges": {
-                                "kwh": {
-                                "Supply (12/01/23-01/03/24)": 17551.8
+        "55201c2e-32eb-4866-9d0d-c45e0c2d9137": {
+            "error": False,
+            "error_message": "",
+            "retryable": False,
+            "bills": {
+                "e7d66fe0-49f5-4fc4-9fe6-20cb1810529a": {
+                    "error": False,
+                    "error_message": "",
+                    "retryable": False,
+                    "bill_type": "electricity",
+                    "page_splits": [
+                        0,
+                        2
+                    ],
+                    "parsed_bill": {
+                        "billing_period_start_date": "01/03/2024",
+                        "billing_period_end_date": "02/01/2024",
+                        "monthly_usage": {
+                            "on_peak": None,
+                            "off_peak": None,
+                            "total": 9450
+                        },
+                        "total_demand_use_kw": None,
+                        "total_demand_use_kva": None,
+                        "power_factor": None,
+                        "supply_charges": {
+                            "kwh": {
+                                "Supply": 1316.39
                             },
                             "kw": None,
                             "kva": None
                         },
                         "delivery_charges": {
-                        "kwh": {
-                            "Transmission Peak (12/01/23-01/03/24)": 1162.55,
-                            "Transmission Off-Peak (12/01/23-01/03/24)": 800.24,
-                            "Revenue Decoupling Peak (12/01/23-01/03/24)": 24.77,
-                            "Revenue Decoupling Off-Peak (12/01/23-01/03/24)": 76.03,
-                            "FMCC Charge Peak (12/01/23-01/03/24)": 184.52,
-                            "FMCC Charge Off-Peak (12/01/23-01/03/24)": 126.4,
-                            "Comb Public Benefit Chrg (12/01/23-01/03/24)": 919.8
+                            "kwh": {
+                                "Local Delivery": 174.16,
+                                "Revenue Decoupling": 7.56,
+                                "FMCC Charge": 27.22,
+                                "Comb Public Benefit Chrg": 71.82
+                            },
+                            "kw": {
+                                "Transmission Demand Chrg": 604.59,
+                                "Local Delivery Demand Chrg": 529.45,
+                                "Local Delivery Improvements": 131.21,
+                                "CTA Demand Chrg": -7.51
+                            },
+                            "kva": None
                         },
-                        "kw": {
-                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
-                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
-                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
-                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
+                        "sales_tax": 174.55,
+                        "late_fees": None,
+                        "fixed_fees": 44,
+                        "other_charges": {
+                            "Balance Transfer Jan 10": 123466.9
                         },
-                        "kva": None
-                        },
-                        "sales_tax": 1547.79,
-                        "late_fees": 1344.34,
-                        "fixed_fees": 270,
-                        "other_charges": None,
-                        "total_current_charges": 27416.73
-                        }
-                    }       
+                        "total_current_charges": 126540.34
+                    }
+                }
             }
-    }
+        }
+}
+
+@pytest.fixture
+def user_id():
+    return "42349368-bdad-4a9b-8775-2039d3228c98"
+
+@pytest.fixture
+def job_id():
+    return "8e9d581e-f4dd-40fd-a886-7f8c0326f4ea"
+
+@pytest.fixture
+def bill_id():
+    return "9f8d581e-f3ee-40fd-b836-2f8d0221f6ea"
+
+@pytest.fixture
+def image_id():
+    return "2f4d411d-d4ff-00dd-c936-4a8c0001f6aa"
 
 class TestCreateJobEndpointHTTP:   
     def test_handles_file_upload_limit(self, client, mock_pdf_content):
@@ -95,32 +128,14 @@ class TestCreateJobEndpointHTTP:
                 "/job",
                 data={"company_code": "TEST", "year": 2024},
                 files=[
-                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file3.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file4.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file5.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file6.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file7.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file8.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file9.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file10.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file11.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file12.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file13.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file14.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file15.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file16.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file17.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file18.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file19.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file20.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file21.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file22.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file23.pdf", BytesIO(mock_pdf_content), "application/pdf"))
-                    ]
+                    (
+                        "files",
+                        (f"file{i}.pdf", BytesIO(mock_pdf_content), "application/pdf")
+                    )
+                    for i in range(1, MAX_UPLOAD_LIMIT+2)
+                ]
             )
-            
+
             assert response.status_code == 400
 
 
@@ -135,7 +150,8 @@ class TestCreateJobEndpointHTTP:
                 file2_id: ClassifyPdfResponse(error=False, info={})
             })
             
-            beefy_mock_content = mock_pdf_content*900000
+            beefy_mock_content = mock_pdf_content*MAX_PDF_SIZE
+
             response = client.post(
                 "/job",
                 data={"company_code": "TEST", "year": 2024},
@@ -145,6 +161,92 @@ class TestCreateJobEndpointHTTP:
             )
             
             assert response.status_code == 413
+    
+    def test_handles_no_pdf_name(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
+            })
+            
+            response = client.post(
+                "/job",
+                data={"company_code": "TEST", "year": 2024},
+                files=[
+                    ("files", ("", BytesIO(mock_pdf_content), "application/pdf"))
+                ]
+            )
+            
+            assert response.status_code == 422
+
+    def test_validates_pdf_type(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
+            })
+
+            response = client.post(
+                "/job",
+                data={"company_code": "TEST", "year": 2024},
+                files=[
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/json"))
+                ]
+            )
+            
+            assert response.status_code == 415
+    
+    def test_handles_duplicate_pdfs_w_different_cap_name(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
+            })
+
+            response = client.post(
+                "/job",
+                data={"company_code": "TEST", "year": 2024},
+                files=[
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("File1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
+                ]
+            )
+            
+            assert response.status_code == 422
+
+    def test_handles_duplicate_pdfs(self, client, mock_pdf_content):
+        with patch('backend.endpoints.core_logic.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
+            # triggered
+            file1_id = uuid4()
+            file2_id = uuid4()
+            mock_service.return_value = JobResponse(data={
+                file1_id: ClassifyPdfResponse(error=False, info={}),
+                file2_id: ClassifyPdfResponse(error=False, info={})
+            })
+
+            response = client.post(
+                "/job",
+                data={"company_code": "TEST", "year": 2024},
+                files=[
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
+                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
+                ]
+            )
+            
+            assert response.status_code == 422
 
     def test_handles_multiple_files(self, client, mock_pdf_content):
         with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
@@ -435,6 +537,329 @@ class TestFilterEndpointHTTP:
             assert response.status_code == 500
             assert "detail" in response.json()
 
+class TestGetJobs:
+    def test_get_jobs_success(self, client, user_id):
+        """Test /jobs/{user_id} endpoint returns list of jobs when user_id exists"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value = [GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                                                         year=2026,
+                                                         company_code="CMP",
+                                                         status=JobStatusEnum.CLASSIFYING,
+                                                         created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                                         updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                                                         ),
+                                        
+                                        GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
+                                                         year=2026,
+                                                         company_code="CMP2",
+                                                         status=JobStatusEnum.CLASSIFYING,
+                                                         created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                                         updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                                                        )
+                                                         ]
+
+            response = client.get(f"/jobs/{user_id}")
+            assert response.status_code==200
+
+    def test_get_jobs_user_id_failure(self, client, user_id):
+        """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+            wrong_user_id = user_id.replace('0', '1')
+            mock_getJobs.side_effect = ValueError(f"User {wrong_user_id} not found")
+
+            response = client.get(f"/jobs/{wrong_user_id}")
+            assert response.status_code==404
+
+    def test_get_jobs_random_failure(self, client, user_id):
+        """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+            wrong_user_id = user_id.replace('0', '1')
+            mock_getJobs.side_effect = Exception("Error")
+
+            response = client.get(f"/jobs/{wrong_user_id}")
+            assert response.status_code==500
+            
+    def test_get_jobs_w_valid_filter_query_param(self, client, user_id):
+        """Test the service was called with the correct query parameters when only filter_status is used"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value = [
+                GetJobsResponse(
+                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                    year=2026,
+                    company_code="CMP",
+                    status=JobStatusEnum.COMPLETE,
+                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                )
+            ]
+
+            response = client.get(f"/jobs/{user_id}?filter_status=complete")
+
+            # Verify the service was called with the correct parameters
+            mock_getJobs.assert_called_once_with(
+                UUID(user_id), 
+                GetJobsQueryParams(
+                    filter_status=JobStatusEnum.COMPLETE,
+                    sort_by=None,
+                    sort_direction=None
+                )
+            )
+            assert response.status_code==200
+
+    def test_get_jobs_w_valid_sortby_sort_direction_combo_query_param(self, client, user_id):
+        """Test the service was called with the correct query parameters when only sort_by and sort_direction are used"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value [
+                GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                                year=2026,
+                                company_code="CMP",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                ),
+                GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
+                                year=2027,
+                                company_code="CMP2",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                )
+            ]
+
+            response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=ASC")
+
+            # Verify the service was called with the correct parameters
+            mock_getJobs.assert_called_once_with(
+                UUID(user_id), 
+                GetJobsQueryParams(
+                    filter_status=None,
+                    sort_by=SortByOptions.year,
+                    sort_direction=SortDirection.ASC
+                )
+            )
+            assert response.status_code==200
+
+    def test_get_jobs_w_valid_all_query_param(self, client, user_id):
+        """Test the service was called with the correct query parameters when all query parameters are used"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+            mock_getJobs.return_value [
+                GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                                year=2026,
+                                company_code="CMP",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                ),
+                GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
+                                year=2027,
+                                company_code="CMP2",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                )
+            ]
+
+            response = client.get(f"/jobs/{user_id}?filter_status=complete&sort_by=year&sort_direction=ASC")
+
+            # Verify the service was called with the correct parameters
+            mock_getJobs.assert_called_once_with(
+                UUID(user_id), 
+                GetJobsQueryParams(
+                    filter_status=JobStatusEnum.COMPLETE,
+                    sort_by=SortByOptions.year,
+                    sort_direction=SortDirection.ASC
+                )
+            )
+            assert response.status_code==200
+
+    def test_get_jobs_w_invalid_filter_query_param(self, client, user_id):
+        """Test an error occurs when the endpoint has incorrect filter_status query parameter value"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+
+            response = client.get(f"/jobs/{user_id}?filter_status=norreal")
+            assert response.status_code==422
+
+    def test_get_jobs_w_invalid_sort_by_query_param(self, client, user_id):
+        """Test an error occurs when the endpoint has incorrect sort_by query parameter value"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+
+            response = client.get(f"/jobs/{user_id}?sort_by=notreal&?sort_direction=ASC")
+            assert response.status_code==422
+
+    def test_get_jobs_w_invalid_sort_direction_query_param(self, client, user_id):
+        """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+
+            response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=notreal")
+            assert response.status_code==422
+
+    def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client, user_id):
+        """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
+
+        with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
+
+            response = client.get(f"/jobs/{user_id}?sort_by=year")
+            assert response.status_code==422
+
+class TestGetAllBills:
+    def test_get_all_bills_success(self, client, job_id, image_id, bill_id):
+        """Tests "/jobs/{job_id}/bills endpont with valid job_id """
+    
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
+            mock_get_bills.return_value = GetBillsResponse(data={image_id: [bill_id]})
+
+            response = client.get(f"/jobs/{job_id}/bills")
+            assert response.status_code==200
+
+    def test_get_all_bills_job_id_failure(self, client, job_id):
+        """Tests "/bills/{job_id} endpont with invalid job_id """
+    
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
+            wrong_job_id = job_id.replace('0', '1')
+            mock_get_bills.side_effect = ValueError(f"Job id {wrong_job_id} is not found")
+
+            response = client.get(f"/jobs/{wrong_job_id}/bills")
+            assert response.status_code==404
+
+    def test_get_all_bills_random_failure(self, client, job_id):
+        """Tests "/bills/{job_id} endpont with invalid job_id """
+    
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
+            wrong_job_id = job_id.replace('0', '1')
+            mock_get_bills.side_effect = Exception("Error")
+
+            response = client.get(f"/jobs/{wrong_job_id}/bills")
+            assert response.status_code==500
+
+class TestGetBill:
+    def test_get_bill_success(self, client, bill_id):
+        "Tests /bill/{bill_id} endpoint with valid bill_id"
+
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
+            mock_get_bill.return_value = GetBillResponse(page_start=0, page_end=2, error_message="",
+                                                          parsed_bill={}, status=BillStatusEnum.COMPLETE, bill_type=UtilityType.ELECTRICITY)
+
+            response = client.get(f"/bill/{bill_id}")
+            assert response.status_code==200
+
+    def test_get_bill_bill_id_failure(self, client, bill_id):
+        "Tests /bill/{bill_id} endpoint with invalid bill_id"
+
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
+            wrong_bill_id = bill_id.replace('0', '1')
+            mock_get_bill.side_effect = ValueError(f"Bill {wrong_bill_id} does not exist")
+
+            response = client.get(f"/bill/{wrong_bill_id}")
+            assert response.status_code==404
+
+    def test_get_bill_random_failure(self, client, bill_id):
+        "Tests /bill/{bill_id} endpoint with invalid bill_id"
+
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
+            wrong_bill_id = bill_id.replace('0', '1')
+            mock_get_bill.side_effect = Exception("Error")
+
+            response = client.get(f"/bill/{wrong_bill_id}")
+            assert response.status_code==500
+
+class TestAddBill:
+    def test_add_bill_success(self, client, job_id, image_id):
+        "Tests POST /bill/ endpoint with valid post body"
+
+        with patch('backend.endpoints.core_logic.BillService.add_bill_service', new_callable=AsyncMock) as mock_add_bill:
+            mock_add_bill.return_value = None
+
+            json = {
+                    "job_id": job_id,
+                    "image_id": image_id,
+                    "bill_type_enum": "electricity",
+                    "page_start": 6,
+                    "page_end": 8
+                    }
+
+            response = client.post(f"/bill", json=json)
+            assert response.status_code==201
+
+    def test_add_bill_random_failure(self, client, job_id, image_id):
+        "Tests POST /bill/ endpoint with invalid post body"
+
+        with patch('backend.endpoints.core_logic.BillService.add_bill_service', new_callable=AsyncMock) as mock_add_bill:
+            wrong_job_id = job_id.replace('0', '1')
+            mock_add_bill.side_effect = Exception("Error")
+
+            json = {
+                    "job_id": wrong_job_id,
+                    "image_id": image_id,
+                    "bill_type_enum": "electricity",
+                    "page_start": 6,
+                    "page_end": 8
+                    }
+
+            response = client.post(f"/bill", json=json)
+            assert response.status_code==500
+
+class TestDeleteBill():
+    def test_delete_bill_success(self, client, bill_id):
+        "Tests delete /bill/{bill_id} endpoint with valid post body"
+
+        with patch('backend.endpoints.core_logic.BillService.delete_bill_service', new_callable=AsyncMock) as mock_add_bill:
+            mock_add_bill.return_value = None
+
+            response = client.delete(f"/bill/{bill_id}")
+            assert response.status_code==204
+
+    def test_delete_bill_random_failure(self, client, bill_id):
+        "Tests DELETE /bill/{bill_id} endpoint with invalid post body"
+
+        with patch('backend.endpoints.core_logic.BillService.delete_bill_service', new_callable=AsyncMock) as mock_add_bill:
+            wrong_bill_id = bill_id.replace('0', '1')
+            mock_add_bill.side_effect = Exception("Error")
+
+            response = client.delete(f"/bill/{wrong_bill_id}")
+            assert response.status_code==500
+
+class TestGetImage:
+    def test_get_image_sucess(self, client, image_id, mock_pdf_content):
+        "Tests /image/{image_id} endpoint with valid image_id"
+
+        with patch('backend.endpoints.core_logic.ImageService.retrieve_image_service', new_callable=AsyncMock) as mock_get_image:
+            mock_get_image.return_value = ("mock_pdf_content", mock_pdf_content)
+
+            response = client.get(f"/image/{image_id}")
+            assert 'X-Pdf-Name' in response.headers
+            assert response.headers['X-Pdf-Name'] == 'mock_pdf_content'
+            assert response.status_code==200
+
+    def test_get_image_image_id_failure(self, client, image_id):
+        "Tests /image/{image_id} endpoint with valid image_id"
+
+        with patch('backend.endpoints.core_logic.ImageService.retrieve_image_service', new_callable=AsyncMock) as mock_get_image:
+            wrong_image_id = image_id.replace("0", "1")
+            mock_get_image.side_effect = ValueError(f"Image id {wrong_image_id} does not exist")
+
+            response = client.get(f"/image/{wrong_image_id}")
+            
+            assert response.status_code==404
+
+    def test_get_image_random_failure(self, client, image_id):
+        "Tests /image/{image_id} endpoint with valid image_id"
+
+        with patch('backend.endpoints.core_logic.ImageService.retrieve_image_service', new_callable=AsyncMock) as mock_get_image:
+            wrong_image_id = image_id.replace("0", "1")
+            mock_get_image.side_effect = Exception("Error")
+
+            response = client.get(f"/image/{wrong_image_id}")
+            
+            assert response.status_code==500
 class TestConfirmBillsEndpointHTTP:
     """Test /jobs/{job_id}/bills/confirm endpoint - PATCH method"""
     

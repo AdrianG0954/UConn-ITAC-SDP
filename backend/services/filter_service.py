@@ -19,14 +19,18 @@ class FilterService:
         filtered_data = defaultdict(list)
 
         # Populate filtered_data but first make sure bill_data's date keys are converted to date objects
-        for file_name, file_info in parsed_bills.items():
-                for bill_id, bill_data in file_info.items():
+        for image_id, parsed_pdf_result in parsed_bills.items():
+                for bill_id, bill_data in parsed_pdf_result['bills'].items():
                     parsed_bill = bill_data['parsed_bill']
                     bill_type = bill_data['bill_type']
+                    page_splits = bill_data['page_splits']
                     convert_to_date_objects(parsed_bill)
                     filtered_data[bill_type].append({"parsed_bill": parsed_bill,
-                                                                "file_name": file_name, 
-                                                                "bill_id": bill_id})
+                                                    "image_id": image_id, 
+                                                    "bill_id": bill_id,
+                                                    "page_splits": page_splits
+                                                    }
+                                                    )
         # Create dictionary to hold the final schema to return which includes file_name and bill_id 
         output = defaultdict(dict)
 
@@ -36,10 +40,11 @@ class FilterService:
             filtered_data = filter_by_last_12_months(parsed_list)
             # Populate output dictionary with file_name and bill_id keys
             for data in filtered_data:
-                file_name = data['file_name'] 
+                image_id = data['image_id'] 
                 bill_id = data['bill_id']
+                page_splits = data['page_splits']
                 parsed_bill = data['parsed_bill']
                 convert_back_to_str(parsed_bill)
-                output[file_name][bill_id] = FinalParsedBillData(bill_type=bill_type, parsed_bill=parsed_bill)
+                output[image_id][bill_id] = FinalParsedBillData(bill_type=bill_type, page_splits=page_splits, parsed_bill=parsed_bill)
             
         return FilterBillResponse(data=output)

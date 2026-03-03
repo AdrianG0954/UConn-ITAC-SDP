@@ -1,7 +1,12 @@
 from uuid import UUID
 
-from pydantic import BaseModel, Field, RootModel
+from pydantic import BaseModel, Field, RootModel, model_validator
 from typing import Dict, Any, Optional, Tuple
+from enum import StrEnum
+from backend.db_models.jobs import JobStatusEnum
+from backend.db_models.bills import BillStatusEnum
+from backend.models.bill_keywords import UtilityType
+from datetime import datetime
 
 # TODO: omit none fields 
 
@@ -67,17 +72,77 @@ class ConfirmedBillInfo(BaseModel):
     pages: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
 
+class AddBillRequest(BaseModel):
+    """Request containing bill info to be added into the Bills table """
+    job_id: UUID = Field(description="ID of job")
+    image_id: UUID = Field(description="ID of image")
+    bill_type_enum: UtilityType = Field(description="Bill type")
+    page_start: int = Field(description="The page where the specific bill starts in the pdf")
+    page_end: int = Field(description="The page where the specific bill ends in the pdf")
+
 # Filtering schemas
-class FilterBillRequest(RootModel[Dict[str, Dict[str, ParsedBillData]]]):
+class FilterBillRequest(RootModel[Dict[UUID, ParsePdfResult]]):
     """Allows no key to be present in the request"""
     pass
 
 class FinalParsedBillData(BaseModel):
     """ Contain only important details from bill """
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
+    page_splits: Optional[Tuple[int, int]] = Field(default=None, description="Page splits for the bill, as a tuple of (start_page, end_page)")
     parsed_bill: Dict[str, Any] = Field(default_factory=dict)
 
 class FilterBillResponse(BaseModel):
     """ Response containing filtered parsed bill data"""
-    # TODO: change to reflect current pattern
-    data: Dict[str, Dict[str, FinalParsedBillData]] = Field(description="Map of filename -> Bill_ID -> ParsedBillData ")
+    data: Dict[UUID, Dict[UUID, FinalParsedBillData]] = Field(default_factory=dict, description="Map of Image_ID -> Bill_ID ->FinalParsedBillData")
+
+# get_jobs Query params schema
+class SortDirection(StrEnum):
+    """ Possible values for SortDirection query parameter"""
+    ASC = "ASC"
+    DESC = "DESC"
+
+class SortByOptions(StrEnum):
+    """ Possible values for SortByOptions query parameter"""
+    year = "year"
+    company_code = "company_code"
+    created_at = "created_at"
+    updated_at = "updated_at"
+
+class GetJobsQueryParams(BaseModel):
+    filter_status: JobStatusEnum | None = Field(default=None, description="Query parameter to access status column of jobs table that is either classifying, awaiting" \
+    "confirmation, complete, or failed")
+    sort_by: SortByOptions | None = Field(default=None, description = "Query parameter to sort return jobs which can either be year, company_code," \
+    "created_at, or updated_at") 
+    sort_direction: SortDirection | None = Field(default=None, description="Query paremeter to specify sort direction which is either ASC or DESC")
+
+    @model_validator(mode='after')
+    def check_sort_by_and_sort_direction_are_given_together(self):
+        """ Make sure when sort_by query paramter is provided, sort_direction is also provided """
+        if (self.sort_by is None and self.sort_direction is not None) or (self.sort_by is not None and self.sort_direction is None):
+            raise ValueError("When sorting by a column, sort direction needs to be specified")
+        return self 
+    
+# get_jobs Response  schema
+class GetJobsResponse(BaseModel):
+    """ Reponse containg information for each job from jobs table"""
+    job_id: UUID = Field(description="ID of job")
+    year: int = Field(description="Year all bills will belong to")
+    company_code: str = Field(description="Code to distinguish company")
+    status: JobStatusEnum = Field(description="Status of job")
+    created_at: datetime = Field(description="Datetime the job was created")
+    updated_at: datetime = Field(description="Datetime the job was updated")
+
+# get_bills response schema
+class GetBillsResponse(BaseModel):
+    """ Response containing mapping of bill_ids to image_id """
+    data: dict[UUID, list[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
+
+# get_bill response schema
+class GetBillResponse(BaseModel):
+    """ Response containing information from bills table for a specific bill """
+    page_start: int = Field(description="Pdf page number where bill starts")
+    page_end: int = Field(description="pdf page number where bill ends")
+    error_message: str = Field(default="", description="Error message if there is one")
+    status: BillStatusEnum = Field(description="Status of bill")
+    bill_type: UtilityType = Field(description = "Type of bill")
+    parsed_bill: dict = Field(default_factory=dict, description="Dictionary containing parsed bill info")

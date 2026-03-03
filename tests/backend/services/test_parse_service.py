@@ -10,7 +10,6 @@ from backend.services.parse_service import ParseService
 from backend.models.schemas import ElectricityBill
 from backend.models.prompts import ELECTRIC_LLM_TEMPLATE
 
-
 class TestParseServiceOpenAI:
     """Test OpenAI integration in ParseService"""
     

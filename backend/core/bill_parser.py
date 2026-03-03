@@ -107,7 +107,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Jo
 
     return bill_splits
 
-def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 300, max_dimensions: int = 1500) -> str:
+def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 300) -> str:
     """
     Extract text from specified pages of a PDF using embedded text and OCR as needed.
 

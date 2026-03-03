@@ -20,6 +20,8 @@ from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.models.bill_keywords import UtilityType
 from backend.services.helpers import update_bill, update_job, get_image_object
 from backend.models.schemas import make_result_schema
+from backend.repository.config import get_db_session
+
 
 class ParseService:
     def __init__(self, db_session: AsyncSession):
@@ -192,6 +194,9 @@ class ParseService:
 
         # Check if openAI refused to parse and output an error message
         output = result.output_parsed
+        # NOTE: WE USE type: ignore because python wants an explicit type when accessing an instance variable
+        #       but make_result_schema() dynamically creates a class which python doesn't like but it's better for
+        #       scalability
         error = output.error # type: ignore
         if error:
             raise ValueError(error)

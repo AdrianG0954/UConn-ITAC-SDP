@@ -1,10 +1,12 @@
 from uuid import uuid4, UUID
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import update, delete
+from sqlalchemy import select, update, delete
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
+from backend.db_models.users import Users
+from backend.endpoints.schemas import GetJobsQueryParams, SortDirection
 
 class JobRepository:
     def __init__(self, db_session: AsyncSession):
@@ -33,6 +35,36 @@ class JobRepository:
         self.db_session.add(new_job)
 
         return job_id
+    
+    async def get_jobs(self, user_id: UUID, query_params: GetJobsQueryParams) -> List[Jobs]:
+        """
+        Get all Job entries for a user_id and potentially filter them
+        
+        Args:
+            user_id: The user's id
+            query_params: Contains all query params for filtering and sorting Jobs table
+
+        Returns: 
+            list[Jobs]: List of Jobs objects belonging to user_id
+        """
+        # Retrieve Jobs for user_id
+        stmt = select(Jobs).where(Jobs.created_by == user_id)
+
+        # Filter by status if it is in query param
+        if query_params.filter_status:
+            stmt = stmt.where(Jobs.status == query_params.filter_status.value)
+
+        # Sort by sort_by value and sort_direction if it is in query param
+        if query_params.sort_by and query_params.sort_direction:
+            job_column = getattr(Jobs, query_params.sort_by.value)
+            if query_params.sort_direction == SortDirection.ASC:
+                stmt = stmt.order_by(job_column.asc())
+            else:
+                stmt = stmt.order_by(job_column.desc())
+
+        result = await self.db_session.execute(stmt)
+        job_objects = list(result.scalars().all())
+        return job_objects
 
     async def get_job(self, job_id: UUID) -> Optional[Jobs]:
         return await self.db_session.get(Jobs, job_id)
@@ -62,7 +94,13 @@ class JobRepository:
 
     async def delete_job(self, job_id: UUID) -> None:
         """
-        Delete a job from the database.
+        Deletes a job from the database.
+        
+        Args:
+            job_id: The job to update
+
+        Raises:
+            ValueError: If job is not found
         """
         stmt = delete(Jobs).where(Jobs.id == job_id)
         await self.db_session.execute(stmt)
