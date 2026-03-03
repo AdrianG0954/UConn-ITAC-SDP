@@ -798,7 +798,7 @@ class TestAddBill:
                     }
 
             response = client.post(f"/bill", json=json)
-            assert response.status_code==200
+            assert response.status_code==201
 
     def test_add_bill_random_failure(self, client, job_id, image_id):
         "Tests POST /bill/ endpoint with invalid post body"
@@ -826,7 +826,7 @@ class TestDeleteBill():
             mock_add_bill.return_value = None
 
             response = client.post(f"/bill/{bill_id}")
-            assert response.status_code==405
+            assert response.status_code==204
 
     def test_delete_bill_random_failure(self, client, bill_id):
         "Tests DELETE /bill/{bill_id} endpoint with invalid post body"

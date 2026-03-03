@@ -178,8 +178,8 @@ async def get_bills(session: Annotated[AsyncSession, Depends(request_db_session)
     - GetBillsResponse: A list of all bill ids grouped by image_id
     """
     try:
-        parsed_bill_ids_and_statuses = await BillService(session).retrieve_bills_service(job_id)
-        return parsed_bill_ids_and_statuses
+        bills = await BillService(session).retrieve_bills_service(job_id)
+        return bills
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
@@ -192,7 +192,7 @@ async def get_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
     - bill_id (UUID): Specific Job UUID 
 
     Returns:
-    - GetBillResponse: Grabs page_start, page_end, error_message, and parsed_bill column values for the specific bill
+    - GetBillResponse: Grabs information from the specific bill
     """
     try:
         bill = await BillService(session).retrieve_bill_service(bill_id)
@@ -209,6 +209,9 @@ async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
 
     Args:
     - AddBillRequest: Information to create Bills object
+
+    Returns:
+    - JSONResponse: Bill ID of new bill
     """
     try:
         res = await BillService(session).add_bill_service(req)

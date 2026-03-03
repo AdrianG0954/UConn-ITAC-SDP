@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.config import get_s3_client, get_bucket_name
 from backend.services.helpers import get_image_object
-from backend.repository.image_repository import ImageObjectsRepository
 
 class ImageService:
     def __init__(self, db_session: AsyncSession):

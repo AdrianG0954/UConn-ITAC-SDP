@@ -1,6 +1,5 @@
 from uuid import UUID
 from typing import List, Dict
-from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
@@ -87,7 +86,7 @@ class BillService:
         - bill_id (UUID): Specific Job UUID 
 
         Returns:
-        - GetBillResponse: Grabs page_start, page_end, error_message, and parsed_bill column values for the specific bill
+        - GetBillResponse: Grabs information from the specific bill
         """
         try:
             bill_repo = BillsRepository(self.db_session)
@@ -117,6 +116,9 @@ class BillService:
 
          Args:
          - AddBillRequest: Information to create Bills object
+
+         Returns:
+         - UUID: Bill ID
         """
         job_id = req.job_id 
         image_id = req.image_id 

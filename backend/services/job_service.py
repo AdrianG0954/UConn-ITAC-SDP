@@ -180,7 +180,7 @@ class JobService:
             - query_params: Contains all query params for filtering and sorting Jobs table
 
         Returns:
-            - list[dict]: A list of all Jobs created by user
+            - list[GetJobsResponse]: A list of all Jobs created by user
         """
         job_repo = JobRepository(self.db_session)
         try:
