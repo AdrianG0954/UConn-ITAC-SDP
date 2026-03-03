@@ -215,7 +215,7 @@ async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
     """
     try:
         res = await BillService(session).add_bill_service(req)
-        return JSONResponse(content={"bill_id": res}, status_code=201)
+        return JSONResponse(content={"bill_id": str(res)}, status_code=201)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:

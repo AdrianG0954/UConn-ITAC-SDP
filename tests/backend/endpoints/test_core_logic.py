@@ -7,8 +7,10 @@ Run with: pytest tests/backend/endpoints/test_core_logic.py -v
 
 from io import BytesIO
 from unittest.mock import patch, AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 import pytest
+from datetime import datetime
+
 from fastapi.testclient import TestClient
 
 from backend.endpoints.core_logic import app
@@ -17,8 +19,11 @@ from backend.endpoints.schemas import (
     FilterBillResponse, GetJobsQueryParams,
     SortByOptions, SortDirection, GetJobsResponse, GetBillResponse,
     GetBillsResponse)
+from backend.models.bill_keywords import UtilityType
 from backend.db_models.jobs import JobStatusEnum 
-from uuid import UUID
+from backend.db_models.bills import BillStatusEnum
+from backend.endpoints.server import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
+
 
 @pytest.fixture
 def client():
@@ -123,32 +128,14 @@ class TestCreateJobEndpointHTTP:
                 "/job",
                 data={"company_code": "TEST", "year": 2024},
                 files=[
-                    ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file3.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file4.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file5.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file6.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file7.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file8.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file9.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file10.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file11.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file12.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file13.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file14.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file15.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file16.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file17.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file18.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file19.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file20.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file21.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file22.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                    ("files", ("file23.pdf", BytesIO(mock_pdf_content), "application/pdf"))
-                    ]
+                    (
+                        "files",
+                        (f"file{i}.pdf", BytesIO(mock_pdf_content), "application/pdf")
+                    )
+                    for i in range(1, MAX_UPLOAD_LIMIT+2)
+                ]
             )
-            
+
             assert response.status_code == 400
 
 
@@ -163,7 +150,7 @@ class TestCreateJobEndpointHTTP:
                 file2_id: ClassifyPdfResponse(error=False, info={})
             })
             
-            beefy_mock_content = mock_pdf_content*900000
+            beefy_mock_content = mock_pdf_content*MAX_PDF_SIZE
 
             response = client.post(
                 "/job",
@@ -555,19 +542,21 @@ class TestGetJobs:
         """Test /jobs/{user_id} endpoint returns list of jobs when user_id exists"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = [GetJobsResponse(job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+            mock_getJobs.return_value = [GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
                                                          year=2026,
                                                          company_code="CMP",
-                                                         status="classifying",
-                                                         created_at="2026-02-13T19:41:10.674771+00:00",
-                                                         updated_at="2026-02-13T19:41:10.674771+00:00"),
+                                                         status=JobStatusEnum.CLASSIFYING,
+                                                         created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                                         updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                                                         ),
                                         
-                                        GetJobsResponse(job_id="7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                                        GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
                                                          year=2026,
                                                          company_code="CMP2",
-                                                         status="classifying",
-                                                         created_at="2026-02-14T01:42:54.804605+00:00",
-                                                         updated_at="2026-02-14T01:42:54.804605+00:00"),
+                                                         status=JobStatusEnum.CLASSIFYING,
+                                                         created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                                         updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                                                        )
                                                          ]
 
             response = client.get(f"/jobs/{user_id}")
@@ -599,12 +588,12 @@ class TestGetJobs:
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value = [
                 GetJobsResponse(
-                    job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
                     year=2026,
                     company_code="CMP",
-                    status="complete",
-                    created_at="2026-02-13T19:41:10.674771+00:00",
-                    updated_at="2026-02-13T19:41:10.674771+00:00",
+                    status=JobStatusEnum.COMPLETE,
+                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
                 )
             ]
 
@@ -626,19 +615,19 @@ class TestGetJobs:
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value [
-                GetJobsResponse(job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
                                 year=2026,
                                 company_code="CMP",
-                                status="classifying",
-                                created_at="2026-02-13T19:41:10.674771+00:00",
-                                updated_at="2026-02-13T19:41:10.674771+00:00"
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
                 ),
-                GetJobsResponse(job_id="7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
                                 year=2027,
                                 company_code="CMP2",
-                                status="classifying",
-                                created_at="2026-02-14T01:42:54.804605+00:00",
-                                updated_at="2026-02-14T01:42:54.804605+00:00"
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
                 )
             ]
 
@@ -660,19 +649,19 @@ class TestGetJobs:
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value [
-                GetJobsResponse(job_id="42349368-bdad-4a9b-8775-2039d3228c99",
+                GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
                                 year=2026,
                                 company_code="CMP",
-                                status="classifying",
-                                created_at="2026-02-13T19:41:10.674771+00:00",
-                                updated_at="2026-02-13T19:41:10.674771+00:00"
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
                 ),
-                GetJobsResponse(job_id="7a580aba-20d5-49c5-b7c4-c0afda9b4c6e",
+                GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
                                 year=2027,
                                 company_code="CMP2",
-                                status="classifying",
-                                created_at="2026-02-14T01:42:54.804605+00:00",
-                                updated_at="2026-02-14T01:42:54.804605+00:00"
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
                 )
             ]
 
@@ -726,7 +715,7 @@ class TestGetAllBills:
         """Tests "/jobs/{job_id}/bills endpont with valid job_id """
     
         with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
-            mock_get_bills.return_value = GetBillsResponse(imageId_to_billIDs={image_id: [{"bill_id":bill_id}]})
+            mock_get_bills.return_value = GetBillsResponse(data={image_id: [bill_id]})
 
             response = client.get(f"/jobs/{job_id}/bills")
             assert response.status_code==200
@@ -757,7 +746,7 @@ class TestGetBill:
 
         with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
             mock_get_bill.return_value = GetBillResponse(page_start=0, page_end=2, error_message="",
-                                                          parsed_bill={}, status='complete', bill_type="electricity")
+                                                          parsed_bill={}, status=BillStatusEnum.COMPLETE, bill_type=UtilityType.ELECTRICITY)
 
             response = client.get(f"/bill/{bill_id}")
             assert response.status_code==200
@@ -825,7 +814,7 @@ class TestDeleteBill():
         with patch('backend.endpoints.core_logic.BillService.delete_bill_service', new_callable=AsyncMock) as mock_add_bill:
             mock_add_bill.return_value = None
 
-            response = client.post(f"/bill/{bill_id}")
+            response = client.delete(f"/bill/{bill_id}")
             assert response.status_code==204
 
     def test_delete_bill_random_failure(self, client, bill_id):
