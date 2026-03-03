@@ -133,7 +133,7 @@ class BillsRepository:
         query = select(Bills).where(Bills.job_id==job_id)
 
         result = await self.db_session.execute(query) 
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     async def get_bill(self, bill_id: UUID) -> Optional[Bills]:
         """

@@ -3,6 +3,7 @@ from uuid import UUID
 from typing import Dict, List, Annotated
 
 from fastapi import UploadFile, HTTPException, Header, Form, Depends, Query
+from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,14 +44,17 @@ async def create_job(
         # Check to make sure a pdf was uploaded
         if file.content_type != "application/pdf":
             raise HTTPException(status_code=415, detail = f"Invalid file type for {file.filename}")
+        
+        # Check to make sure file has a name
+        if not file.filename:
+            raise HTTPException(status_code=422, detail=f"No filename is provided")
+        
         # Check for duplicates
         normalized_name = file.filename.lower()
         if normalized_name in filename_set:
             raise HTTPException(status_code=422, detail = "Found duplicate pdf file")
         filename_set.add(normalized_name)
-        # Check to make sure file has a name
-        if not file.filename:
-            raise HTTPException(status_code=422, detail=f"No filename is provided")
+        
         # Check file size doesn't exceed MAX_PDF_SIZE
         file.file.seek(0,2)
         size = file.file.tell()
@@ -58,9 +62,12 @@ async def create_job(
             raise HTTPException(status_code=413, detail="File too large")
         await file.seek(0)
         
-        file_metadata.append({"file": file,
-                              "size": size}
-                            )
+        file_metadata.append(
+            {
+                "file": file,
+                "size": size
+            }
+        )
 
     try:
         res = await JobService(session).create_job_service(file_metadata, year, company_code)
@@ -195,8 +202,8 @@ async def get_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
-@app.post('/bill', status_code=200)
-async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)], req: AddBillRequest) -> None:
+@app.post('/bill', status_code=201)
+async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)], req: AddBillRequest) -> JSONResponse:
     """
     Add a bill to bills table
 
@@ -205,13 +212,13 @@ async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)]
     """
     try:
         res = await BillService(session).add_bill_service(req)
-        return res
+        return JSONResponse(content={"bill_id": res}, status_code=201)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
     
-@app.delete('/bill/{bill_id}', status_code=200)
+@app.delete('/bill/{bill_id}', status_code=204)
 async def delete_bill(session: Annotated[AsyncSession, Depends(request_db_session)], bill_id: UUID) -> None:
     """
     Remove a bill with bill_id from bills table
@@ -235,10 +242,10 @@ async def get_image(session: Annotated[AsyncSession, Depends(request_db_session)
     - Response: The pdf in bytes and the pdf name as a custom header
     """
     try:
-        pdf_name, pdf = await ImageService(session).retrieve_image_service(image_id)
+        pdf_name, pdf_bytes = await ImageService(session).retrieve_image_service(image_id)
         headers = {"X-Pdf-Name": pdf_name}
 
-        return Response(pdf, media_type="application/pdf", headers=headers)
+        return Response(pdf_bytes, media_type="application/pdf", headers=headers)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:

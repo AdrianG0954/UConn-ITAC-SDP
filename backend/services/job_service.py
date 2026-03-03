@@ -5,13 +5,12 @@ from uuid import UUID
 
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.exc import IntegrityError
 
 from backend.config import _process_pool_executor, get_s3_client, get_bucket_name
 from backend.core.bill_parser import process_pdf
 from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.bills import BillStatusEnum
-from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobBillInfo, GetJobsQueryParams
+from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobBillInfo, GetJobsQueryParams, GetJobsResponse
 from backend.models.bill_keywords import UtilityType
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
@@ -172,7 +171,7 @@ class JobService:
 
         return image_object_id
 
-    async def retrieve_jobs_service(self, user_id: UUID, query_params: GetJobsQueryParams) -> list[dict]:
+    async def retrieve_jobs_service(self, user_id: UUID, query_params: GetJobsQueryParams) -> List[GetJobsResponse]:
         """
         Gets all Jobs pertaining to the user_id using JobRepository
 
@@ -185,19 +184,18 @@ class JobService:
         """
         job_repo = JobRepository(self.db_session)
         try:
-            jobs = await job_repo.get_jobs(user_id,query_params)
-            if not jobs:
-                raise ValueError(f"User ID {user_id} not found")
+            jobs = await job_repo.get_jobs(user_id, query_params)
+        
             return [
-                {
-                    "job_id": job.id,
-                    "year": job.year,
-                    "company_code": job.company_code,
-                    "status": job.status,
-                    "created_at": job.created_at,
-                    "updated_at": job.updated_at
-                } for job in jobs
-            ]
+                GetJobsResponse(
+                    job_id=job.id,
+                    year=job.year,
+                    company_code=job.company_code,
+                    status=job.status,
+                    created_at=job.created_at,
+                    updated_at=job.updated_at
+                ) for job in jobs
+            ] 
         except Exception as e:
             print(f"Failed to retrieve jobs: {str(e)}")
             raise 

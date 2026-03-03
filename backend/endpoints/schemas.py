@@ -76,7 +76,7 @@ class AddBillRequest(BaseModel):
     """Request containing bill info to be added into the Bills table """
     job_id: UUID = Field(description="ID of job")
     image_id: UUID = Field(description="ID of image")
-    bill_type_enum: UtilityType = Field("Bill type")
+    bill_type_enum: UtilityType = Field(description="Bill type")
     page_start: int = Field(description="The page where the specific bill starts in the pdf")
     page_end: int = Field(description="The page where the specific bill ends in the pdf")
 
@@ -127,15 +127,15 @@ class GetJobsResponse(BaseModel):
     """ Reponse containg information for each job from jobs table"""
     job_id: UUID = Field(description="ID of job")
     year: int = Field(description="Year all bills will belong to")
-    company_code: str = Field("Code to distinguish company")
-    status: JobStatusEnum = Field("Status of job")
-    created_at: datetime = Field("Datetime the job was created")
-    updated_at: datetime = Field("Datetime the job was updated")
+    company_code: str = Field(description="Code to distinguish company")
+    status: JobStatusEnum = Field(description="Status of job")
+    created_at: datetime = Field(description="Datetime the job was created")
+    updated_at: datetime = Field(description="Datetime the job was updated")
 
 # get_bills response schema
 class GetBillsResponse(BaseModel):
     """ Response containing mapping of bill_ids to image_id """
-    data: dict[UUID, list[dict[str,UUID]]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
+    data: dict[UUID, list[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
 
 # get_bill response schema
 class GetBillResponse(BaseModel):

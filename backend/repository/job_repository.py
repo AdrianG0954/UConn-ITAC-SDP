@@ -1,5 +1,5 @@
 from uuid import uuid4, UUID
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete
@@ -36,7 +36,7 @@ class JobRepository:
 
         return job_id
     
-    async def get_jobs(self, user_id: UUID, query_params: GetJobsQueryParams) -> list[Jobs]:
+    async def get_jobs(self, user_id: UUID, query_params: GetJobsQueryParams) -> List[Jobs]:
         """
         Get all Job entries for a user_id and potentially filter them
         
@@ -48,22 +48,22 @@ class JobRepository:
             list[Jobs]: List of Jobs objects belonging to user_id
         """
         # Retrieve Jobs for user_id
-        query = select(Jobs).where(Jobs.created_by == user_id)
+        stmt = select(Jobs).where(Jobs.created_by == user_id)
 
         # Filter by status if it is in query param
         if query_params.filter_status:
-            query = query.where(Jobs.status == query_params.filter_status.value) 
-        
+            stmt = stmt.where(Jobs.status == query_params.filter_status.value)
+
         # Sort by sort_by value and sort_direction if it is in query param
         if query_params.sort_by and query_params.sort_direction:
             job_column = getattr(Jobs, query_params.sort_by.value)
             if query_params.sort_direction == SortDirection.ASC:
-                query = query.order_by(job_column.asc())
+                stmt = stmt.order_by(job_column.asc())
             else:
-                query = query.order_by(job_column.desc())
+                stmt = stmt.order_by(job_column.desc())
 
-        result = await self.db_session.execute(query) 
-        job_objects = result.scalars().all()
+        result = await self.db_session.execute(stmt)
+        job_objects = list(result.scalars().all())
         return job_objects
 
     async def get_job(self, job_id: UUID) -> Optional[Jobs]:
