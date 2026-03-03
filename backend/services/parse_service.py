@@ -22,7 +22,6 @@ from backend.services.helpers import update_bill, update_job, get_image_object
 from backend.models.schemas import make_result_schema
 from backend.repository.config import get_db_session
 
-from uuid import UUID
 
 class ParseService:
     def __init__(self, db_session: AsyncSession):
