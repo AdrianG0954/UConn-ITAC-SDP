@@ -2,7 +2,7 @@ from typing import Dict, List, Optional, Any
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import update, bindparam, select, delete
+from sqlalchemy import update, select, delete
 
 from backend.db_models.bills import Bills, BillStatusEnum
 from backend.db_models.jobs import Jobs
@@ -92,32 +92,39 @@ class BillsRepository:
 
     async def confirm_bills(self, job_id: UUID, confirmations: List[Dict]) -> None:
         """
-        Batch updates parsed bills.
+        Updates bills with confirmed data (classification or parse data).
+        Reusable for both classification and parse confirmations.
 
         Args:
-            updates (List[Dict]): A list of dictionaries containing the updates to be made to the parsed bills.
-            NOTE: Must include 'bill_id', 'page_start', and 'page_end' keys.
+            job_id (UUID): The job ID to confirm bills for
+            confirmations (List[Dict]): List of dicts with bill_id and fields to update
+                Can include: 'status', 'bill_type_enum', 'page_start', 'page_end', 'parsed_bill'
         """
-        stmt = (
-            update(Bills.__table__)
-            .where(Bills.id == bindparam("bill_id"), Bills.job_id == bindparam("job_id", value=job_id))
-            .values(
-                bill_type_enum=bindparam("bill_type_enum"),
-                page_start=bindparam("page_start"),
-                page_end=bindparam("page_end"),
-                status=bindparam("status", value=BillStatusEnum.CONFIRMED)
-            )
-            .execution_options(synchronize_session=False)
-        )
-
-        await self.db_session.execute(stmt, [
-            {
-                "bill_id": bill_data["bill_id"],
-                "bill_type_enum": bill_data["bill_type_enum"],
-                "page_start": bill_data["page_start"],
-                "page_end": bill_data["page_end"]
-            } for bill_data in confirmations
-        ])
+        for confirmation in confirmations:
+            bill_id = confirmation.get("bill_id")
+            if not bill_id:
+                continue
+            
+            # Build update dict with only fields present in confirmation
+            update_dict = {}
+            if "status" in confirmation:
+                update_dict["status"] = confirmation["status"]
+            if "bill_type_enum" in confirmation:
+                update_dict["bill_type_enum"] = confirmation["bill_type_enum"]
+            if "page_start" in confirmation:
+                update_dict["page_start"] = confirmation["page_start"]
+            if "page_end" in confirmation:
+                update_dict["page_end"] = confirmation["page_end"]
+            if "parsed_bill" in confirmation:
+                update_dict["parsed_bill"] = confirmation["parsed_bill"]
+            
+            if update_dict:
+                stmt = (
+                    update(Bills)
+                    .where(Bills.id == bill_id, Bills.job_id == job_id)
+                    .values(**update_dict)
+                )
+                await self.db_session.execute(stmt)
 
     async def get_all_bills(self, job_id: UUID) -> list[Bills]:
         """

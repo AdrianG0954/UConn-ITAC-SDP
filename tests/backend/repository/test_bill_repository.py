@@ -199,8 +199,8 @@ async def test_confirm_bills(db_session, create_image_object):
 
     # Test confirming the bill
     confirmations = [
-        {"bill_id": bill_id1, "page_start": 0, "page_end": 1, "bill_type_enum": UtilityType.ELECTRICITY},
-        {"bill_id": bill_id2, "page_start": 1, "page_end": 2, "bill_type_enum": UtilityType.WATER}
+        {"bill_id": bill_id1, "page_start": 0, "page_end": 1, "bill_type_enum": UtilityType.ELECTRICITY, "status": BillStatusEnum.CONFIRMED},
+        {"bill_id": bill_id2, "page_start": 1, "page_end": 2, "bill_type_enum": UtilityType.WATER, "status": BillStatusEnum.CONFIRMED}
     ]
     await repo.confirm_bills(job_id=TEST_JOB, confirmations=confirmations)
 
@@ -212,15 +212,6 @@ async def test_confirm_bills(db_session, create_image_object):
     assert bill2 is not None
     assert bill2.status == BillStatusEnum.CONFIRMED
 
-    # Test confirming a bill with missing data
-    with pytest.raises(Exception):
-        conf = [
-            {"bill_id": bill_id1, "page_end": 1, "bill_type_enum": UtilityType.ELECTRICITY},
-            {"bill_id": bill_id2, "page_start": 1}
-        ]
-        await repo.confirm_bills(job_id=TEST_JOB, confirmations=conf)
-
-
     # Test confirming bills is idempotent (confirming same bills again should work)
     await repo.confirm_bills(job_id=TEST_JOB, confirmations=confirmations)
     
@@ -231,6 +222,78 @@ async def test_confirm_bills(db_session, create_image_object):
     bill2_again = await repo.get_bill(bill_id2)
     assert bill2_again is not None
     assert bill2_again.status == BillStatusEnum.CONFIRMED
+
+
+@pytest.mark.asyncio
+async def test_confirm_bills_with_parsed_data(db_session, create_image_object):
+    """Test confirming bill(s) with parsed_bill data"""
+    repo = BillsRepository(db_session)
+    image_id = create_image_object
+
+    # Create bills to be confirmed with parsed data
+    bill_id1 = await repo.create_bill(
+        job_id=TEST_JOB,
+        image_id=image_id,
+        status=BillStatusEnum.AWAITING_CONFIRMATION,
+        bill_type_enum=UtilityType.ELECTRICITY
+    )
+    bill_id2 = await repo.create_bill(
+        job_id=TEST_JOB,
+        image_id=image_id,
+        status=BillStatusEnum.AWAITING_CONFIRMATION,
+        bill_type_enum=UtilityType.WATER
+    )
+    await db_session.flush()
+
+    # Test confirming with parsed_bill data
+    parsed_data_1 = {"total_charges": 100.50, "account_number": "12345"}
+    parsed_data_2 = {"total_charges": 200.75, "account_number": "67890"}
+    
+    confirmations = [
+        {"bill_id": bill_id1, "parsed_bill": parsed_data_1, "status": BillStatusEnum.CONFIRMED},
+        {"bill_id": bill_id2, "parsed_bill": parsed_data_2, "status": BillStatusEnum.CONFIRMED}
+    ]
+    await repo.confirm_bills(job_id=TEST_JOB, confirmations=confirmations)
+
+    bill1 = await repo.get_bill(bill_id1)
+    assert bill1 is not None
+    assert bill1.status == BillStatusEnum.CONFIRMED
+    assert bill1.parsed_bill == parsed_data_1
+
+    bill2 = await repo.get_bill(bill_id2)
+    assert bill2 is not None
+    assert bill2.status == BillStatusEnum.CONFIRMED
+    assert bill2.parsed_bill == parsed_data_2
+
+
+@pytest.mark.asyncio
+async def test_confirm_bills_wrong_job_id(db_session, create_image_object):
+    """Test that bills from a different job cannot be confirmed"""
+    repo = BillsRepository(db_session)
+    image_id = create_image_object
+    
+    from uuid import uuid4
+    different_job_id = uuid4()
+
+    # Create a bill for TEST_JOB
+    bill_id = await repo.create_bill(
+        job_id=TEST_JOB,
+        image_id=image_id,
+        status=BillStatusEnum.CLASSIFYING
+    )
+    await db_session.flush()
+
+    # Try to confirm it with a different job_id (should not update)
+    confirmations = [
+        {"bill_id": bill_id, "status": BillStatusEnum.CONFIRMED}
+    ]
+    await repo.confirm_bills(job_id=different_job_id, confirmations=confirmations)
+    await db_session.flush()
+
+    # Verify the bill was NOT updated (still CLASSIFYING)
+    bill = await repo.get_bill(bill_id)
+    assert bill is not None
+    assert bill.status == BillStatusEnum.CLASSIFYING  # Should NOT be CONFIRMED
 
 
 @pytest.mark.asyncio

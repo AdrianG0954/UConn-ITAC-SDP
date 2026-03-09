@@ -13,9 +13,9 @@ from backend.services.job_service import JobService
 from backend.services.bill_service import BillService
 from backend.services.image_sevice import ImageService
 from backend.services.filter_service import FilterService
-from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmedBillInfo, 
-                                       FilterBillRequest, FilterBillResponse, GetJobsQueryParams, GetJobsResponse,
-                                       GetBillsResponse, GetBillResponse, AddBillRequest)
+from backend.endpoints.schemas import (JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmClassifiedBillRequest, 
+                                       ConfirmParsedBillRequest, FilterBillRequest, FilterBillResponse, GetJobsQueryParams, 
+                                       GetJobsResponse, GetBillsResponse, GetBillResponse, AddBillRequest)
 
 idempotency_map: Dict[str, asyncio.Task] = {}
 
@@ -159,19 +159,35 @@ def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# TODO: should this be a generic confirm endpoint? (for both parse and classify steps)
-@app.patch("/jobs/{job_id}/bills/confirm", status_code=200)
+@app.patch("/jobs/{job_id}/bills/confirm-classification", status_code=204)
 async def confirm_bills(
     session: Annotated[AsyncSession, Depends(request_db_session)],
     job_id: UUID,
-    req: List[ConfirmedBillInfo]):
+    req: List[ConfirmClassifiedBillRequest]
+) -> None:
     """
     Confirm the classification(s) of the parsed bill(s). 
     Request contains each parsed bill's ID and its confirmed classification.
     """
     try:
-        res = await BillService(session).confirm_bills_service(job_id, req)
-        return res
+        await BillService(session).confirm_bills_service(job_id, req)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.patch("/jobs/{job_id}/bills/confirm-parse", status_code=204)
+async def confirm_parsed_bills(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    req: List[ConfirmParsedBillRequest]
+) -> None:
+    """
+    Confirm the parsed data of the bill(s). 
+    Request contains each bill's ID and its confirmed parsed_bill data.
+    """
+    try:
+        await BillService(session).confirm_bills_service(job_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:

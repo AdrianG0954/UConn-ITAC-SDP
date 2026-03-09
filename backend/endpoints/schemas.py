@@ -66,11 +66,16 @@ class ParseBillsResponse(BaseModel):
 
 # Bill schemas
 
-class ConfirmedBillInfo(BaseModel):
+class ConfirmClassifiedBillRequest(BaseModel):
     """Information about a bill to be confirmed"""
     bill_id: UUID = Field()
     pages: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
+
+class ConfirmParsedBillRequest(BaseModel):
+    """Information about a parsed bill to be confirmed"""
+    bill_id: UUID = Field()
+    parsed_bill: dict = Field(description="Confirmed parsed bill data")
 
 class AddBillRequest(BaseModel):
     """Request containing bill info to be added into the Bills table """

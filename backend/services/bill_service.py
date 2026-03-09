@@ -1,10 +1,10 @@
 from uuid import UUID
-from typing import List, Dict
+from typing import List, Dict, Union
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
-from backend.endpoints.schemas import ConfirmedBillInfo,GetBillsResponse, GetBillResponse, AddBillRequest
+from backend.endpoints.schemas import ConfirmClassifiedBillRequest, ConfirmParsedBillRequest, GetBillsResponse, GetBillResponse, AddBillRequest
 from backend.models.bill_keywords import UtilityType
 from backend.repository.bills_repository import BillsRepository, BillStatusEnum
 from backend.services.helpers import create_bill
@@ -14,26 +14,31 @@ class BillService:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def confirm_bills_service(self, job_id: UUID, req: List[ConfirmedBillInfo]):
+    async def confirm_bills_service(self, job_id: UUID, req: Union[List[ConfirmClassifiedBillRequest], List[ConfirmParsedBillRequest]]):
         """
-        Update parsed bills with confirmed bill type and splits.
+        Update parsed bills with confirmed bill type and splits, or confirmed parsed data.
 
         Args:
-            req (ConfirmParsedBillsRequest): contains a mapping of bill IDs to their confirmed bill type and splits.
-        
-        Response:
-            ConfirmParsedBillsResponse: states whether an error occurred during the update process.
+            req: List of ConfirmClassifiedBillRequest (for classification) or ConfirmParsedBillRequest (for parsed data)
         """
         to_confirm: List[Dict] = []
         for bill_data in req:
-
-            to_confirm.append({
-                "bill_id": bill_data.bill_id,
-                "page_start": bill_data.pages[0],
-                "page_end": bill_data.pages[1],
-                "bill_type_enum": UtilityType(bill_data.bill_type.lower()),
-                "status": BillStatusEnum.CONFIRMED
-            })
+            if isinstance(bill_data, ConfirmClassifiedBillRequest):
+                # Classification confirmation
+                to_confirm.append({
+                    "bill_id": bill_data.bill_id,
+                    "page_start": bill_data.pages[0],
+                    "page_end": bill_data.pages[1],
+                    "bill_type_enum": UtilityType(bill_data.bill_type.lower()),
+                    "status": BillStatusEnum.CONFIRMED
+                })
+            else:
+                # Parse confirmation
+                to_confirm.append({
+                    "bill_id": bill_data.bill_id,
+                    "parsed_bill": bill_data.parsed_bill,
+                    "status": BillStatusEnum.CONFIRMED
+                })
 
         await self.confirm_bills(job_id=job_id, confirmations=to_confirm)
 
