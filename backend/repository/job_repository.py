@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete
 
 from backend.db_models.jobs import Jobs, JobStatusEnum
-from backend.db_models.users import Users
 from backend.endpoints.schemas import GetJobsQueryParams, SortDirection
 
 class JobRepository:
@@ -14,6 +13,7 @@ class JobRepository:
 
     async def create_job(
             self, 
+            name: str,
             created_by: UUID, 
             year: int, 
             company_code: str, 
@@ -27,6 +27,7 @@ class JobRepository:
         job_id = uuid4()
         new_job = Jobs(
             id=job_id,
+            name=name,
             created_by=created_by,
             year=year,
             company_code=company_code,
@@ -72,14 +73,17 @@ class JobRepository:
     async def update_job(
             self, 
             job_id: UUID,
-            status: Optional[JobStatusEnum], 
-            year: Optional[int], 
-            company_code: Optional[str]
+            name: Optional[str] = None,
+            status: Optional[JobStatusEnum] = None,
+            year: Optional[int] = None,
+            company_code: Optional[str] = None
         ) -> Optional[UUID]:
         """
         Update job. Only non-None fields in 'updates' will be applied.
         """
         updates: Dict[str, Any] = {}
+        if name is not None:
+            updates["name"] = name
         if status is not None:
             updates["status"] = status
         if year is not None:

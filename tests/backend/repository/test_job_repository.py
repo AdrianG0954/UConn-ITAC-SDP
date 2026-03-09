@@ -13,6 +13,7 @@ async def test_create_job(db_session):
     
     # Test successful job creation
     job_id = await repo.create_job(
+        name="test_job",
         created_by=TEST_USER,
         year=2024,
         company_code="TEST",
@@ -23,6 +24,7 @@ async def test_create_job(db_session):
     job = await repo.get_job(job_id)
     assert job is not None
     assert job.id == job_id
+    assert job.name == "test_job"
     assert job.created_by == TEST_USER
     assert job.year == 2024
     assert job.company_code == "TEST"
@@ -31,6 +33,7 @@ async def test_create_job(db_session):
     # Test job creation with non-existing user
     with pytest.raises(Exception):
         job_id = await repo.create_job(
+            name="test_job",
             created_by=NON_EXISTING_ID,
             year=2024,
             company_code="32112",
@@ -46,6 +49,7 @@ async def test_update_job(db_session):
 
     # Create a job to update
     job_id = await repo.create_job(
+        name="test_job",
         created_by=TEST_USER,
         year=2024,
         company_code="TEST",
@@ -53,13 +57,14 @@ async def test_update_job(db_session):
     )
     await db_session.flush()
 
-    updated = await repo.update_job(job_id, status=JobStatusEnum.COMPLETE, year=2025, company_code="TEST_UPDATED")
+    updated = await repo.update_job(job_id, name="test_job_updated", status=JobStatusEnum.COMPLETE, year=2025, company_code="TEST_UPDATED")
     assert updated is not None
 
     # fetch updated job
     updated_job = await repo.get_job(job_id)
     assert updated_job is not None
     assert updated_job.id == job_id
+    assert updated_job.name == "test_job_updated"
     assert updated_job.created_by == TEST_USER
     assert updated_job.year == 2025
     assert updated_job.company_code == "TEST_UPDATED"
@@ -81,6 +86,7 @@ async def test_delete_job(db_session):
 
     # Create a job to delete
     job_id = await repo.create_job(
+        name="test_job",
         created_by=TEST_USER,
         year=2024,
         company_code="TEST",
@@ -105,6 +111,7 @@ async def test_get_job(db_session):
 
     # Create a job to retrieve
     job_id = await repo.create_job(
+        name="test_job",
         created_by=TEST_USER,
         year=2024,
         company_code="TEST",
@@ -116,6 +123,7 @@ async def test_get_job(db_session):
     job = await repo.get_job(job_id)
     assert job is not None
     assert job.id == job_id
+    assert job.name == "test_job"
     assert job.created_by == TEST_USER
     assert job.year == 2024
     assert job.company_code == "TEST"

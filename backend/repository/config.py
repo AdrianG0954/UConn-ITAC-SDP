@@ -13,7 +13,12 @@ _db_session_maker = async_sessionmaker(bind=_engine, expire_on_commit=False)
 
 @asynccontextmanager
 async def get_db_session():
-    """Provide a transactional scope around a series of operations.""" 
+    """
+    Provide a transactional scope around a series of operations.
+    NOTE:
+    - Used for concurrent DB operations as sessions are not Thread-safe.
+    """
+
     async with _db_session_maker() as session:
         try:
             yield session

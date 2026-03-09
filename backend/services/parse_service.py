@@ -168,7 +168,7 @@ class ParseService:
                         for pdf_data in resp.values()
                         for bill_data in pdf_data.bills.values()
                     )
-        await update_job(self.db_session, job_id, status=JobStatusEnum.COMPLETE if not all_failed else JobStatusEnum.FAILED)
+        await update_job(self.db_session, job_id, status=JobStatusEnum.PARSED if not all_failed else JobStatusEnum.FAILED)
         return ParseBillsResponse(data=resp)
 
     async def parse_bill(self, text: str, bill_schema: Type[BaseModel], template: str) -> Dict:

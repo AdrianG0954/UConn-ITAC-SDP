@@ -14,15 +14,19 @@ metadata = Base.metadata
 
 class JobStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
+    CLASSIFIED = 'classified'
     PARSING = 'parsing'
+    PARSED = 'parsed'
     COMPLETE = 'complete'
     FAILED = 'failed'
 
 # TODO: are created_by + year + company_code unique together?
+# TODO: updated is not correctly set (postgres doesnt support server_onupdate?)
 class Jobs(Base):
     __tablename__ = 'jobs'
 
     id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(TEXT, nullable=False)
     created_by: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Users.id), nullable=False)
     year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     company_code: Mapped[str] = mapped_column(TEXT, nullable=False)

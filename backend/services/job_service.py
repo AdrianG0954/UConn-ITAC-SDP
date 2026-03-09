@@ -14,6 +14,7 @@ from backend.endpoints.schemas import ClassifyPdfResponse, JobResponse, JobBillI
 from backend.models.bill_keywords import UtilityType
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
+from backend.repository.query_objects.delete_job import delete_job_query
 from backend.services.helpers import create_bill, update_job, get_image_object
 
 # Test UUIDs (replace with actual values in production)
@@ -23,7 +24,13 @@ class JobService:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def create_job_service(self, pdfs: list[dict], year: int, company_code: str) -> JobResponse:
+    async def create_job_service(
+        self, 
+        pdfs: List[Dict], 
+        name: str, 
+        year: int, 
+        company_code: str
+    ) -> JobResponse:
         """
         Runs OCR pipeline on the provided PDF files.
         Returns a JobResponse containing the classification results.
@@ -31,6 +38,7 @@ class JobService:
         # TODO: do we want to commit creations immediately?
         job_repo = JobRepository(self.db_session)
         job_id = await job_repo.create_job(
+            name=name,
             created_by=TEST_USER_ID,
             year=year,
             company_code=company_code,
@@ -53,7 +61,7 @@ class JobService:
 
         try:
             result = await self.process_job(image_ids, job_id)
-            status = JobStatusEnum.COMPLETE if not result.error else JobStatusEnum.FAILED
+            status = JobStatusEnum.CLASSIFIED if not result.error else JobStatusEnum.FAILED
             await update_job(self.db_session, job_id=job_id, status=status)
 
         except Exception as e:
@@ -199,6 +207,12 @@ class JobService:
         except Exception as e:
             print(f"Failed to retrieve jobs: {str(e)}")
             raise 
+    
+    async def delete_job(self, job_id: UUID) -> None:
+        """
+        Deletes a job and its associated data and images from S3.
+        """
+        await delete_job_query(self.db_session, job_id)
 
 def process_pdf_batch(pdf_metadata: Dict[UUID, Tuple[str, bytes]]) -> Dict[UUID, Dict[str, JobBillInfo] | str]:
     """

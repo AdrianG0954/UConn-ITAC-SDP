@@ -1,6 +1,7 @@
 from uuid import uuid4, UUID
-from typing import Optional
+from typing import Optional, List
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db_models.images import ImageObjects
@@ -37,3 +38,9 @@ class ImageObjectsRepository:
 
     async def get_image_object(self, image_id: UUID) -> Optional[ImageObjects]:
         return await self.db_session.get(ImageObjects, image_id)
+
+    async def get_images_from_job_id(self, job_id: UUID) -> List[ImageObjects]:
+        stmt = select(ImageObjects).where(ImageObjects.job_id == job_id)
+        result = await self.db_session.execute(stmt)
+        return list(result.scalars().all())
+    

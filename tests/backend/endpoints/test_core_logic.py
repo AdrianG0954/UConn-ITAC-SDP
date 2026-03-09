@@ -126,7 +126,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     (
                         "files",
@@ -154,7 +154,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
                 ]
@@ -175,7 +175,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("", BytesIO(mock_pdf_content), "application/pdf"))
                 ]
@@ -196,7 +196,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/json"))
                 ]
@@ -217,7 +217,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("File1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
@@ -239,7 +239,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
@@ -259,7 +259,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
@@ -282,7 +282,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
             )
             
@@ -306,7 +306,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/job",
-                data={"company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
             )
             

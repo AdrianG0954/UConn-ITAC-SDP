@@ -23,6 +23,7 @@ idempotency_map: Dict[str, asyncio.Task] = {}
 async def create_job(
     session: Annotated[AsyncSession, Depends(request_db_session)], 
     files: list[UploadFile], 
+    name: Annotated[str, Form()], 
     company_code: Annotated[str, Form()], 
     year: Annotated[int, Form()]
 ) -> JobResponse:
@@ -70,7 +71,7 @@ async def create_job(
         )
 
     try:
-        res = await JobService(session).create_job_service(file_metadata, year, company_code)
+        res = await JobService(session).create_job_service(file_metadata, name, year, company_code)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -97,6 +98,18 @@ async def get_jobs(
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
+@app.delete("/job/{job_id}", status_code=204)
+async def delete_job(session: Annotated[AsyncSession, Depends(request_db_session)], job_id: UUID) -> None:
+    """
+    Deletes a job and clears any associated data.
+    """
+    try:
+        await JobService(session).delete_job(job_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) 
+
 @app.post("/parse/{job_id}", response_model=ParseBillsResponse, status_code=207)
 async def parse_bills(
     session: Annotated[AsyncSession, Depends(request_db_session)], 
@@ -105,11 +118,7 @@ async def parse_bills(
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]
 ) -> ParseBillsResponse:
     """
-    Args:
-    - req (ParsedBillRequest): Request containing the PDF name and the IDs of the parsed bills to process for that PDF.
-    
-    Returns:
-    - ParseBillResponse: Response containing parsed data or error message. 
+    Parses the bills for a specific job.
 
     TODO:
     - check edge cases 
