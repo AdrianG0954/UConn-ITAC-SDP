@@ -1,20 +1,31 @@
 services:
   minio:
     image: minio/minio
-    restart: always
+    restart: on-failure
     ports:
       - "9000:9000"
       - "9001:9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
-    # volumes:
-    #   - ./minio_data:/data
     command: server /data --console-address ":9001"
+
+  createbuckets:
+    image: minio/mc
+    depends_on:
+      - minio
+    restart: on-failure
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      /usr/bin/mc alias set dockerminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY};
+      /usr/bin/mc mb --ignore-existing dockerminio/sdp13-test;
+      exit 0;
+      "
 
   database:
     image: postgres:18.1-alpine
-    restart: always
+    restart: on-failure
     ports:
       - "5432:5432"
     environment:
@@ -25,7 +36,7 @@ services:
     #   - sdp_test_db_data:/var/lib/postgresql # use defined volume 
 
   backend:
-    restart: always
+    restart: on-failure
     build:
       context: .
       dockerfile: Dockerfile

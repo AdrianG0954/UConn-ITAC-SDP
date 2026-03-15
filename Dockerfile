@@ -23,7 +23,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code (overwritten when volumes are provided)
 COPY . .
 
+RUN chmod +x entrypoint.sh
+
+ENTRYPOINT ["./entrypoint.sh"]
 # Expose the port
+
 EXPOSE 8080
 
 # Run the application (no --reload for production)
