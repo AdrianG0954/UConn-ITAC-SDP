@@ -99,8 +99,7 @@ def filter_request_data():
                         }
                     }       
             }
-        }
-}
+    }
 
 @pytest.fixture
 def user_id():
@@ -549,22 +548,26 @@ class TestGetJobs:
         user_id = "42349368-bdad-4a9b-8775-2039d3228c99"
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = [GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                                                         year=2026,
-                                                         company_code="CMP",
-                                                         status=JobStatusEnum.CLASSIFYING,
-                                                         created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
-                                                         updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
-                                                         ),
-                                        
-                                        GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
-                                                         year=2026,
-                                                         company_code="CMP2",
-                                                         status=JobStatusEnum.CLASSIFYING,
-                                                         created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
-                                                         updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
-                                                        )
-                                                         ]
+            mock_getJobs.return_value = [
+                GetJobsResponse(
+                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                    name="Test Job",
+                    year=2026,
+                    company_code="CMP",
+                    status=JobStatusEnum.CLASSIFYING,
+                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                ),
+                GetJobsResponse(
+                    job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
+                    name="Test Job 2",
+                    year=2026,
+                    company_code="CMP2",
+                    status=JobStatusEnum.CLASSIFYING,
+                    created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                )
+            ]
 
             response = client.get(f"/jobs/{user_id}")
             assert response.status_code==200
@@ -597,6 +600,7 @@ class TestGetJobs:
             mock_getJobs.return_value = [
                 GetJobsResponse(
                     job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                    name="Test Job",
                     year=2026,
                     company_code="CMP",
                     status=JobStatusEnum.COMPLETE,
@@ -623,19 +627,23 @@ class TestGetJobs:
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value [
-                GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                                year=2026,
-                                company_code="CMP",
-                                status=JobStatusEnum.CLASSIFYING,
-                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
-                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                GetJobsResponse(
+                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                    name="Test Job",
+                    year=2026,
+                    company_code="CMP",
+                    status=JobStatusEnum.CLASSIFYING,
+                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
                 ),
-                GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
-                                year=2027,
-                                company_code="CMP2",
-                                status=JobStatusEnum.CLASSIFYING,
-                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
-                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                GetJobsResponse(
+                    job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
+                    name="Test Job 2",
+                    year=2027,
+                    company_code="CMP2",
+                    status=JobStatusEnum.CLASSIFYING,
+                    created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
                 )
             ]
 
@@ -656,20 +664,24 @@ class TestGetJobs:
         """Test the service was called with the correct query parameters when all query parameters are used"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value [
-                GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                                year=2026,
-                                company_code="CMP",
-                                status=JobStatusEnum.CLASSIFYING,
-                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
-                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+            mock_getJobs.return_value = [
+                GetJobsResponse(
+                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
+                    name="Test Job",
+                    year=2026,
+                    company_code="CMP",
+                    status=JobStatusEnum.CLASSIFYING,
+                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
                 ),
-                GetJobsResponse(job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
-                                year=2027,
-                                company_code="CMP2",
-                                status=JobStatusEnum.CLASSIFYING,
-                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
-                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                GetJobsResponse(
+                    job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
+                    name="Test Job 2",
+                    year=2027,
+                    company_code="CMP2",
+                    status=JobStatusEnum.CLASSIFYING,
+                    created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                    updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
                 )
             ]
 

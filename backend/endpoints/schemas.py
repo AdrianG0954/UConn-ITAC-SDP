@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from pydantic import BaseModel, Field, RootModel, model_validator
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional, Tuple, List
 from enum import StrEnum
 from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.bills import BillStatusEnum
@@ -19,7 +19,7 @@ class BillType(BaseModel):
 
 class JobBillInfo(BaseModel):
     """Bill information with type and confidence"""
-    pages: tuple[int, int] = Field(description="Page split for the bill, as a tuple of (start_page, end_page)")
+    pages: Tuple[int, int] = Field(description="Page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: BillType = Field()
 
 class ClassifyPdfResponse(BaseModel):
@@ -38,11 +38,10 @@ class JobResponse(BaseModel):
 
 # Parse schemas
 
-# TODO: is this fine for the frontend?
 class ParseBillsRequest(BaseModel):
     """Request to parse pdfs from a job"""
     image_id: UUID = Field(description="ID of the image")
-    bill_ids: list[UUID] = Field(description="IDs of parsed bills to process")
+    bill_ids: List[UUID] = Field(description="IDs of parsed bills to process")
 
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
@@ -70,13 +69,13 @@ class ParseBillsResponse(BaseModel):
 class ConfirmClassifiedBillRequest(BaseModel):
     """Information about a bill to be confirmed"""
     bill_id: UUID = Field()
-    pages: tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
+    pages: Tuple[int, int] = Field(description="Confirmed page split for the bill, as a tuple of (start_page, end_page)")
     bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
 
 class ConfirmParsedBillRequest(BaseModel):
     """Information about a parsed bill to be confirmed"""
     bill_id: UUID = Field()
-    parsed_bill: dict = Field(description="Confirmed parsed bill data")
+    parsed_bill: Dict = Field(description="Confirmed parsed bill data")
 
 class AddBillRequest(BaseModel):
     """Request containing bill info to be added into the Bills table """
@@ -143,7 +142,7 @@ class GetJobsResponse(BaseModel):
 # get_bills response schema
 class GetBillsResponse(BaseModel):
     """ Response containing mapping of bill_ids to image_id """
-    data: dict[UUID, list[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
+    data: Dict[UUID, List[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
 
 # get_bill response schema
 class GetBillResponse(BaseModel):
@@ -153,4 +152,4 @@ class GetBillResponse(BaseModel):
     error_message: str = Field(default="", description="Error message if there is one")
     status: BillStatusEnum = Field(description="Status of bill")
     bill_type: UtilityType = Field(description = "Type of bill")
-    parsed_bill: dict = Field(default_factory=dict, description="Dictionary containing parsed bill info")
+    parsed_bill: Dict = Field(default_factory=dict, description="Dictionary containing parsed bill info")
