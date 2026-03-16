@@ -55,6 +55,16 @@ services:
       - .:/app # only use for development
     shm_size: '8gb'  
 
+  # Next.js frontend (Service for building Next.js app into a static frontend)
+  nextjs-frontend:
+    restart: on-failure
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
 # define named volumes (commenting out for testing)
 # volumes:
 #   sdp_test_db_data:

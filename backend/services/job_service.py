@@ -197,6 +197,7 @@ class JobService:
             return [
                 GetJobsResponse(
                     job_id=job.id,
+                    name=job.name,
                     year=job.year,
                     company_code=job.company_code,
                     status=job.status,

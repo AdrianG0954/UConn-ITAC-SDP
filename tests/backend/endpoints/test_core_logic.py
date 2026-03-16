@@ -83,15 +83,21 @@ def filter_request_data():
                             },
                             "kva": None
                         },
-                        "sales_tax": 174.55,
-                        "late_fees": None,
-                        "fixed_fees": 44,
-                        "other_charges": {
-                            "Balance Transfer Jan 10": 123466.9
+                        "kw": {
+                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
+                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
+                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
+                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
                         },
-                        "total_current_charges": 126540.34
-                    }
-                }
+                        "kva": None
+                        },
+                        "sales_tax": 1547.79,
+                        "late_fees": 1344.34,
+                        "fixed_fees": 270,
+                        "other_charges": None,
+                        "total_current_charges": 27416.73
+                        }
+                    }       
             }
         }
 }
@@ -538,8 +544,9 @@ class TestFilterEndpointHTTP:
             assert "detail" in response.json()
 
 class TestGetJobs:
-    def test_get_jobs_success(self, client, user_id):
+    def test_get_jobs_success(self, client):
         """Test /jobs/{user_id} endpoint returns list of jobs when user_id exists"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c99"
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value = [GetJobsResponse(job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
@@ -562,8 +569,9 @@ class TestGetJobs:
             response = client.get(f"/jobs/{user_id}")
             assert response.status_code==200
 
-    def test_get_jobs_user_id_failure(self, client, user_id):
+    def test_get_jobs_failure(self, client):
         """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
+        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             wrong_user_id = user_id.replace('0', '1')

@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  --uconnBlue: #000E2F;
+  --background: #ffffff;
+  --foreground: #f3f4f6;
+  --darker_foregrund: #DCE0E2;
+  --text_color: #000000;
+
+  --font-geist-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-geist-sans: "Geist", "Geist Fallback";
+
+  /* Default font variables for general use */
+  --default-font-family: var(--font-geist-sans);
+  --default-mono-font-family: var(--font-geist-mono);
+}
+
+@theme inline {
+  --color-darker_foregrund: var(--darker_foregrund);
+  --color-text_color: var(--text_color);
+
+  --color-uconnBlue: var(--uconnBlue);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    min-width: 1366px;
+    min-height: 766px;
+    height: 100vh;
+
+  --uconnBlue: #000E2F;
+  --background: #ffffff;
+  --foreground: #f3f4f6;
+  --darker_foregrund: #DCE0E2;
+  --text_color: #000000;
+
+  --font-geist-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-geist-sans: "Geist", "Geist Fallback";
+
+  /* Default font variables for general use */
+  --default-font-family: var(--font-geist-sans);
+  --default-mono-font-family: var(--font-geist-mono);
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  height: 100%;
+}
+
+
+.headerShadow {
+  box-shadow: rgba(0, 0, 0, 0.4) 0px 2px 4px, rgba(0, 0, 0, 0.3) 0px 7px 13px -3px, rgba(0, 0, 0, 0.2) 0px -3px 0px inset;
+}
+
+.smallCardShadow {
+box-shadow: rgba(0, 0, 0, 0.19) 0px 10px 20px, rgba(0, 0, 0, 0.23) 0px 6px 6px;
+}
+
+h2 {
+  font-family: var(--default-mono-font-family);
+}

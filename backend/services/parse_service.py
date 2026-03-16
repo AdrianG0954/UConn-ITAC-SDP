@@ -72,9 +72,13 @@ class ParseService:
                         retryable=True,
                         bills={}
                     ) 
-        # Handle event all fetches failed
+
         if not pdf_metadata:
-            return ParseBillsResponse(data=data)
+            return ParseBillsResponse(
+                job_id=job_id,
+                data=data
+            )
+
 
         # Grab text from PDFs
         event_loop = asyncio.get_event_loop()
@@ -83,10 +87,12 @@ class ParseService:
         # Send parsing requests to external API
         resp = await self.parse_pdfs(job_id, pages_text)
 
-        # add any errors from fetching
-        resp.data.update(data) 
 
-        return resp 
+        return ParseBillsResponse(
+            job_id=job_id,
+            data=resp.data
+        )
+    
 
     async def parse_pdfs(self, job_id: UUID, pdf_text: Dict[UUID, Dict[UUID, Tuple]]) -> ParseBillsResponse:
         """

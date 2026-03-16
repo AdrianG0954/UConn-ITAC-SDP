@@ -62,6 +62,7 @@ class ParsePdfResult(BaseModel):
 
 class ParseBillsResponse(BaseModel):
     """Response containing parsed bill data and errors (if any)"""
+    job_id: Optional[UUID] = Field(default=None, description="ID of the created job, if creation was successful")
     data: Dict[UUID, ParsePdfResult] = Field(default_factory=dict, description="Map of image_id -> Bill_id -> ParsedBillData")
 
 # Bill schemas
@@ -109,6 +110,7 @@ class SortDirection(StrEnum):
 class SortByOptions(StrEnum):
     """ Possible values for SortByOptions query parameter"""
     year = "year"
+    job_name = "name"
     company_code = "company_code"
     created_at = "created_at"
     updated_at = "updated_at"
@@ -131,6 +133,7 @@ class GetJobsQueryParams(BaseModel):
 class GetJobsResponse(BaseModel):
     """ Reponse containg information for each job from jobs table"""
     job_id: UUID = Field(description="ID of job")
+    name: str = Field(description="Name of job")
     year: int = Field(description="Year all bills will belong to")
     company_code: str = Field(description="Code to distinguish company")
     status: JobStatusEnum = Field(description="Status of job")
