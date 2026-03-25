@@ -8,8 +8,6 @@ from backend.db_models.bills import BillStatusEnum
 from backend.models.bill_keywords import UtilityType
 from datetime import datetime
 
-# TODO: omit none fields 
-
 # Job creation schemas
 
 class BillType(BaseModel):
@@ -25,16 +23,21 @@ class JobBillInfo(BaseModel):
 class ClassifyPdfResponse(BaseModel):
     """Response for a single PDF classification result"""
     error: bool = Field(default=False)
-    error_message: str = Field(default="")
-    retryable: bool = Field(default=False)
-    info: Dict[UUID, JobBillInfo] = Field(default_factory=dict, description="Map of Bill_ID -> BillInfo, only present when error=False")
+    error_message: Optional[str] = Field(default=None)
+    info: Dict[UUID, JobBillInfo] = Field(default_factory=dict, description="Map of Bill_ID -> BillInfo")
 
 class JobResponse(BaseModel):
     """Response for creating a job"""
     data: Dict[UUID, ClassifyPdfResponse] = Field(description="Map of Image_ID -> ClassifyPdfResponse")
     job_id: Optional[UUID] = Field(default=None, description="ID of the created job, if creation was successful")
     error: bool = Field(default=False)
-    error_message: str = Field(default="")
+    error_message: Optional[str] = Field(default=None)
+
+class RetryJobResponse(BaseModel):
+    """Response for retrying a job"""
+    data: Dict[UUID, ClassifyPdfResponse] = Field(description="Map of Image_ID -> ClassifyPdfResponse for retried images")
+    error: bool = Field(default=False)
+    error_message: Optional[str] = Field(default=None)
 
 # Parse schemas
 
@@ -46,8 +49,7 @@ class ParseBillsRequest(BaseModel):
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
     error: bool = Field(default=False)
-    error_message: str = Field(default="")
-    retryable: bool = Field(default=False)
+    error_message: Optional[str] = Field(default=None)
     bill_type: Optional[str] = Field(default=None, description="e.g. 'electric', 'water', etc.")
     page_splits: Optional[Tuple[int, int]] = Field(default=None, description="Page splits for the bill, as a tuple of (start_page, end_page)")
     parsed_bill: Dict[str, Any] = Field(default_factory=dict)
@@ -55,13 +57,12 @@ class ParsedBillData(BaseModel):
 class ParsePdfResult(BaseModel):
     """Response containing parsed bill data and errors (if any)"""
     error: bool = Field(default=False)
-    error_message: str = Field(default="")
-    retryable: bool = Field(default=False)
+    error_message: Optional[str] = Field(default=None)
     bills: Dict[UUID, ParsedBillData] = Field(default_factory=dict)
 
 class ParseBillsResponse(BaseModel):
     """Response containing parsed bill data and errors (if any)"""
-    job_id: Optional[UUID] = Field(default=None, description="ID of the created job, if creation was successful")
+    job_id: Optional[UUID] = Field(default=None, description="ID of the job")
     data: Dict[UUID, ParsePdfResult] = Field(default_factory=dict, description="Map of image_id -> Bill_id -> ParsedBillData")
 
 # Bill schemas

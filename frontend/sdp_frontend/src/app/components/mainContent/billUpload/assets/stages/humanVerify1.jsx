@@ -27,7 +27,7 @@ export default function HumanVerify1({data, setPopUpView, api, responseParsed}) 
           }));
 
 
-          url = `/parse/${jobId}`;
+          url = `/jobs/${jobId}/parse`;
 
           const responseParsedData = await api.post(
             url, 

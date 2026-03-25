@@ -19,7 +19,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
         }));
 
 
-        url = `/parse/${jobId}`;
+        url = `/jobs/${jobId}/parse`;
 
         const responseParsedData = await api.post(
           url, 
@@ -44,7 +44,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
     try {
         setPopUpView("loading");   // show loading BEFORE request
 
-        let url = `/job/${jobId}`;
+        let url = `/jobs/${jobId}`;
         
         const response = await api.delete(url);
 

@@ -17,9 +17,6 @@ class BillService:
     async def confirm_bills_service(self, job_id: UUID, req: Union[List[ConfirmClassifiedBillRequest], List[ConfirmParsedBillRequest]]):
         """
         Update parsed bills with confirmed bill type and splits, or confirmed parsed data.
-
-        Args:
-            req: List of ConfirmClassifiedBillRequest (for classification) or ConfirmParsedBillRequest (for parsed data)
         """
         to_confirm: List[Dict] = []
         for bill_data in req:
@@ -60,12 +57,6 @@ class BillService:
     async def retrieve_bills_service(self, job_id: UUID)-> GetBillsResponse:
         """
         Gets all parsed_bill's id's and status's pertaining to a specific Job using ParsedBillsRepository
-
-        Args:
-            - job_id: UUID of job
-
-        Returns:
-            - GetBillsResponse: A list of all parsed_bill ids grouped by image_id
         """
         try:
             parsed_bills_repo = BillsRepository(self.db_session)
@@ -87,11 +78,7 @@ class BillService:
 
     async def retrieve_bill_service(self, bill_id: UUID) -> GetBillResponse:
         """
-        Args:
-        - bill_id (UUID): Specific Job UUID 
-
-        Returns:
-        - GetBillResponse: Grabs information from the specific bill
+        Gets a specfic bill from the bills table.
         """
         try:
             bill_repo = BillsRepository(self.db_session)
@@ -118,12 +105,6 @@ class BillService:
     async def add_bill_service(self, req: AddBillRequest) -> UUID:
         """
         Add a bill to bills table
-
-         Args:
-         - AddBillRequest: Information to create Bills object
-
-         Returns:
-         - UUID: Bill ID
         """
         job_id = req.job_id 
         image_id = req.image_id 
@@ -153,9 +134,6 @@ class BillService:
     async def delete_bill_service(self, bill_id: UUID) -> None:
         """
         Remove a bill with bill_id from bills table
-
-        Args:
-        - bill_id (UUID): The specific bill's id
         """
         try:
             bills_repo = BillsRepository(self.db_session)

@@ -30,12 +30,6 @@ class ParseService:
     async def parse(self, job_id: UUID, parse_requests: List[ParseBillsRequest]) -> ParseBillsResponse:
         """
         Service to prepare and process bill parsing requests
-        
-        Args:
-            jobs: List of ParseBillsRequest containing the PDF name and the IDs of the parsed bills to process for that PDF.
-
-        Returns:
-            ParseBillsResponse: Response containing the parsed bill data or error messages.
         """
         data: Dict[UUID, ParsePdfResult] = {}
         pdf_metadata: Dict[UUID, Tuple[bytes, List[Bills]]] = {} 
@@ -69,8 +63,6 @@ class ParseService:
                     data[parse_request.image_id] = ParsePdfResult(
                         error=True,
                         error_message=err,
-                        retryable=True,
-                        bills={}
                     ) 
 
         if not pdf_metadata:
@@ -96,14 +88,7 @@ class ParseService:
 
     async def parse_pdfs(self, job_id: UUID, pdf_text: Dict[UUID, Dict[UUID, Tuple]]) -> ParseBillsResponse:
         """
-        Sends PDF parsing requests for the specified jobs. (to open ai api)
-
-        Args:
-        - job_id (UUID): The ID of the job being processed.
-        - pdf_text (Dict[str, Dict[str, str]]): A dictionary mapping Image ids to their bill IDs and extracted text.
-
-        Returns:
-        - ParseBillsResponse: The response containing the results of the parsing requests.
+        Sends PDF parsing requests for the specified jobs. (to OpenAI API)
         """
         # to add when we have as-we-go updates
         # create a short-lived session to update job status
@@ -134,7 +119,6 @@ class ParseService:
 
                     return (image_id, bill_id, ParsedBillData(
                         error=False,
-                        retryable=False,
                         bill_type=bill_type_enum,
                         page_splits=page_split,
                         parsed_bill=res
@@ -150,7 +134,6 @@ class ParseService:
                     return (image_id, bill_id, ParsedBillData(
                         error=True,
                         error_message=str(e),
-                        retryable=True,
                         page_splits=page_split,
                         bill_type=bill_type_enum
                     ))
@@ -180,14 +163,6 @@ class ParseService:
     async def parse_bill(self, text: str, bill_schema: Type[BaseModel], template: str) -> Dict:
         """
         Sends request to OpenAI to parse bill depending on Bill type.
-
-        Args:
-            text: extracted text from bill
-            bill_schema: BaseModel schema for bill type
-            template: prompt template for bill type
-
-        Returns:
-            parsed bill data as per schema
         """ 
         result = await get_openai_client().responses.parse(
             model=MODEL,
@@ -212,13 +187,7 @@ class ParseService:
 def process_pdf_pages(pdf_metadata: Dict[UUID, Tuple[bytes, List[Bills]]]) -> Dict[UUID, Dict[UUID, Tuple]]:
         """
         Processes PDFs based on their splits (runs in a child process)
-
-        Args:
-            pdf_metadata (Dict[str, Tuple[bytes, List[Bills]]]): A dictionary mapping PDF names to their byte content and parsed bill entries.
-            NOTE: entries are sorted by their splits.
-
-        Returns:
-            Dict[UUID, Dict[UUID, str]]: A dictionary mapping image IDs to their bill IDs and extracted text.
+        NOTE: entries are sorted by their splits.
         """
         res: Dict[UUID, Dict[UUID, Tuple]] = defaultdict(dict)
         for image_id, (pdf_bytes, entries) in pdf_metadata.items():

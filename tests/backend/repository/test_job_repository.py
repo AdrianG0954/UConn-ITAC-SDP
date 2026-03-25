@@ -1,134 +1,147 @@
-"""Tests for JobRepository"""
+"""
+Async integration tests for backend/repository/job_repository.py
+Uses shared db_session from tests.backend.conftest.
+Run with: pytest tests/backend/repository/test_job_repository.py -v
+"""
+
 import pytest
 
 from backend.db_models.jobs import JobStatusEnum
 from backend.repository.job_repository import JobRepository
-from tests.backend.conftest import TEST_USER, NON_EXISTING_ID
+from tests.backend.conftest import NON_EXISTING_ID, TEST_USER
 
 
 @pytest.mark.asyncio
-async def test_create_job(db_session):
-    """Test job creation with valid and invalid users"""
-    repo = JobRepository(db_session)
-    
-    # Test successful job creation
-    job_id = await repo.create_job(
-        name="test_job",
-        created_by=TEST_USER,
-        year=2024,
-        company_code="TEST",
-        status=JobStatusEnum.CLASSIFYING
-    )
-    assert job_id is not None
-    
-    job = await repo.get_job(job_id)
-    assert job is not None
-    assert job.id == job_id
-    assert job.name == "test_job"
-    assert job.created_by == TEST_USER
-    assert job.year == 2024
-    assert job.company_code == "TEST"
-    assert job.status == JobStatusEnum.CLASSIFYING
+class TestJobRepositoryCreate:
+    async def test_persists_job_and_loads_fields(self, db_session):
+        repo = JobRepository(db_session)
 
-    # Test job creation with non-existing user
-    with pytest.raises(Exception):
         job_id = await repo.create_job(
             name="test_job",
-            created_by=NON_EXISTING_ID,
+            created_by=TEST_USER,
             year=2024,
-            company_code="32112",
-            status=JobStatusEnum.CLASSIFYING
+            company_code="TEST",
+            status=JobStatusEnum.CLASSIFYING,
         )
-        # flush to raise exception (if any)
+        assert job_id is not None
+
+        job = await repo.get_job(job_id)
+        assert job is not None
+        assert job.id == job_id
+        assert job.name == "test_job"
+        assert job.created_by == TEST_USER
+        assert job.year == 2024
+        assert job.company_code == "TEST"
+        assert job.status == JobStatusEnum.CLASSIFYING
+
+    async def test_raises_when_created_by_invalid(self, db_session):
+        repo = JobRepository(db_session)
+
+        with pytest.raises(Exception):
+            await repo.create_job(
+                name="test_job",
+                created_by=NON_EXISTING_ID,
+                year=2024,
+                company_code="32112",
+                status=JobStatusEnum.CLASSIFYING,
+            )
+            await db_session.flush()
+
+
+@pytest.mark.asyncio
+class TestJobRepositoryUpdate:
+    async def test_updates_fields(self, db_session):
+        repo = JobRepository(db_session)
+
+        job_id = await repo.create_job(
+            name="test_job",
+            created_by=TEST_USER,
+            year=2024,
+            company_code="TEST",
+            status=JobStatusEnum.CLASSIFYING,
+        )
         await db_session.flush()
 
+        updated = await repo.update_job(
+            job_id,
+            name="test_job_updated",
+            status=JobStatusEnum.COMPLETE,
+            year=2025,
+            company_code="TEST_UPDATED",
+        )
+        assert updated is not None
 
-@pytest.mark.asyncio
-async def test_update_job(db_session):
-    repo = JobRepository(db_session)
+        updated_job = await repo.get_job(job_id)
+        assert updated_job is not None
+        assert updated_job.id == job_id
+        assert updated_job.name == "test_job_updated"
+        assert updated_job.created_by == TEST_USER
+        assert updated_job.year == 2025
+        assert updated_job.company_code == "TEST_UPDATED"
+        assert updated_job.status == JobStatusEnum.COMPLETE
 
-    # Create a job to update
-    job_id = await repo.create_job(
-        name="test_job",
-        created_by=TEST_USER,
-        year=2024,
-        company_code="TEST",
-        status=JobStatusEnum.CLASSIFYING
-    )
-    await db_session.flush()
+    async def test_returns_none_for_missing_job_id(self, db_session):
+        repo = JobRepository(db_session)
 
-    updated = await repo.update_job(job_id, name="test_job_updated", status=JobStatusEnum.COMPLETE, year=2025, company_code="TEST_UPDATED")
-    assert updated is not None
-
-    # fetch updated job
-    updated_job = await repo.get_job(job_id)
-    assert updated_job is not None
-    assert updated_job.id == job_id
-    assert updated_job.name == "test_job_updated"
-    assert updated_job.created_by == TEST_USER
-    assert updated_job.year == 2025
-    assert updated_job.company_code == "TEST_UPDATED"
-    assert updated_job.status == JobStatusEnum.COMPLETE
-
-    # Test updating with non-existing job
-    updated = await repo.update_job(
-        job_id=NON_EXISTING_ID,
-        status=JobStatusEnum.COMPLETE,
-        year=2025,
-        company_code="TEST_UPDATED"
-    )
-    assert updated is None
+        updated = await repo.update_job(
+            job_id=NON_EXISTING_ID,
+            status=JobStatusEnum.COMPLETE,
+            year=2025,
+            company_code="TEST_UPDATED",
+        )
+        assert updated is None
 
 
 @pytest.mark.asyncio
-async def test_delete_job(db_session):
-    repo = JobRepository(db_session)
+class TestJobRepositoryDelete:
+    async def test_deletes_existing_job(self, db_session):
+        repo = JobRepository(db_session)
 
-    # Create a job to delete
-    job_id = await repo.create_job(
-        name="test_job",
-        created_by=TEST_USER,
-        year=2024,
-        company_code="TEST",
-        status=JobStatusEnum.CLASSIFYING
-    )
-    await db_session.flush()
+        job_id = await repo.create_job(
+            name="test_job",
+            created_by=TEST_USER,
+            year=2024,
+            company_code="TEST",
+            status=JobStatusEnum.CLASSIFYING,
+        )
+        await db_session.flush()
 
-    await repo.delete_job(job_id)
+        await repo.delete_job(job_id)
 
-    # Verify job is deleted
-    deleted_job = await repo.get_job(job_id)
-    assert deleted_job is None
+        deleted_job = await repo.get_job(job_id)
+        assert deleted_job is None
 
-    # Test deleting non-existing job (should not raise exception)
-    await repo.delete_job(NON_EXISTING_ID)
-    assert True # If we reach this point without exception, the test passes
+    async def test_delete_missing_job_does_not_raise(self, db_session):
+        repo = JobRepository(db_session)
+
+        await repo.delete_job(NON_EXISTING_ID)
 
 
 @pytest.mark.asyncio
-async def test_get_job(db_session):
-    repo = JobRepository(db_session)
+class TestJobRepositoryGet:
+    async def test_returns_row_for_existing_job(self, db_session):
+        repo = JobRepository(db_session)
 
-    # Create a job to retrieve
-    job_id = await repo.create_job(
-        name="test_job",
-        created_by=TEST_USER,
-        year=2024,
-        company_code="TEST",
-        status=JobStatusEnum.CLASSIFYING
-    )
-    await db_session.flush()
+        job_id = await repo.create_job(
+            name="test_job",
+            created_by=TEST_USER,
+            year=2024,
+            company_code="TEST",
+            status=JobStatusEnum.CLASSIFYING,
+        )
+        await db_session.flush()
 
-    # Test retrieving the job
-    job = await repo.get_job(job_id)
-    assert job is not None
-    assert job.id == job_id
-    assert job.name == "test_job"
-    assert job.created_by == TEST_USER
-    assert job.year == 2024
-    assert job.company_code == "TEST"
-    assert job.status == JobStatusEnum.CLASSIFYING
+        job = await repo.get_job(job_id)
+        assert job is not None
+        assert job.id == job_id
+        assert job.name == "test_job"
+        assert job.created_by == TEST_USER
+        assert job.year == 2024
+        assert job.company_code == "TEST"
+        assert job.status == JobStatusEnum.CLASSIFYING
 
-    # Test retrieving a non-existing job
-    job = await repo.get_job(NON_EXISTING_ID)
-    assert job is None
+    async def test_returns_none_for_missing_job(self, db_session):
+        repo = JobRepository(db_session)
+
+        job = await repo.get_job(NON_EXISTING_ID)
+        assert job is None

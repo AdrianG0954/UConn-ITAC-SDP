@@ -30,7 +30,7 @@ async function createJobFromUploadedFiles(companyCode, year, uploadedPDFFiles, j
   formData.append("year", year);
   formData.append("name", jobName);
 
-  const response = await fetch(`${api.baseUrl}/job`, {
+  const response = await fetch(`${api.baseUrl}/jobs`, {
     method: "POST",
     body: formData,
   });

@@ -24,8 +24,6 @@ async def create_bill(
     ) -> UUID:
     """
     Creates a new parsed bill entry with the given parameters.
-
-    TODO: should we follow the other functions pattern?
     """
     bill_id = await BillsRepository(db_session).create_bill(
         job_id=job_id,

@@ -43,4 +43,8 @@ class ImageObjectsRepository:
         stmt = select(ImageObjects).where(ImageObjects.job_id == job_id)
         result = await self.db_session.execute(stmt)
         return list(result.scalars().all())
-    
+
+    async def get_images(self, image_ids: List[UUID]) -> List[ImageObjects]:
+        stmt = select(ImageObjects).where(ImageObjects.id.in_(image_ids))
+        result = await self.db_session.execute(stmt)
+        return list(result.scalars().all())

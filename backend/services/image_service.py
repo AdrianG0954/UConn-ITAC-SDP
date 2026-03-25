@@ -14,12 +14,6 @@ class ImageService:
     async def retrieve_image_service(self, image_id: UUID) -> Tuple[str, bytes]:
         """
         Retrieves a pdf from object storage
-
-        Args:
-        - image_id (UUID): Specific image
-        
-        Returns
-        - tuple[str, bytes]: A tuple containing the name of the pdf and the pdf contents in bytes
         """
         async with get_s3_client() as s3_client: 
             try:                

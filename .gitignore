@@ -178,7 +178,4 @@ cython_debug/
 
 # Miscellaneous
 .DS_Store
-
-.localstack_infrastructure/localstack/
-.localstack_infrastructure/localstack_pro/
 .minio_data/
