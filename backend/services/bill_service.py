@@ -45,7 +45,7 @@ class BillService:
 
             bills = await repo.get_bills(job_id=job_id, bill_ids=[bill_data["bill_id"] for bill_data in confirmations])
             if len(bills) != len(confirmations):
-                raise ValueError("One or more parsed bills not found.")
+                raise ValueError("One or more bills to confirm not found.")
             
             await repo.confirm_bills(job_id=job_id, confirmations=confirmations)
             await self.db_session.flush() # flush to raise any potential errors
@@ -85,16 +85,12 @@ class BillService:
             bill_info = await bill_repo.get_bill(bill_id)
             if bill_info is None:
                 raise ValueError(f"Bill ID {bill_id} not found")
-            if not bill_info.error_message:
-                bill_info.error_message = "" 
-            if not bill_info.parsed_bill:
-                bill_info.parsed_bill = {}
             
             return GetBillResponse(
                 page_start=bill_info.page_start, 
                 page_end=bill_info.page_end,
-                error_message=bill_info.error_message, 
-                parsed_bill=bill_info.parsed_bill,
+                error_message=bill_info.error_message or "", 
+                parsed_bill=bill_info.parsed_bill or {},
                 status=bill_info.status, 
                 bill_type=bill_info.bill_type_enum
             )

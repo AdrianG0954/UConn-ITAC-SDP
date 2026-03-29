@@ -3,7 +3,7 @@ from asyncio import TaskGroup
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import get_s3_client, get_bucket_name
+from backend.config import get_async_s3_client, get_bucket_name
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 
@@ -27,18 +27,16 @@ async def delete_job_query(db_session: AsyncSession, job_id: UUID) -> None:
             raise Exception(f"Failed to delete image with key {object_key} from S3: {str(e)}")
 
     try:
-        # delete job (which also deletes image entries and bill entries)
-        await job_repo.delete_job(job_id) 
-    except Exception as e:
-        print(f"Failed to delete job {job_id} from database: {str(e)}")
-        raise Exception(f"Failed to delete job {job_id}: {str(e)}")
-
-    try:
-        async with get_s3_client() as s3_client:
+        async with get_async_s3_client() as s3_client:
             # Concurrently delete images from S3
             async with TaskGroup() as tg:
                 for image in images:
                     tg.create_task(delete_images(image.object_key, s3_client))
     except Exception as e:
-        # TODO logging (silent error)
-        print(f"Error occurred while deleting images from S3: {str(e)}")
+        raise Exception(f"Error occurred while deleting images from S3: {str(e)}")
+
+    try:
+        # delete job (which also deletes image entries and bill entries)
+        await job_repo.delete_job(job_id) 
+    except Exception as e:
+        raise Exception(f"Failed to delete job {job_id} from database: {str(e)}")

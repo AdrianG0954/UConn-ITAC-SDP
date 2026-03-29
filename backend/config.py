@@ -5,22 +5,35 @@ from openai import AsyncOpenAI
 from paddleocr import PaddleOCR
 from concurrent.futures import ProcessPoolExecutor
 import aioboto3
+import boto3
 
 load_dotenv()
 
-max_workers = os.cpu_count() or 4
+# OCR happens inside tasks executed by this process pool.
+# To avoid multi-worker OCR memory spikes (especially when moved to GPU later),
+# keep the pool size conservative.
+max_workers = int(os.getenv("PROCESS_POOL_MAX_WORKERS", "2"))
 _process_pool_executor = ProcessPoolExecutor(max_workers=max_workers)
 
-# Initialize Boto3 S3 client
-_s3_session = aioboto3.Session()
+# Reuse one aioboto3 session to avoid per-call session creation overhead.
+_async_s3_session = aioboto3.Session()
 
 # Lazy loading - clients are initialized only when first accessed
 _openai_client = None
 _batch_openai_client = None
 _ocr_client = None
 
-def get_s3_client():
-    return _s3_session.client(
+def get_async_s3_client():
+    return _async_s3_session.client(
+        "s3",
+        endpoint_url=os.getenv("MINIO_ENDPOINT"),
+        region_name="us-east-1",
+        aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
+        aws_secret_access_key=os.getenv("MINIO_SECRET_KEY")
+    )
+
+def get_sync_s3_client():
+    return boto3.client(
         "s3",
         endpoint_url=os.getenv("MINIO_ENDPOINT"),
         region_name="us-east-1",

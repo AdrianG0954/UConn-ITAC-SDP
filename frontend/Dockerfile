@@ -1,10 +1,12 @@
-# Use Node 18 LTS
+# Use Node 20 LTS
 FROM node:20
 
 WORKDIR /app
 
+# Copies curr directory (frontend) to container
 COPY . .
 
+# Set working directory for frontend
 WORKDIR /app/sdp_frontend
 
 RUN npm install

@@ -134,7 +134,7 @@ def gather_truth(truthPath: str, includeTypes: list) -> defaultdict:
             if name.endswith(".pdf"):
                 pdfName = name
                 currPdf = os.path.join(root, name)
-                doc = pymupdf.open(currPdf)
+                # with pymupdf.open(currPdf) as doc:
                 # TODO: update 
                 # finalText = extract_pdf_text(doc=doc)
             elif name.endswith(".json"):
@@ -154,7 +154,7 @@ def gather_truth(truthPath: str, includeTypes: list) -> defaultdict:
 
     return groundTruth
 
-def measure_accuracy_parse_bill(text, bill_schema, template):
+async def measure_accuracy_parse_bill(text, bill_schema, template):
     """
     Sends request to OpenAI to parse bill depending on Bill type.
 
@@ -170,7 +170,7 @@ def measure_accuracy_parse_bill(text, bill_schema, template):
         - error handling for OpenAI request failures
     """
     start_time = time.time()
-    result = get_openai_client().responses.parse(
+    result = await get_openai_client().responses.parse(
         model=MODEL,
         input=[
             {"role": "system", "content": template},
@@ -190,7 +190,7 @@ def measure_accuracy_parse_bill(text, bill_schema, template):
         result.usage.output_tokens, # type: ignore
     )
 
-def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5) -> tuple:
+async def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5) -> tuple:
     """
     Runs parsing experiments on bills multiple times to gather accuracy data.
 
@@ -214,7 +214,7 @@ def run_accuracy_experiment(groundTruth: defaultdict, number_of_runs: int = 5) -
 
             for run in range(number_of_runs):
                 try:
-                    parsedBill, totalTime, inputTokens, outputTokens = measure_accuracy_parse_bill(text, schema, template)
+                    parsedBill, totalTime, inputTokens, outputTokens = await measure_accuracy_parse_bill(text, schema, template)
 
                     curr_latency += totalTime
                     parsedBills[billType][pdf_name].append(parsedBill)
@@ -467,6 +467,6 @@ if __name__ == "__main__":
     includeTypes = ["Electric", "Water", "Gas"]
     ground_truth = gather_truth(truth_path, includeTypes)
 
-    parsed_bills, latency_data, token_data = run_accuracy_experiment(ground_truth, number_of_runs=5)
+    # parsed_bills, latency_data, token_data = run_accuracy_experiment(ground_truth, number_of_runs=5)
     
-    graph_accuracy_by_bill_type(ground_truth, parsed_bills, latency_data, token_data)
+    # graph_accuracy_by_bill_type(ground_truth, parsed_bills, latency_data, token_data)

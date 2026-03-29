@@ -5,35 +5,68 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
+    env_file:
+      - .env
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
     command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "${MINIO_ENDPOINT}/minio/health/live"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   createbuckets:
     image: minio/mc
-    depends_on:
-      - minio
     restart: on-failure
+    env_file:
+      - .env
     entrypoint: >
       /bin/sh -c "
       sleep 5;
-      /usr/bin/mc alias set dockerminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY};
+      /usr/bin/mc alias set dockerminio ${MINIO_ENDPOINT} ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY};
       /usr/bin/mc mb --ignore-existing dockerminio/sdp13-test;
       exit 0;
       "
+    depends_on:
+      minio:
+        condition: service_healthy
 
   database:
     image: postgres:18.1-alpine
     restart: on-failure
     ports:
       - "5432:5432"
+    env_file:
+      - .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-    # volumes: 
-    #   - sdp_test_db_data:/var/lib/postgresql # use defined volume 
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 1m30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    # volumes:
+    #   - sdp_test_db_data:/var/lib/postgresql # use defined volume
+
+  redis:
+    image: redis:7-alpine
+    restart: on-failure
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1m30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    # volumes:
+    #   - redis_data:/data
 
   backend:
     restart: on-failure
@@ -42,18 +75,24 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:8080"
-    environment:
-      MINIO_ENDPOINT: ${MINIO_ENDPOINT}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      DATABASE_URL: ${DATABASE_URL}
-      API_KEY: ${API_KEY}
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 1m30s
+      timeout: 5s
+      retries: 5 # 10 due to live code changes
+      start_period: 15s
     depends_on:
-      - minio
-      - database
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     volumes:
       - .:/app # only use for development
-    shm_size: '8gb'  
+    shm_size: "8gb"
 
   # Next.js frontend (Service for building Next.js app into a static frontend)
   nextjs-frontend:
@@ -63,7 +102,8 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 # define named volumes (commenting out for testing)
 # volumes:

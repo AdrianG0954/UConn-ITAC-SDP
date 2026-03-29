@@ -149,33 +149,34 @@ class TestFindBillDate:
     def test_statement_date_keyword(self):
         """Test 'statement date' keyword"""
         result = find_bill_date("statement date: 01/15/2023 ignore me")
-        assert result == datetime(2023, 1, 15)
+        assert result == datetime.date(datetime(2023, 1, 15, 0, 0))
     
     def test_billing_date_keyword(self):
         """Test 'billing date' keyword"""
         result = find_bill_date("billing date:  12-31-2022 ")
-        assert result == datetime(2022, 12, 31)
+        assert result == datetime.date(datetime(2022, 12, 31, 0, 0))
     
     def test_invoice_date_keyword(self):
         """Test 'invoice date' keyword"""
         result = find_bill_date("invoice date: 3/5/21 $100.20")
-        assert result == datetime(2021, 3, 5)
+        assert result == datetime.date(datetime(2021, 3, 5, 0, 0))
     
     def test_bill_date_keyword(self):
         """Test 'bill date' keyword"""
         result = find_bill_date("bill date 07-04-2020 ")
-        assert result == datetime(2020, 7, 4)
+        assert result == datetime.date(datetime(2020, 7, 4, 0, 0))
     
     def test_date_of_statement_keyword(self):
         """Test 'date of statement' keyword"""
         result = find_bill_date("date of statement  01-15-2023")
-        assert result == datetime(2023, 1, 15)
+        assert result == datetime.date(datetime(2023, 1, 15, 0, 0))
     
     def test_date_of_invoice_keyword(self):
         """Test 'date of invoice' keyword"""
         result = find_bill_date("date of invoice: 12/31/2022")
-        assert result == datetime(2022, 12, 31)
-    
+        assert result == datetime.date(datetime(2022, 12, 31, 0, 0))
+
     def test_no_match_returns_none(self):
         """Test that text without dates returns None"""
         assert find_bill_date("no date here") is None
+        assert find_bill_date("date of statement: 13/31/2022") is None

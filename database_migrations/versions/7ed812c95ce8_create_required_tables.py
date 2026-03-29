@@ -26,7 +26,7 @@ def upgrade() -> None:
     sa.Column('email', sa.TEXT(), nullable=False),
     sa.Column('password_hash', sa.TEXT(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), server_onupdate=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
@@ -38,7 +38,7 @@ def upgrade() -> None:
     sa.Column('company_code', sa.TEXT(), nullable=False),
     sa.Column('status', sa.Enum('CLASSIFYING', 'CLASSIFIED', 'PARSING', 'PARSED', 'COMPLETE', 'FAILED', name='jobstatusenum'), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), server_onupdate=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -65,12 +65,27 @@ def upgrade() -> None:
     sa.Column('status', sa.Enum('CLASSIFYING', 'AWAITING_CONFIRMATION', 'CONFIRMED', 'PARSING', 'COMPLETE', 'FAILED', name='billstatusenum'), nullable=False),
     sa.Column('error_message', sa.TEXT(), nullable=True),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), server_onupdate=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('parsed_bill', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('model', sa.TEXT(), nullable=False),
     sa.ForeignKeyConstraint(['image_id'], ['image_objects.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['job_id'], ['jobs.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
+    )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION update_updated_at()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            NEW.updated_at = NOW();
+            RETURN NEW;
+        END;
+        $$
+        LANGUAGE plpgsql;
+        CREATE TRIGGER update_bills_updated_at BEFORE UPDATE ON bills FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+        CREATE TRIGGER update_jobs_updated_at BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+        CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+        """
     )
     # ### end Alembic commands ###
 
@@ -83,7 +98,8 @@ def downgrade() -> None:
     op.drop_table('jobs')
     op.drop_index(op.f('ix_users_email'), table_name='users')
     op.drop_table('users')
-    op.execute('DROP TYPE billstatusenum')
-    op.execute('DROP TYPE utilitytype')
-    op.execute('DROP TYPE jobstatusenum')
+    op.execute('DROP TYPE IF EXISTS billstatusenum')
+    op.execute('DROP TYPE IF EXISTS utilitytype')
+    op.execute('DROP TYPE IF EXISTS jobstatusenum')
+    op.execute('DROP FUNCTION IF EXISTS update_updated_at() CASCADE')
     # ### end Alembic commands ###

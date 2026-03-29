@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import _process_pool_executor, get_s3_client, get_bucket_name
+from backend.config import _process_pool_executor, get_async_s3_client, get_bucket_name, get_sync_s3_client
 from backend.core.bill_parser import process_pdf
 from backend.db_models.bills import BillStatusEnum
 from backend.db_models.jobs import JobStatusEnum
@@ -22,7 +22,7 @@ from backend.models.bill_keywords import UtilityType
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 from backend.repository.query_objects.delete_job import delete_job_query
-from backend.services.helpers import create_bill, update_job
+from backend.services.helpers import create_bill, update_job, get_image_object
 
 # Test UUIDs (replace with actual values in production)
 TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
@@ -54,18 +54,18 @@ class JobService:
         )
         await self.db_session.flush()
 
-        image_ids: List[UUID] = []
+        image_ids: List[Tuple[str, UUID]] = []
 
         # Upload PDFs and create image objects
         for file in pdfs:
-            upload_file_obj = file["file"]
-            file_size = file["size"]
+            upload_file_obj = file['file']
+            filename = upload_file_obj.filename
+            file_size = file['size']
 
-            image_id = await self.create_image_object(
-                upload_file_obj, job_id, upload_file_obj.filename, file_size
-            )
-            image_ids.append(image_id)
+            image_id = await self.create_image_object(upload_file_obj, job_id, filename, file_size)
+            image_ids.append((filename, image_id))
 
+        # Flush created image objects to DB
         await self.db_session.flush()
 
         try:
@@ -89,37 +89,20 @@ class JobService:
 
         return result
 
-    async def process_job(
-        self, image_ids: List[UUID], job_id: UUID
-    ) -> JobResponse:
+    async def process_job(self, image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobResponse:
         """
         Process PDFs from Object Storage and creates worker processes.
         Returns a JobResponse containing the classification results.
         """
         resp: Dict[UUID, ClassifyPdfResponse] = {}
-        pdf_metadata: Dict[Tuple[UUID, str], bytes] = {}
-        images = await self.image_repo.get_images(image_ids)
-        if len(images) != len(image_ids):
-            raise ValueError("Some images not found")
+        pdf_metadata: Dict[UUID, Tuple[str, str]] = {}
 
-        # Fetch PDFs from S3
-        async with get_s3_client() as s3_client:
-            for image_object in images:
-                with BytesIO() as buffer:
-                    try:
-                        await s3_client.download_fileobj(
-                            Bucket=get_bucket_name(),
-                            Key=image_object.object_key,
-                            Fileobj=buffer,
-                        )
-                        buffer.seek(0)
-                        pdf_metadata[(image_object.id, image_object.pdf_name)] = buffer.getvalue()
-
-                    except Exception as e:
-                        resp[image_object.id] = ClassifyPdfResponse(
-                            error=True,
-                            error_message=f"Failed to download {image_object.pdf_name} from S3: {str(e)}",
-                        )
+        # Build metadata; PDF bytes are downloaded in worker process to avoid parent-process memory overhead.
+        for pdf_name, image_id in image_ids:
+            image_object = await get_image_object(self.db_session, image_id)
+            if not image_object:
+                raise ValueError(f"Image object not found for ID: {image_id}")
+            pdf_metadata[image_id] = (pdf_name, image_object.object_key)
 
         if not pdf_metadata:
             return JobResponse(
@@ -154,40 +137,26 @@ class JobService:
         Cleans up S3 object if DB write fails.
         """
         object_key = f"{job_id}/{file_name}"
-        await file.seek(0)
-
-        async with get_s3_client() as s3_client:
+        async with get_async_s3_client() as s3_client:
             await s3_client.upload_fileobj(
-                file.file,
+                Fileobj=file.file,
                 Bucket=get_bucket_name(),
                 Key=object_key,
-                ExtraArgs={"ContentType": file.content_type},
+                ExtraArgs={"ContentType": file.content_type}
             )
 
-            try:
-                image_object_id = await ImageObjectsRepository(
-                    self.db_session
-                ).create_image_object(
-                    job_id=job_id,
-                    pdf_name=file_name,
-                    size_bytes=file_size,
-                    uploaded_by=TEST_USER_ID,
-                    object_key=object_key,
-                )
-            except Exception as e:
-                try:
-                    await s3_client.delete_object(
-                        Bucket=get_bucket_name(), Key=object_key
-                    )
-                except Exception as delete_error:
-                    # TODO: logging
-                    print(
-                        f"Failed to delete S3 object {object_key} for job {job_id}: {str(delete_error)}"
-                    )
-
-                raise Exception(
-                    f"Failed to create image object for {file_name}: {str(e)}"
-                )
+        try:
+            image_object_id = await ImageObjectsRepository(self.db_session).create_image_object(
+                job_id=job_id,
+                pdf_name=file_name,
+                size_bytes=file_size,
+                uploaded_by=TEST_USER_ID,
+                object_key=object_key,
+            )
+        except Exception as e:
+            async with get_async_s3_client() as s3_client:
+                await s3_client.delete_object(Bucket=get_bucket_name(), Key=object_key)
+            raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
 
         return image_object_id
 
@@ -231,50 +200,26 @@ class JobService:
         if not job:
             raise ValueError(f"Job {job_id} not found")
 
-        pdf_metadata: Dict[Tuple[UUID, str], bytes] = {}
-        data: Dict[UUID, ClassifyPdfResponse] = {}
+        pdf_metadata: Dict[UUID, Tuple[str, str]] = {}
         images = await ImageObjectsRepository(self.db_session).get_images(req)
         if len(images) != len(req):
             raise ValueError("Some images not found")
 
-        async with get_s3_client() as s3_client:
-            for image in images:
-                with BytesIO() as buffer:
-                    try:
-                        await s3_client.download_fileobj(
-                            Bucket=get_bucket_name(),
-                            Key=image.object_key,
-                            Fileobj=buffer,
-                        )
-                        buffer.seek(0)
-                        pdf_metadata[(image.id, image.pdf_name)] = buffer.getvalue()
+        for image in images:
+            pdf_metadata[image.id] = (image.pdf_name, image.object_key)
 
-                    except Exception as e:
-                        data[image.id] = ClassifyPdfResponse(
-                            error=True,
-                            error_message=f"Failed to download {image.pdf_name} from S3: {str(e)}",
-                        )
+        event_loop = asyncio.get_event_loop()
+        results = await event_loop.run_in_executor(
+            _process_pool_executor, process_pdf_batch, pdf_metadata
+        )
+        data = await self.create_bills_from_classifications(results, job_id)
 
-        if not pdf_metadata:
-            resp = RetryJobResponse(
-                data=data,
-                error=True,
-                error_message="Failed to download PDFs. Please try again.",
-            )
-        else:
-            event_loop = asyncio.get_event_loop()
-            results = await event_loop.run_in_executor(
-                _process_pool_executor, process_pdf_batch, pdf_metadata
-            )
-            bills = await self.create_bills_from_classifications(results, job_id)
-            data.update(bills)
-
-            all_failed = all(result.error for result in bills.values())
-            resp = RetryJobResponse(
-                data=data,
-                error=all_failed,
-                error_message="Failed to download PDFs. Please try again." if all_failed else None,
-            )
+        all_failed = all(result.error for result in data.values())
+        resp = RetryJobResponse(
+            data=data,
+            error=all_failed,
+            error_message="Failed to process PDFs. Please try again." if all_failed else None,
+        )
 
         # Update job status as we retried all failing bills.
         await update_job(
@@ -313,27 +258,34 @@ class JobService:
         return resp
 
 
-def process_pdf_batch(
-    pdf_metadata: Dict[Tuple[UUID, str], bytes]
-) -> Dict[UUID, Union[Dict[str, JobBillInfo], str]]:
+def process_pdf_batch(pdf_metadata: Dict[UUID, Tuple[str, str]]) -> Dict[UUID, Union[Dict[str, JobBillInfo], str]]:
     """
     Processes a batch of PDFs and returns the classification results and billing arguments.
     This function is to be run in a child process ONLY.
     """
     res: Dict[UUID, Union[Dict[str, JobBillInfo], str]] = {}
 
-    for (image_id, pdf_name), pdf_buffer in pdf_metadata.items():
-        try:
-            classification = process_pdf(pdf_buffer)
-            assert isinstance(
-                classification, dict
-            ), f"Expected dict from process_pdf, got {type(classification)}"
-            res[image_id] = classification
-        except Exception as e:
-            # TODO: logging
-            print(f"Error image {image_id}: {str(e)}")
-            res[image_id] = (
-                f"Failed to classify {pdf_name}. Please try again: {str(e)}"
-            )
+    s3_client = get_sync_s3_client()
+    try:
+        for image_id, (pdf_name, object_key) in pdf_metadata.items():
+            with BytesIO() as buffer:
+                try:
+                    s3_client.download_fileobj(
+                        Bucket=get_bucket_name(),
+                        Key=object_key,
+                        Fileobj=buffer
+                    )
+                    buffer.seek(0)
+                    classification = process_pdf(buffer.getvalue())
+                    assert isinstance(classification, dict), f"Expected dict from process_pdf, got {type(classification)}"
+                    res[image_id] = classification
+                except Exception as e:
+                    # TODO: logging
+                    print(f"Error image {image_id}: {str(e)}")
+                    res[image_id] = f"Failed to process {pdf_name}. Please try again: {str(e)}"
+    except Exception as e:
+        print(f"Error processing PDF batch: {str(e)}")
+    finally:
+        s3_client.close()
 
     return res

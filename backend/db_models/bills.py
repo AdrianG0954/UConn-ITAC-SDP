@@ -3,22 +3,20 @@ from uuid import uuid4, UUID
 
 from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID as SQLUUID, JSONB, TEXT
-from sqlalchemy.orm import Mapped, mapped_column, declarative_base
+from sqlalchemy.orm import Mapped, mapped_column
 from enum import StrEnum
 
 from backend.db_models.jobs import Jobs
 from backend.db_models.images import ImageObjects
 from backend.models.bill_keywords import UtilityType
 from backend.config import MODEL
-
-Base = declarative_base()
-metadata = Base.metadata
+from backend.db_models.base import Base
 
 """
 TODO: 
 - Remove classifying? (since we create an entry after classifying)
   keep until we decide whether were using a job queue
-- do we want to add 'retryable' here?
+- if we dont proceed with async processing, set page_start, page_end, and bill_type to nullable=False
 """
 class BillStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
@@ -40,7 +38,7 @@ class Bills(Base):
     status: Mapped[BillStatusEnum] = mapped_column(SQLEnum(BillStatusEnum), nullable=False, default=BillStatusEnum.AWAITING_CONFIRMATION)
     error_message: Mapped[str] = mapped_column(TEXT, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), server_onupdate=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
     parsed_bill: Mapped[dict] = mapped_column(JSONB, nullable=True)
     model: Mapped[str] = mapped_column(TEXT, nullable=False, default=MODEL)
 

@@ -4,13 +4,10 @@ from datetime import datetime
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import ForeignKey, func, Integer, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID as SQLUUID, TEXT
-from sqlalchemy.orm import declarative_base
+from backend.db_models.base import Base
 
 from backend.db_models.jobs import Jobs
 from backend.db_models.users import Users
-
-Base = declarative_base()
-metadata = Base.metadata
 
 class ImageObjects(Base):
     __tablename__ = 'image_objects'

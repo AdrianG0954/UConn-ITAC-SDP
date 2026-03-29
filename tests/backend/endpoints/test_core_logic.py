@@ -23,12 +23,25 @@ from backend.endpoints.schemas import (
 from backend.models.bill_keywords import UtilityType
 from backend.db_models.jobs import JobStatusEnum 
 from backend.db_models.bills import BillStatusEnum
-from backend.endpoints.server import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
+from backend.endpoints.server import MAX_UPLOAD_LIMIT
 
 
 @pytest.fixture
-def client():
-    return TestClient(app)
+def mock_redis():
+    """Shared async Redis double; override `.set.return_value` etc. per test when needed."""
+    m = AsyncMock()
+    m.set.return_value = True
+    m.get.return_value = None
+    m.delete.return_value = 1
+    return m
+
+
+@pytest.fixture
+def client(mock_redis):
+    """Lifespan runs on enter; Redis is patched once so tests need no per-call patch()."""
+    with TestClient(app) as c:
+        with patch("backend.endpoints.server.redis_client", mock_redis):
+            yield c
 
 @pytest.fixture
 def mock_pdf_content():
@@ -139,34 +152,35 @@ class TestCreateJobEndpointHTTP:
                         (f"file{i}.pdf", BytesIO(mock_pdf_content), "application/pdf")
                     )
                     for i in range(1, MAX_UPLOAD_LIMIT+2)
-                ]
+                ],
+                headers={"Idempotency-Key": str(uuid4())},
             )
 
             assert response.status_code == 400
 
 
     def test_handles_max_pdf_size(self, client, mock_pdf_content):
-        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
-            # The return value does not matter here since when it reaches the /job endpoint method, an exception will be
-            # triggered
-            file1_id = uuid4()
-            file2_id = uuid4()
-            mock_service.return_value = JobResponse(data={
-                file1_id: ClassifyPdfResponse(error=False, info={}),
-                file2_id: ClassifyPdfResponse(error=False, info={})
-            })
-            
-            beefy_mock_content = mock_pdf_content*MAX_PDF_SIZE
+        with patch('backend.endpoints.core_logic.MAX_PDF_SIZE', 500):
+            with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+                file1_id = uuid4()
+                file2_id = uuid4()
+                mock_service.return_value = JobResponse(data={
+                    file1_id: ClassifyPdfResponse(error=False, info={}),
+                    file2_id: ClassifyPdfResponse(error=False, info={})
+                })
 
-            response = client.post(
-                "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
-                files=[
-                    ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
-                ]
-            )
-            
-            assert response.status_code == 413
+                beefy_mock_content = mock_pdf_content * 501
+
+                response = client.post(
+                    "/jobs",
+                    data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                    files=[
+                        ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
+                    ],
+                    headers={"Idempotency-Key": str(uuid4())},
+                )
+
+                assert response.status_code == 413
     
     def test_handles_no_pdf_name(self, client, mock_pdf_content):
         with patch('backend.endpoints.core_logic.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
@@ -184,7 +198,8 @@ class TestCreateJobEndpointHTTP:
                 data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("", BytesIO(mock_pdf_content), "application/pdf"))
-                ]
+                ],
+                headers={"Idempotency-Key": str(uuid4())},
             )
             
             assert response.status_code == 422
@@ -205,7 +220,8 @@ class TestCreateJobEndpointHTTP:
                 data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/json"))
-                ]
+                ],
+                headers={"Idempotency-Key": str(uuid4())},
             )
             
             assert response.status_code == 415
@@ -227,7 +243,8 @@ class TestCreateJobEndpointHTTP:
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("File1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
-                ]
+                ],
+                headers={"Idempotency-Key": str(uuid4())},
             )
             
             assert response.status_code == 422
@@ -249,7 +266,8 @@ class TestCreateJobEndpointHTTP:
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
-                ]
+                ],
+                headers={"Idempotency-Key": str(uuid4())},
             )
             
             assert response.status_code == 422
@@ -262,23 +280,24 @@ class TestCreateJobEndpointHTTP:
                 file1_id: ClassifyPdfResponse(error=False, info={}),
                 file2_id: ClassifyPdfResponse(error=False, info={})
             })
-            
+
             response = client.post(
                 "/jobs",
                 data={"name": "test_name", "company_code": "TEST", "year": 2024},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
-                ]
+                ],
+                headers={"Idempotency-Key": str(uuid4())},
             )
-            
+
             assert response.status_code == 207
             data = response.json()
             assert "data" in data
             # Check that we have the two image IDs in the response
             assert str(file1_id) in data["data"]
             assert str(file2_id) in data["data"]
-    
+
     def test_response_structure_has_required_fields(self, client, mock_pdf_content):
         with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
             test_id = uuid4()
@@ -289,7 +308,8 @@ class TestCreateJobEndpointHTTP:
             response = client.post(
                 "/jobs",
                 data={"name": "test_name", "company_code": "TEST", "year": 2024},
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": str(uuid4())},
             )
             
             data = response.json()
@@ -313,7 +333,8 @@ class TestCreateJobEndpointHTTP:
             response = client.post(
                 "/jobs",
                 data={"name": "test_name", "company_code": "TEST", "year": 2024},
-                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")}
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": str(uuid4())},
             )
             
             assert response.status_code == 500
@@ -451,6 +472,21 @@ class TestParseBillsEndpointHTTP:
         response = client.post(f"/jobs/{job_id}/parse", json=request_data)
         # FastAPI returns 422 for missing required header parameters
         assert response.status_code == 422
+
+    def test_returns_409_when_idempotency_lock_not_acquired(self, client, mock_redis, job_id, image_id, bill_id):
+        """Concurrent duplicate: Redis SET NX fails → 409, no second parse."""
+        request_data = [
+            {"image_id": image_id, "bill_ids": [bill_id]}
+        ]
+        # set to None to simulate a failed set operation (already in progress)
+        mock_redis.set.return_value = None
+        response = client.post(
+            f"/jobs/{job_id}/parse",
+            json=request_data,
+            headers={"Idempotency-Key": "test-parse-key-concurrent"},
+        )
+        assert response.status_code == 409
+        assert "already in progress" in response.json()["detail"].lower()
     
     def test_returns_500_with_detail(self, client, job_id, image_id, bill_id):
         request_data = [

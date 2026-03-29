@@ -7,7 +7,5 @@ alembic upgrade head
 echo "Seeding admin user..."
 python seed_admin.py
 
-
-
 echo "Starting application..."
 exec "$@"

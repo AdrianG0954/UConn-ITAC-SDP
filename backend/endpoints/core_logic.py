@@ -1,13 +1,16 @@
-import asyncio
 from uuid import UUID
-from typing import Dict, List, Annotated
+from typing import List, Annotated
 
 from fastapi import UploadFile, HTTPException, Header, Form, Depends, Query
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.endpoints.server import app, lock, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT, request_db_session
+import backend.endpoints.server as endpoint_server
+from backend.endpoints.server import (
+    app, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT,
+    PARSE_IDEMPOTENCY_REDIS_PREFIX, request_db_session,
+    CLASSIFY_IDEMPOTENCY_REDIS_PREFIX, IDEMPOTENCY_LOCK_TTL_SEC, IDEMPOTENCY_RESULT_TTL_SEC,
+)
 from backend.services.parse_service import ParseService
 from backend.services.job_service import JobService
 from backend.services.bill_service import BillService
@@ -19,7 +22,13 @@ from backend.endpoints.schemas import (
     GetJobsResponse, GetBillsResponse, GetBillResponse, AddBillRequest, RetryJobResponse,
 )
 
-idempotency_map: Dict[str, asyncio.Task] = {}
+
+@app.get("/health", status_code=200)
+async def health_check():
+    """
+    Simple Health check endpoint
+    """
+    return JSONResponse(content={"status": "ok"}, status_code=200)
 
 @app.post("/jobs", status_code=207, response_model=JobResponse, response_model_exclude_none=True)
 async def create_job(
@@ -27,29 +36,37 @@ async def create_job(
     files: list[UploadFile], 
     name: Annotated[str, Form()], 
     company_code: Annotated[str, Form()], 
-    year: Annotated[int, Form()]
+    year: Annotated[int, Form()],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]
 ) -> JobResponse:
     """
-    responsible for creating a new job upon pdfs being uploaded.
-    We are not yet storing any job info; that is after LLM parsing.
+    Create a job from uploaded PDFs and return per-PDF classification splits/types.
+
+    Idempotency-Key: concurrent duplicates get 409 while work is in flight. After success, the
+    same key replays the cached JobResponse until that cache entry expires. Same key
+    with a different payload is not detected (client must use a fresh key per logical upload).
     """
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
+
     file_metadata = []
     # Check upload count doesn't exceed MAX_UPLOAD_LIMIT
     if len(files) > MAX_UPLOAD_LIMIT:
         raise HTTPException(status_code=400, detail = f"Upload limit of {MAX_UPLOAD_LIMIT} reached")
     # Traverse files for some more guarding
     filename_set = set()
-    for file in files:
-        # Check to make sure a pdf was uploaded
-        if file.content_type != "application/pdf":
-            raise HTTPException(status_code=415, detail = f"Invalid file type for {file.filename}")
-        
+    for file in files:  
         # Check to make sure file has a name
         if not file.filename:
             raise HTTPException(status_code=422, detail=f"No filename is provided")
+
+        normalized_name = file.filename.lower()
+
+         # Check to make sure a pdf was uploaded
+        if file.content_type != "application/pdf":
+            raise HTTPException(status_code=415, detail = f"Invalid file type for {normalized_name}")
         
         # Check for duplicates
-        normalized_name = file.filename.lower()
         if normalized_name in filename_set:
             raise HTTPException(status_code=422, detail = "Found duplicate pdf file")
         filename_set.add(normalized_name)
@@ -58,20 +75,40 @@ async def create_job(
         file.file.seek(0,2)
         size = file.file.tell()
         if size > MAX_PDF_SIZE:
-            raise HTTPException(status_code=413, detail="File too large")
-        await file.seek(0)
+            raise HTTPException(status_code=413, detail=f"File: {normalized_name} is too large. Maximum size is {MAX_PDF_SIZE} bytes.")
+        file.file.seek(0)
         
         file_metadata.append(
             {
                 "file": file,
-                "size": size
+                "size": size,
             }
         )
 
+    redis_key = f"{CLASSIFY_IDEMPOTENCY_REDIS_PREFIX}{idempotency_key}"
+    is_set = await endpoint_server.redis_client.set(
+        redis_key,
+        "in_progress",
+        nx=True,
+        ex=IDEMPOTENCY_LOCK_TTL_SEC,
+    )
+    if not is_set:
+        present = await endpoint_server.redis_client.get(redis_key)
+        if present and present != "in_progress":
+            return JobResponse.model_validate_json(present)
+        raise HTTPException(status_code=409, detail="A create-job request with this Idempotency-Key is already in progress.")
+
     try:
         res = await JobService(session).create_job_service(file_metadata, name, year, company_code)
+        if not res.error:
+            await endpoint_server.redis_client.set(
+                redis_key,
+                res.model_dump_json(),
+                ex=IDEMPOTENCY_RESULT_TTL_SEC,
+            )
         return res
     except Exception as e:
+        await endpoint_server.redis_client.delete(redis_key)
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/jobs/{job_id}/classification/retry", status_code=200, response_model=RetryJobResponse, response_model_exclude_none=True)
@@ -133,25 +170,33 @@ async def parse_bills(
 ) -> ParseBillsResponse:
     """
     Parses the bills for a specific job.
+
+    Idempotency-Key prevents overlapping parses for the same key only. It does not cache
+    the response: after this request finishes, the same key may be sent again to run parse again.
     """
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
 
-    async with lock:
-        if idempotency_key not in idempotency_map:
-            parse_service = ParseService(session)
-            task = asyncio.create_task(parse_service.parse(job_id=job_id, parse_requests=req))
-            idempotency_map[idempotency_key] = task
+    redis_key = f"{PARSE_IDEMPOTENCY_REDIS_PREFIX}{idempotency_key}"
+    # expire in 24 hours keys are orphaned 
+    is_set = await endpoint_server.redis_client.set(
+        name=redis_key, value="in_progress", nx=True, ex=IDEMPOTENCY_LOCK_TTL_SEC
+    )
+    if not is_set:
+        raise HTTPException(
+            status_code=409,
+            detail="A parse request with this Idempotency-Key is already in progress.",
+        )
+
     try:
-        res = await idempotency_map[idempotency_key]
+        res = await ParseService(session).parse(job_id=job_id, parse_requests=req)
         return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
-        async with lock:
-            idempotency_map.pop(idempotency_key, None)
+        await endpoint_server.redis_client.delete(redis_key)
 
 @app.post("/filter", status_code=200, response_model=FilterBillResponse, response_model_exclude_none=True)
 def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:

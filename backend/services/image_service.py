@@ -4,7 +4,7 @@ from io import BytesIO
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import get_s3_client, get_bucket_name
+from backend.config import get_async_s3_client, get_bucket_name
 from backend.services.helpers import get_image_object
 
 class ImageService:
@@ -15,7 +15,7 @@ class ImageService:
         """
         Retrieves a pdf from object storage
         """
-        async with get_s3_client() as s3_client: 
+        async with get_async_s3_client() as s3_client: 
             try:                
                 image_object = await get_image_object(self.db_session, image_id=image_id)
 

@@ -8,7 +8,7 @@ from collections import defaultdict
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from backend.config import get_s3_client, _process_pool_executor, get_bucket_name
+from backend.config import get_async_s3_client, _process_pool_executor, get_bucket_name
 from backend.repository.bills_repository import BillsRepository
 from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, ParsePdfResult
 from backend.models.helpers import determine_bill_schema
@@ -40,7 +40,7 @@ class ParseService:
             pdf_name = image_object.pdf_name
             with BytesIO() as buffer:
                 try:
-                    async with get_s3_client() as s3_client:
+                    async with get_async_s3_client() as s3_client:
                         await s3_client.download_fileobj(
                             Bucket=get_bucket_name(),
                             Key=f"{job_id}/{pdf_name}",

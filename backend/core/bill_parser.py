@@ -1,6 +1,6 @@
 import datetime
 from io import BytesIO
-from typing import Optional, Dict
+from typing import Optional, Dict, Union
 
 import pymupdf
 import numpy as np
@@ -17,7 +17,7 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-def process_pdf(pdf_source: bytes, pages: tuple[int, int] | None = None) -> Dict[str, JobBillInfo] | str:
+def process_pdf(pdf_source: bytes, pages: Union[tuple[int, int], None] = None) -> Union[Dict[str, JobBillInfo], str]:
     """
     Process a PDF from bytes.
     
@@ -28,13 +28,12 @@ def process_pdf(pdf_source: bytes, pages: tuple[int, int] | None = None) -> Dict
     Returns:
         A dict mapping bills to their page split, text, and type. (to return to user)
     """
-    doc = pymupdf.open(stream=pdf_source)
+    with pymupdf.open(stream=pdf_source) as doc:
+        if pages:
+            return extract_text_from_pages(doc, pages)
+        return extract_text_from_pdf(doc)
 
-    if pages:
-        return extract_text_from_pages(doc, pages)
-    return extract_text_from_pdf(doc)
-
-def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, JobBillInfo]:
+def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 200) -> Dict[str, JobBillInfo]:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -51,22 +50,20 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Jo
             images = page.get_images(full=True)
 
             for img_info in images:
-                xref = img_info[0]  # the XREF of the image
+                xref = img_info[0]                    # the XREF of the image
                 base_image = doc.extract_image(xref)  # extract the image
                 image_bytes = base_image["image"]     # the actual bytes
-                
-                image = Image.open(BytesIO(image_bytes)).convert("RGB")
-                
-                img_array = np.array(image)
+
+                with Image.open(BytesIO(image_bytes)) as image:
+                    img_array = np.array(image.convert("RGB"))
                 res = get_ocr_client().predict(img_array)[0]['rec_texts']
                 ocr_result.extend(res)
         else:
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                
-            img_array = np.array(image)
-            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
+            with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as image:
+                img_array = np.array(image)
+                ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']
 
         page_text += " ".join(ocr_result) + "\n"
 
@@ -107,7 +104,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 300) -> Dict[str, Jo
 
     return bill_splits
 
-def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 300) -> str:
+def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 200) -> str:
     """
     Extract text from specified pages of a PDF using embedded text and OCR as needed.
 
@@ -130,22 +127,19 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 30
                 xref = img_info[0]  # the XREF of the image
                 base_image = doc.extract_image(xref)  # extract the image
                 image_bytes = base_image["image"]     # the actual bytes
-                
-                image = Image.open(BytesIO(image_bytes)).convert("RGB")
 
-                # Perform OCR on the image
-                img_array = np.array(image)
+                with Image.open(BytesIO(image_bytes)) as image:
+                    # Perform OCR on the image
+                    img_array = np.array(image.convert("RGB"))
                 res = get_ocr_client().predict(img_array)[0]['rec_texts']
                 text += " ".join(res) + "\n"
 
         else:
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-
-            # Perform OCR on the image
-            img_array = np.array(image)
-            ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
+            with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as image:
+                img_array = np.array(image)
+                ocr_result = get_ocr_client().predict(img_array)[0]['rec_texts']     
             text += " ".join(ocr_result) + "\n"
     return text
 

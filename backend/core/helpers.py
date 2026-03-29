@@ -93,8 +93,18 @@ def find_bill_date(page_text: str) -> Optional[datetime.date]:
     ]
     lines = page_text.split('\n')
 
-    # capture patterns like "MM/DD/YYYY", "DD/MM/YYYY", or "MM-DD-YYYY"
+    # capture patterns like "MM/DD/YYYY", or "MM-DD-YYYY"
     bill_date_pattern = r'(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})'
+
+    def _parse_bill_date(candidate: str) -> Optional[datetime.date]:
+        """
+        Parse bill dates safely using month-first assumptions for numeric formats.
+        Return None for invalid/partial matches.
+        """
+        try:
+            return dateutil.parser.parse(candidate, dayfirst=False, yearfirst=False, fuzzy=False).date()
+        except (ValueError, dateutil.parser.ParserError, OverflowError):
+            return None
 
     for keyword in keywords:
         for i, line in enumerate(lines):
@@ -102,19 +112,15 @@ def find_bill_date(page_text: str) -> Optional[datetime.date]:
             if keyword in line:
                 pattern = rf'{re.escape(keyword)}\s*:?\s*{bill_date_pattern}'
                 if match := re.search(pattern, line, re.IGNORECASE):
-                    try:
-                        currDate = dateutil.parser.parse(match.group(1))
-                        return currDate
-                    except ValueError:
-                        return None
+                    parsed = _parse_bill_date(match.group(1))
+                    if parsed:
+                        return parsed
                     
                 # check next line if line ends with keyword pattern
                 if i + 1 < len(lines) and re.search(rf'{re.escape(keyword)}\s*:?\s*$', line, re.IGNORECASE):
                     next_line = lines[i + 1].strip()
                     if match := re.search(rf'^\s*{bill_date_pattern}', next_line):
-                        try:
-                            currDate = dateutil.parser.parse(match.group(1))
-                            return currDate
-                        except ValueError:
-                            return None
+                        parsed = _parse_bill_date(match.group(1))
+                        if parsed:
+                            return parsed
     return None

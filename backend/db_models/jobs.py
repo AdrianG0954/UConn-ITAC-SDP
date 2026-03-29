@@ -5,12 +5,9 @@ from datetime import datetime
 from sqlalchemy import ForeignKey, func, SmallInteger, Enum as SQLEnum, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID as SQLUUID, TEXT
-from sqlalchemy.orm import declarative_base
+from backend.db_models.base import Base
 
 from backend.db_models.users import Users
-
-Base = declarative_base()
-metadata = Base.metadata
 
 class JobStatusEnum(StrEnum):
     CLASSIFYING = 'classifying'
@@ -32,7 +29,7 @@ class Jobs(Base):
     company_code: Mapped[str] = mapped_column(TEXT, nullable=False)
     status: Mapped[JobStatusEnum] = mapped_column(SQLEnum(JobStatusEnum), nullable=False, default=JobStatusEnum.CLASSIFYING)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), server_onupdate=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
 
     def __repr__(self):
         return f"<Jobs(id={self.id}, created_by={self.created_by}, year={self.year}, company_code={self.company_code}, status={self.status})>"
