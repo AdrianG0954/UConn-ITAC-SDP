@@ -16,7 +16,7 @@ class ImageObjects(Base):
     job_id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
     pdf_name: Mapped[str] = mapped_column(TEXT, nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
-    uploaded_by: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Users.id), nullable=False)
+    uploaded_by: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Users.id, ondelete='CASCADE'), nullable=False)
     object_key: Mapped[str] = mapped_column(TEXT, unique=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now(), nullable=False)
 

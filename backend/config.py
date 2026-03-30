@@ -1,4 +1,5 @@
 import os
+from typing import cast 
 
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
@@ -72,3 +73,12 @@ OPENAI_CLIENT = get_openai_client
 BATCH_OPENAI_CLIENT = get_batch_openai_client
 OCR_CLIENT = get_ocr_client  
 MODEL = "gpt-5-mini"
+
+SECRET_KEY = cast(str,os.getenv("SECRET_KEY"))
+assert SECRET_KEY is not None, "SECRET_KEY must be set in environment"
+
+ALGORITHM = cast(str,os.getenv("ALGORITHM"))
+assert ALGORITHM is not None, "ALGORITHM must be set in environment"
+
+ACCESS_TOKEN_EXPIRE_MINUTES = int(cast(str,os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES")))
+assert ACCESS_TOKEN_EXPIRE_MINUTES is not None, "ACCESS_TOKEN_EXPIRE_MINUTES must be set in environment"

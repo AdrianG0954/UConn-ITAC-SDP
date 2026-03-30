@@ -57,13 +57,31 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
     }
   }
 
+
+  function progress() {
+
+    if (data.status == "classified") {
+
+      setPopUpView("humanVerify1Resume")
+      selectedJob.current = data.job_id
+      
+    } else if (data.status == "parsed") {
+
+      setPopUpView("humanVerify2Resume")
+      selectedJob.current = data.job_id
+    
+    }
+  }
+
+
+
   
   return (
 
-        <div className="border-2 border-darker_foregrund w-full h-24 rounded-lg flex items-center relative" >
+        <div className="border-2 border-darker_foregrund w-full h-24 rounded-lg flex items-center relative cursor-pointer hover:shadow-lg" onClick={() => progress()} >
 
               {showConfirm && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black/20 bg-opacity-50 z-50 text-black">
+                <div className="fixed inset-0 flex items-center justify-center bg-black/20 bg-opacity-50 z-50 text-black"   onClick={(e) => e.stopPropagation()} >
                   <div className="bg-white p-6 rounded-xl shadow-lg w-80 text-center">
                     <p className="mb-6 text-sm">Are you sure you want to delete this job?</p>
                     <h2 className="text-lg font-bold mb-4">Job Name: {data.name}</h2>
@@ -77,7 +95,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
                       </button>
 
                       <button
-                        className="px-4 py-2 bg-red-600 text-white rounded cursor-pointer"
+                        className="px-4 py-2 bg-red-600 text-white rounded cursor-pointer z-10"
                         onClick={() => {
                           deleteJob(data.job_id); // your API call
                           setShowConfirm(false);
@@ -91,9 +109,10 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
               )}
 
             <div 
-              className="top-3/4 right-2 text-red-600 rounded-2xl flex items-center justify-center absolute cursor-pointer"
-              onClick={() => setShowConfirm(true)}>
-              <TrashIcon className="w-4 h-4 text-red-600" />
+              className="top-1/4 right-10 text-red-600 rounded-2xl flex items-center justify-center absolute cursor-pointer " onClick={(e) => { e.stopPropagation();
+                                                                                                                                                    setShowConfirm(true)
+                                                                                                                                                  }}>
+              <TrashIcon className="w-10 h-10 text-red-600" />
             </div>
 
             <div className="h-full w-2/12 rounded-2xl flex items-center justify-center  ">
@@ -121,29 +140,6 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
             </div>
 
             <div className="h-full w-2/12 rounded-2xl flex items-center justify-center  p-8  ">
-
-
-              {data.status == "classified" ?
-                <button className="w-full h-12 bg-black rounded-2xl cursor-pointer font-bold" onClick={() => {
-                                                                                                                setPopUpView("humanVerify1Resume")
-                                                                                                                selectedJob.current = data.job_id}}>
-                  Continue
-                </button>
-              :
-                null
-              }
-
-              {data.status == "parsed" ?
-                <button className="w-full h-12 bg-black rounded-2xl cursor-pointer font-bold" onClick={() => {
-                                                                                                                setPopUpView("humanVerify2Resume")
-                                                                                                                selectedJob.current = data.job_id}}>
-                  Continue
-                </button>
-              :
-                null
-              }
-
-
 
             </div>
 

@@ -36,7 +36,8 @@ class ParseService:
 
         # fetch PDF data from object storage
         for parse_request in parse_requests:
-            image_object = await get_image_object(self.db_session, parse_request.image_id)
+            image_id = parse_request.image_id
+            image_object = await get_image_object(self.db_session, image_id)
             pdf_name = image_object.pdf_name
             with BytesIO() as buffer:
                 try:

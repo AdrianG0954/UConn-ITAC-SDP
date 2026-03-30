@@ -4,12 +4,15 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.bill_keywords import UtilityType
+from backend.config import get_bucket_name
 from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
+from backend.repository.users_repository import UserRepository
 from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.images import ImageObjects
 from backend.db_models.bills import BillStatusEnum
+from backend.db_models.users import Users
 
 async def create_bill(
         db_session: AsyncSession,
@@ -101,4 +104,14 @@ async def get_image_object(db_session: AsyncSession, image_id: UUID) -> ImageObj
     if not res:
         raise ValueError(f"Image object with ID {image_id} not found")
     return res
-    
+
+async def get_required_user_by_id(db_session: AsyncSession, user_id: UUID) -> Users:
+    """
+    Get a user by ID and raise if it does not exist.
+    """
+    res = await UserRepository(db_session).get_user_by_id(user_id)
+    if not res:
+        # Log specific message 
+        print(f"User with ID {user_id} does not exist")
+        raise ValueError
+    return res

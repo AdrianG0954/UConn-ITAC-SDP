@@ -3,9 +3,9 @@ import PDFListItem from "../pdfListItem";
 import PDFListItemWithPages from "../pdfListItemWithPages";
 import { useEffect, useState } from "react";
 import { CloseIcon } from "@/svg_icons";
-import EditableBill from "./humanEditForm2";
+import ParsedEditForm from "./parsedEditForm";
 
-export default function HumanVerify2({data, setPopUpView, api}) {
+export default function parsedHumanVerify({data, setPopUpView, api}) {
 
   const [json_data, setjson_data] = useState(data);
   const [verificationCheck, setVerificationCheck] = useState({});
@@ -184,7 +184,7 @@ export default function HumanVerify2({data, setPopUpView, api}) {
                                   return (
                                     <div key={index}>
                                       <PDFListItem
-                                        item={{ name: item }}
+                                        item={{ name: data.data[item].pdfName }}
                                         index={index}
                                         pdfindex={pdfindex}
                                         setPDFindex={setPDFindex}
@@ -229,8 +229,7 @@ export default function HumanVerify2({data, setPopUpView, api}) {
                         </div>
                         </div>
 
-
-                        <div className="h-[600px] w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 text-black overflow-y-scroll">
+                        <div className="min-h-[400px] h-full max-h-[500px] w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 text-black overflow-y-scroll">
                           <div className="border-b-2 border-darker_foregrund flex flex-row justify-between">
                               <h1 className="text-text_color text-start text-2xl mb-2 font-semibold">Human Verification</h1>
 
@@ -250,7 +249,7 @@ export default function HumanVerify2({data, setPopUpView, api}) {
                           </div>
 
                           {currentBill && (
-                            <EditableBill
+                            <ParsedEditForm
                               subPDFindex={subPDFindex}
                               pdfindex={pdfindex} 
                               updateField={updateBillField}

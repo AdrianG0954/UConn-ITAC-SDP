@@ -1,17 +1,20 @@
-# Use Node 20 LTS
-FROM node:20
+# Use smaller image
+FROM node:20-slim
 
-WORKDIR /app
-
-# Copies curr directory (frontend) to container
-COPY . .
-
-# Set working directory for frontend
+# Set working directory
 WORKDIR /app/sdp_frontend
 
-RUN npm install
+# Copy only package files first (for caching)
+COPY sdp_frontend/package*.json ./
 
+# Install dependencies (cached unless package.json changes)
+RUN npm ci
+
+# Now copy the rest of the app
+COPY sdp_frontend/ .
+
+# Expose port
 EXPOSE 3000
 
-# Use a shell script to echo and start the app
-CMD ["sh", "-c", "echo '🚀 Next.js app running at http://localhost:3000' && npm run dev"]
+# Start app
+CMD ["npm", "run", "dev"]

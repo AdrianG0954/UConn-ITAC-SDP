@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
-import HumanVerify1 from "./humanVerify1";
+import ParsedHumanVerify from "./parsedHumanVerify";
+import { LoadingCircle } from "@/svg_icons";
+
 
 function transformBill(bill) {
   return {
@@ -9,7 +11,7 @@ function transformBill(bill) {
   };
 }
 
-function HumanVerify1Resume({jobId, api, setPopUpView, selectedJob, responseParsed}) {
+function ParsedVerifyResume({jobId, api, setPopUpView, selectedJob, responseParsed}) {
     const [data, setData] = useState(null);
     async function buildInfo(idArray) {
     const info = {};
@@ -39,7 +41,7 @@ function HumanVerify1Resume({jobId, api, setPopUpView, selectedJob, responsePars
 
         for (const [fileID, infoIDs] of Object.entries(inputData)) {
         transformed[fileID] = {
-            info: await buildInfo(infoIDs),
+            bills: await buildInfo(infoIDs),
         };
         }
 
@@ -74,18 +76,16 @@ function HumanVerify1Resume({jobId, api, setPopUpView, selectedJob, responsePars
   return (
     <>
         { data !== null ? 
-            <HumanVerify1 api={api} setPopUpView={setPopUpView} data={data} responseParsed={responseParsed}  /> 
+            <ParsedHumanVerify api={api} setPopUpView={setPopUpView} data={data} responseParsed={responseParsed}  /> 
             :
             <div className="bg-black/50 h-full w-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
-                <div>
-                    <h1>Hello, World!</h1>
-                    <p>This is my first React component.</p>
-                </div>
+              <LoadingCircle className="aspect-square w-32 stroke-background">
+              </LoadingCircle>
             </div>
         }
   </>
   );
 }
 
-export default HumanVerify1Resume;
+export default ParsedVerifyResume;
 

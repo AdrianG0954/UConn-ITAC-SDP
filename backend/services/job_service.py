@@ -10,6 +10,7 @@ from backend.config import _process_pool_executor, get_async_s3_client, get_buck
 from backend.core.bill_parser import process_pdf
 from backend.db_models.bills import BillStatusEnum
 from backend.db_models.jobs import JobStatusEnum
+from backend.db_models.users import Users
 from backend.endpoints.schemas import (
     ClassifyPdfResponse,
     GetJobsQueryParams,
@@ -24,10 +25,6 @@ from backend.repository.job_repository import JobRepository
 from backend.repository.query_objects.delete_job import delete_job_query
 from backend.services.helpers import create_bill, update_job, get_image_object
 
-# Test UUIDs (replace with actual values in production)
-TEST_USER_ID = UUID("00000000-0000-0000-0000-000000000002")
-
-
 class JobService:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
@@ -40,6 +37,7 @@ class JobService:
         name: str,
         year: int,
         company_code: str,
+        user: Users
     ) -> JobResponse:
         """
         Runs OCR pipeline on the provided PDF files.
@@ -47,7 +45,7 @@ class JobService:
         """
         job_id = await self.job_repo.create_job(
             name=name,
-            created_by=TEST_USER_ID,
+            created_by=user.id,
             year=year,
             company_code=company_code,
             status=JobStatusEnum.CLASSIFYING,
@@ -62,7 +60,7 @@ class JobService:
             filename = upload_file_obj.filename
             file_size = file['size']
 
-            image_id = await self.create_image_object(upload_file_obj, job_id, filename, file_size)
+            image_id = await self.create_image_object(upload_file_obj, job_id, filename, file_size, user.id)
             image_ids.append((filename, image_id))
 
         # Flush created image objects to DB
@@ -130,14 +128,14 @@ class JobService:
         )
 
     async def create_image_object(
-        self, file: UploadFile, job_id: UUID, file_name: str, file_size: int
+        self, file: UploadFile, job_id: UUID, file_name: str, file_size: int, user_id: UUID
     ) -> UUID:
         """
         Upload file to S3 and create database record.
         Cleans up S3 object if DB write fails.
         """
         object_key = f"{job_id}/{file_name}"
-        async with get_async_s3_client() as s3_client:
+        async with get_async_s3_client() as s3_client: #type: ignore (Pylance incorrectly flags)
             await s3_client.upload_fileobj(
                 Fileobj=file.file,
                 Bucket=get_bucket_name(),
@@ -150,25 +148,25 @@ class JobService:
                 job_id=job_id,
                 pdf_name=file_name,
                 size_bytes=file_size,
-                uploaded_by=TEST_USER_ID,
+                uploaded_by=user_id,
                 object_key=object_key,
             )
         except Exception as e:
-            async with get_async_s3_client() as s3_client:
+            async with get_async_s3_client() as s3_client: #type: ignore (Pylance incorrectly flags)
                 await s3_client.delete_object(Bucket=get_bucket_name(), Key=object_key)
             raise Exception(f"Failed to create image object for {file_name}: {str(e)}")
 
         return image_object_id
 
     async def retrieve_jobs_service(
-        self, user_id: UUID, query_params: GetJobsQueryParams
+        self, user: Users, query_params: GetJobsQueryParams
     ) -> List[GetJobsResponse]:
         """
         Gets all Jobs pertaining to the user_id using JobRepository
         """
         job_repo = JobRepository(self.db_session)
         try:
-            jobs = await job_repo.get_jobs(user_id, query_params)
+            jobs = await job_repo.get_jobs(user.id, query_params)
 
             return [
                 GetJobsResponse(

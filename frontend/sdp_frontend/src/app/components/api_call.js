@@ -21,7 +21,7 @@ export default class ApiClient {
   async request(
     method,
     path,
-    { body, headers = {}, queryParams = {}, responseType = "json" } = {}
+    { body, headers = {}, queryParams = {}, responseType = "json", suppressAuthExpired = false } = {}
   ) {
     const url = this.buildUrl(path, queryParams);
 
@@ -37,6 +37,14 @@ export default class ApiClient {
 
     if (!response.ok) {
       const text = await response.text();
+      if (response.status === 401 && !suppressAuthExpired && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("auth-expired", {
+          detail: {
+            status: response.status,
+            message: text,
+          },
+        }));
+      }
       throw new Error(`API Error ${response.status}: ${text}`);
     }
 
@@ -78,8 +86,8 @@ export default class ApiClient {
     return this.request("PUT", path, { body, headers });
   }
 
-  patch(path, body = {}, headers = {}) {
-    return this.request("PATCH", path, { body, headers });
+  patch(path, body = {}, headers = {}, options = {}) {
+    return this.request("PATCH", path, { body, headers, ...options });
   }
 
   delete(path, headers = {}) {

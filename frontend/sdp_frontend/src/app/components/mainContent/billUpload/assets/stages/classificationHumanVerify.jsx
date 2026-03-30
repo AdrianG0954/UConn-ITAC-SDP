@@ -3,13 +3,10 @@ import PDFListItem from "../pdfListItem";
 import PDFListItemWithPages from "../pdfListItemWithPages";
 import { useEffect, useState } from "react";
 import { CloseIcon } from "@/svg_icons";
-import HumanEditForm2 from "./humanEditForm1";
+import ClassificationEditForm from "./classificationEditForm";
 import { v4 as uuidv4 } from "uuid";
 
-export default function HumanVerify1({data, setPopUpView, api, responseParsed}) {
-
-
-
+export default function classificationHumanVerify({data, setPopUpView, api, responseParsed}) {
   const [json_data, setjson_data] = useState(data);
   const [verificationCheck, setVerificationCheck] = useState({});
 
@@ -240,100 +237,100 @@ export default function HumanVerify1({data, setPopUpView, api, responseParsed}) 
 
                 </div>
 
-                    <div className="flex flex-col min-w-md ">
+                <div className="flex flex-col min-w-md h-full items-center justify-center space-y-2 pt-4 pb-4">
 
-                        <div className="h-36 w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 mb-2 flex flex-col ">
-                            <h1 className="text-text_color text-start text-2xl mb-2 font-bold">PDFs</h1>
-                            <div className="flex flex-row w-full space-x-8 overflow-x-scroll h-full">
+                    <div className="h-36 w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 flex flex-col ">
+                        <h1 className="text-text_color text-start text-2xl mb-2 font-bold">PDFs</h1>
+                        <div className="flex flex-row w-full space-x-8 overflow-x-scroll h-full">
 
-                                {Object.keys(data.data).map((item, index) => {
+                            {Object.keys(data.data).map((item, index) => {
 
-                                  const complete = isPDFComplete(item);
+                              const complete = isPDFComplete(item);
 
-                                  return (
-                                    <div key={index}>
-                                      <PDFListItem
-                                        item={{ name: data.data[item].pdfName }}
-                                        index={index}
-                                        pdfindex={pdfindex}
-                                        setPDFindex={setPDFindex}
-                                        isComplete={complete}
-                                      />
-                                    </div>
-                                  );
-                                })}
+                              return (
+                                <div key={index}>
+                                  <PDFListItem
+                                    item={{ name: data.data[item].pdfName }}
+                                    index={index}
+                                    pdfindex={pdfindex}
+                                    setPDFindex={setPDFindex}
+                                    isComplete={complete}
+                                  />
+                                </div>
+                              );
+                            })}
 
-                            </div>
                         </div>
+                    </div>
 
-                        <div className="h-30 w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 mb-2 flex flex-col">
-                            <h1 className="text-text_color text-start text-lg mb-2 font-bold">Bills</h1>
-                            <div className="flex flex-row w-full space-x-8 overflow-x-scroll h-full">
+                    <div className="h-30 w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 flex flex-col">
+                        <h1 className="text-text_color text-start text-lg mb-2 font-bold">Bills</h1>
+                        <div className="flex flex-row w-full space-x-8 overflow-x-scroll h-full">
 
-                              {Object.entries(
-                                Object.values(data.data)[pdfindex]?.info || {}
-                              ).map(([billName, billData], index) => {
+                          {Object.entries(
+                            Object.values(data.data)[pdfindex]?.info || {}
+                          ).map(([billName, billData], index) => {
 
-                                const pdfName = Object.keys(data.data)[pdfindex];
+                            const pdfName = Object.keys(data.data)[pdfindex];
 
-                                return (
-                                  <div key={index}>
-                                    <PDFListItemWithPages
-                                      item={{
-                                        name: billName,
-                                        data: billData,
-                                        PDFName: pdfName
-                                      }}
-                                      index={index}
-                                      subPDFindex={subPDFindex}
-                                      verificationCheck={verificationCheck}
-                                      setSubPDFindex={(i) => {
-                                        setSubPDFindex(i);
-                                        markBillClicked(pdfName, billName);
-                                      }}
-                                    />
-                                  </div>
-                                );
-                              })}
-                        </div>
-                        </div>
-
-
-                        <div className="h-[600px] w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 text-black overflow-y-scroll">
-                          <div className="border-b-2 border-darker_foregrund flex flex-row justify-between">
-                              <h1 className="text-text_color text-start text-2xl mb-2 font-semibold">Human Verification</h1>
-                              
-                              
-                              <div
-                                className={`w-32 h-8 bg-darker_foregrund font-bold rounded-2xl
-                                  ${areAllPDFsComplete() ? "opacity-100 cursor-pointer " : "opacity-50 cursor-not-allowed"}`}
-                                onClick={() => {
-                                  if (areAllPDFsComplete()) {
-                                    confirmJob(json_data.job_id);
-                                  }
-                                }}
-                              >
-                                Confirm
+                            return (
+                              <div key={index}>
+                                <PDFListItemWithPages
+                                  item={{
+                                    name: billName,
+                                    data: billData,
+                                    PDFName: pdfName
+                                  }}
+                                  index={index}
+                                  subPDFindex={subPDFindex}
+                                  verificationCheck={verificationCheck}
+                                  setSubPDFindex={(i) => {
+                                    setSubPDFindex(i);
+                                    markBillClicked(pdfName, billName);
+                                  }}
+                                />
                               </div>
+                            );
+                          })}
+                    </div>
+                    </div>
 
 
-
+                    <div className="min-h-[400px] h-full max-h-[500px] w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 text-black overflow-y-scroll">
+                      <div className="border-b-2 border-darker_foregrund flex flex-row justify-between">
+                          <h1 className="text-text_color text-start text-2xl mb-2 font-semibold">Human Verification</h1>
+                          
+                          
+                          <div
+                            className={`w-32 h-8 bg-darker_foregrund font-bold rounded-2xl
+                              ${areAllPDFsComplete() ? "opacity-100 cursor-pointer " : "opacity-50 cursor-not-allowed"}`}
+                            onClick={() => {
+                              if (areAllPDFsComplete()) {
+                                confirmJob(json_data.job_id);
+                              }
+                            }}
+                          >
+                            Confirm
                           </div>
 
-                          {currentBill && (
-                            <HumanEditForm2
-                              subPDFindex={subPDFindex}
-                              pdfindex={pdfindex} 
-                              updateBillTypeName={updateBillTypeName}
-                              updateSplit={updateSplit}
-                              name={currentBill[0]}
-                              data={currentBill[1]}
-                            />
-                          )}
 
-                        </div>
+
+                      </div>
+
+                      {currentBill && (
+                        <ClassificationEditForm
+                          subPDFindex={subPDFindex}
+                          pdfindex={pdfindex} 
+                          updateBillTypeName={updateBillTypeName}
+                          updateSplit={updateSplit}
+                          name={currentBill[0]}
+                          data={currentBill[1]}
+                        />
+                      )}
 
                     </div>
+
+                </div>
 
                   <button onClick={() => {setPopUpView("")}}>
                       <CloseIcon color="#FFFFFF" className="fill-white absolute h-12 w-12 top-10 left-6/6"></CloseIcon>

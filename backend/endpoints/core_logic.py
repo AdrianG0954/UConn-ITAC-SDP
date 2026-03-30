@@ -1,5 +1,6 @@
 from uuid import UUID
 from typing import List, Annotated
+import bcrypt
 
 from fastapi import UploadFile, HTTPException, Header, Form, Depends, Query
 from fastapi.responses import JSONResponse, Response
@@ -11,17 +12,19 @@ from backend.endpoints.server import (
     PARSE_IDEMPOTENCY_REDIS_PREFIX, request_db_session,
     CLASSIFY_IDEMPOTENCY_REDIS_PREFIX, IDEMPOTENCY_LOCK_TTL_SEC, IDEMPOTENCY_RESULT_TTL_SEC,
 )
+from backend.services.user_service import UserService, get_current_user, get_admin_user
 from backend.services.parse_service import ParseService
 from backend.services.job_service import JobService
 from backend.services.bill_service import BillService
 from backend.services.image_service import ImageService
 from backend.services.filter_service import FilterService
+from backend.exceptions import  NotVerifiedError, DuplicateEmailError
 from backend.endpoints.schemas import (
-    JobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmClassifiedBillRequest,
-    ConfirmParsedBillRequest, FilterBillRequest, FilterBillResponse, GetJobsQueryParams,
-    GetJobsResponse, GetBillsResponse, GetBillResponse, AddBillRequest, RetryJobResponse,
-)
-
+    TokenResponse, CreateUserRequest, LoginRequest, GetUsersResponse, GetUsersQueryParams, GetUserResponse, 
+    UpdateUserProfileRequest, UpdateUserPasswordRequest, ForgotPasswordRequest, ResetPasswordRequest, 
+    JobResponse, RetryJobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmClassifiedBillRequest, 
+    ConfirmParsedBillRequest, FilterBillRequest, FilterBillResponse, GetJobsQueryParams, GetJobsResponse, 
+    GetBillsResponse, GetBillResponse, AddBillRequest)
 
 @app.get("/health", status_code=200)
 async def health_check():
@@ -30,6 +33,200 @@ async def health_check():
     """
     return JSONResponse(content={"status": "ok"}, status_code=200)
 
+@app.post("/user", status_code=201)
+async def create_user(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: CreateUserRequest
+) -> JSONResponse:
+    """
+    Responsible for creating a user
+    """
+    if not req.email or not req.password or not req.first_name or not req.last_name:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    try:
+        res = await UserService(session).create_user_service(req)
+        return JSONResponse(content={"user_id": str(res)}, status_code=201)
+    except DuplicateEmailError as dde:
+        raise HTTPException(status_code=409, detail=str(dde))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/user/me", status_code=200)
+async def get_user(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    user=Depends(get_current_user)
+) -> GetUserResponse:
+    """
+    Responsible for getting information about the logged in current user
+    """
+    try:
+        res = await UserService(session).get_user_service(user)
+        return res
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/auth/login", status_code=200)
+async def login(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: LoginRequest
+) -> TokenResponse:
+    """
+    Responsible for logging a user in 
+    """
+
+    if not req.email or not req.password:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    try:
+        resp = await UserService(session).login_service(req)
+        return resp
+    except ValueError as ve:
+        raise HTTPException(status_code=401, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.patch("/admin/user/{user_id}/verify", status_code=204, dependencies=[Depends(get_admin_user)])
+async def verify_user(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    user_id: UUID
+) -> None:
+    """
+    Responsible for verifying user account
+    """
+    try:
+        await UserService(session).verify_user_account_service(user_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    
+@app.patch("/admin/user/{user_id}/role", status_code=204, dependencies=[Depends(get_admin_user)])
+async def update_user_role(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    user_id: UUID
+) -> None:
+    """
+    Responsible for updating a user's role to admin
+    """
+    try:
+        await UserService(session).update_role_service(user_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except NotVerifiedError as nve:
+        raise HTTPException(status_code=403, detail=str(nve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    
+@app.delete("/admin/user/{user_id}", status_code=204, dependencies=[Depends(get_admin_user)])
+async def delete_user(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    user_id: UUID
+) -> None:
+    """
+    Responsible for deleting a user
+    """
+    try:
+        await UserService(session).delete_user_service(user_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/admin/user/{user_id}/reset_password", status_code=200, dependencies=[Depends(get_admin_user)])
+async def create_temp_password(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    user_id: UUID
+) -> JSONResponse:
+    """
+    Responsible for generating a temporary password for the user
+    """
+    try:
+        res = await UserService(session).create_temp_password_service(user_id)
+        return JSONResponse(content={"temporary_password": str(res)})
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except NotVerifiedError as nve:
+        raise HTTPException(status_code=403, detail=str(nve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/admin/users", status_code=200)
+async def get_users(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    query_params: Annotated[GetUsersQueryParams, Query()],
+    user= Depends(get_admin_user),
+) -> list[GetUsersResponse]:
+    """
+    Resposible for getting all users besides logged in user
+    """
+    try:
+        res = await UserService(session).get_users_service(user, query_params)
+        return res 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.patch("/user/forgot_password", status_code=204)
+async def forgot_password(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: ForgotPasswordRequest
+) -> None:
+    """ 
+    Responsible for setting notification to admin that user forgot their password
+    """
+    try:
+        await UserService(session).forgot_password_service(req)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.patch("/user/reset_password", status_code=204)
+async def reset_password(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: ResetPasswordRequest,
+    user=Depends(get_current_user)
+) -> None:
+    """ 
+    Responsible for resetting a user's password
+    """
+    try:
+        await UserService(session).reset_password_service(req, user)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail = str(e))
+    
+@app.patch("/user/me", status_code=204)
+async def update_user_information(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: UpdateUserProfileRequest,
+    user = Depends(get_current_user)
+) -> None:
+    """
+    Responsible for updating a user's profile
+    """
+    try:
+        await UserService(session).update_user_info_service(req, user)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=f'{str(ve)}')
+    except DuplicateEmailError as dee:
+        raise HTTPException(status_code=409, detail=str(dee))    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f'{str(e)}')
+
+@app.patch("/user/me/password", status_code=204)
+async def update_user_password(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: UpdateUserPasswordRequest,
+    user = Depends(get_current_user)
+) -> None:
+    """
+    Responsible for updating a user's password in profile
+    """
+    if not bcrypt.checkpw(req.current_password.encode(), user.password_hash.encode()):
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+    try:
+        await UserService(session).update_user_password_service(req, user)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=f'{str(ve)}')
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f'{str(e)}')   
+
 @app.post("/jobs", status_code=207, response_model=JobResponse, response_model_exclude_none=True)
 async def create_job(
     session: Annotated[AsyncSession, Depends(request_db_session)], 
@@ -37,7 +234,8 @@ async def create_job(
     name: Annotated[str, Form()], 
     company_code: Annotated[str, Form()], 
     year: Annotated[int, Form()],
-    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    user=Depends(get_current_user)
 ) -> JobResponse:
     """
     Create a job from uploaded PDFs and return per-PDF classification splits/types.
@@ -99,7 +297,7 @@ async def create_job(
         raise HTTPException(status_code=409, detail="A create-job request with this Idempotency-Key is already in progress.")
 
     try:
-        res = await JobService(session).create_job_service(file_metadata, name, year, company_code)
+        res = await JobService(session).create_job_service(file_metadata, name, year, company_code, user)
         if not res.error:
             await endpoint_server.redis_client.set(
                 redis_key,
@@ -132,17 +330,21 @@ async def retry_classification(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/jobs/{user_id}", status_code=200)
+@app.get("/jobs", status_code=200)
 async def get_jobs(
     session: Annotated[AsyncSession, Depends(request_db_session)],
-    user_id: UUID,
-    query_params: Annotated[GetJobsQueryParams, Query()]
+    query_params: Annotated[GetJobsQueryParams, Query()],
+    user=Depends(get_current_user),
 ) -> list[GetJobsResponse]:
     """
-    Get all jobs for a specific user.
+    Args:
+    - query_params (JobQueryParams): Contains all query params for filtering and sorting Jobs table
+
+    Returns:
+    - list[GetJobsResponse]: A list of all Jobs created by user
     """
     try:
-        jobs = await JobService(session).retrieve_jobs_service(user_id, query_params)
+        jobs = await JobService(session).retrieve_jobs_service(user, query_params)
         return jobs
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))

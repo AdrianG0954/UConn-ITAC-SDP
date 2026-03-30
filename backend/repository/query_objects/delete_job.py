@@ -3,7 +3,8 @@ from asyncio import TaskGroup
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import get_async_s3_client, get_bucket_name
+from backend.repository.helpers import delete_images
+from backend.config import get_async_s3_client
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 
@@ -20,14 +21,8 @@ async def delete_job_query(db_session: AsyncSession, job_id: UUID) -> None:
     if not images:
         raise ValueError(f"No images found for job ID: {job_id}")
     
-    async def delete_images(object_key: str, s3_client) -> None:
-        try:
-            await s3_client.delete_object(Bucket=get_bucket_name(), Key=object_key)
-        except Exception as e:
-            raise Exception(f"Failed to delete image with key {object_key} from S3: {str(e)}")
-
     try:
-        async with get_async_s3_client() as s3_client:
+        async with get_async_s3_client() as s3_client: #type: ignore (Pylance incorrectly flags)
             # Concurrently delete images from S3
             async with TaskGroup() as tg:
                 for image in images:

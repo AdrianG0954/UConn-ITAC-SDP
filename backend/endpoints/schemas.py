@@ -1,12 +1,115 @@
 from uuid import UUID
-
-from pydantic import BaseModel, Field, RootModel, model_validator
+from datetime import datetime
+from pydantic import BaseModel, Field, RootModel, model_validator, field_validator
 from typing import Dict, Any, Optional, Tuple, List
 from enum import StrEnum
+
 from backend.db_models.jobs import JobStatusEnum
 from backend.db_models.bills import BillStatusEnum
+from backend.db_models.users import RoleEnum
 from backend.models.bill_keywords import UtilityType
-from datetime import datetime
+
+# TODO: omit none fields 
+class SortDirection(StrEnum):
+    """ Possible values for SortDirection query parameter"""
+    ASC = "ASC"
+    DESC = "DESC"
+
+# User schemas 
+class CreateUserRequest(BaseModel):
+    """ Represents the post body for creating an account and logging in"""
+    email: str = Field(description="The user's email")
+    password: str = Field(description="The user's password")
+    first_name: str = Field(description="User's fist name")
+    last_name: str = Field(description="User's last name")
+
+    @field_validator('email')
+    def valid_email(cls, v: str) -> str:
+        # simple regex
+        import re
+        if not re.match(r'^\S+@\S+\.\S+$', v):
+            raise ValueError('Invalid email')
+        return v
+    
+class LoginRequest(BaseModel):
+    """ Represents the post body for creating an account and logging in"""
+    email: str = Field(description="The user's email")
+    password: str = Field(description="The user's password")
+
+    @field_validator('email')
+    def valid_email(cls, v: str) -> str:
+        # simple regex
+        import re
+        if not re.match(r'^\S+@\S+\.\S+$', v):
+            raise ValueError('Invalid email')
+        return v
+
+class ForgotPasswordRequest(BaseModel):
+    """ Represents the patch body for sending an admin the user's email when they forgot their password """
+    email: str = Field(description="The user's email")
+
+    @field_validator('email')
+    def valid_email(cls, v: str) -> str:
+        # simple regex
+        import re
+        if not re.match(r'^\S+@\S+\.\S+$', v):
+            raise ValueError('Invalid email')
+        return v
+    
+class ResetPasswordRequest(BaseModel):
+    """ Represents request containing new passwod the user picked out and token for reset passwod link"""
+    new_password: str = Field(description="User's new password")
+
+class TokenResponse(BaseModel):
+    """ Represents the JWT response format """
+    access_token: str = Field(description="The JWT token")
+    token_type: str = Field(description="The token type", default="bearer")
+
+class GetUsersResponse(BaseModel):
+    """ Represents the response for getting all users """
+    id: UUID = Field(description="The user's ID")
+    first_name: str = Field(description="User's fist name")
+    last_name: str = Field(description="User's last name")
+    role: RoleEnum = Field(description="The user's role")
+    is_active: bool = Field(description="Represents if a user's account is activated or not")
+    reset_password: bool = Field(description="Represents if user clicked on password reset")
+
+class GetUsersSortByOptions(StrEnum):
+    """ Possible values for GetUsersSortByOptions query parameter"""
+    first_name = "first_name"
+    last_name = "last_name"
+
+class GetUsersQueryParams(BaseModel):
+    is_active: bool | None = Field(default=None, description="Filter users by verification status")
+    role: RoleEnum | None = Field(default=None, description="Filter users by role")
+    reset_password: bool | None = Field(default=None, description="Filter users by password reset request state")
+    sort_by: GetUsersSortByOptions | None = Field(default=None, description = "Query parameter to sort returned users by first name or last name") 
+    sort_direction: SortDirection | None = Field(default=None, description="Query paremeter to specify sort direction which is either ASC or DESC")
+
+    @model_validator(mode='after')
+    def check_sort_by_and_sort_direction_are_given_together(self):
+        """ Make sure when sort_by query paramter is provided, sort_direction is also provided """
+        if (self.sort_by is None and self.sort_direction is not None) or (self.sort_by is not None and self.sort_direction is None):
+            raise ValueError("When sorting by a column, sort direction needs to be specified")
+        return self 
+
+class GetUserResponse(BaseModel):
+    """ Represents the response for getting the current user """
+    first_name: str = Field(description="User's fist name")
+    last_name: str = Field(description="User's last name")
+    email: str = Field(description="User's email")
+    must_change_password: bool = Field(description="Indicator if the user needs to change password")
+
+class UpdateUserProfileRequest(BaseModel):
+    """ Request Schema for updating user profile """
+    first_name: Optional[str] = Field(description="User's new first name", default=None) 
+    last_name: Optional[str] = Field(description="User's new last_name", default=None) 
+    email: Optional[str] = Field(description="Users' new email address", default=None) 
+
+class UpdateUserPasswordRequest(BaseModel):
+    """ Request Schema for updatind a user's password when he/she did not forget it"""
+    current_password: str = Field(description="User's current password")
+    new_password: str = Field(description="User's new password")
 
 # Job creation schemas
 
@@ -102,13 +205,8 @@ class FilterBillResponse(BaseModel):
     data: Dict[UUID, Dict[UUID, FinalParsedBillData]] = Field(default_factory=dict, description="Map of Image_ID -> Bill_ID ->FinalParsedBillData")
 
 # get_jobs Query params schema
-class SortDirection(StrEnum):
-    """ Possible values for SortDirection query parameter"""
-    ASC = "ASC"
-    DESC = "DESC"
-
-class SortByOptions(StrEnum):
-    """ Possible values for SortByOptions query parameter"""
+class GetJobsSortByOptions(StrEnum):
+    """ Possible values for GetJobsSortByOptions query parameter"""
     year = "year"
     job_name = "name"
     company_code = "company_code"
@@ -118,7 +216,7 @@ class SortByOptions(StrEnum):
 class GetJobsQueryParams(BaseModel):
     filter_status: JobStatusEnum | None = Field(default=None, description="Query parameter to access status column of jobs table that is either classifying, awaiting" \
     "confirmation, complete, or failed")
-    sort_by: SortByOptions | None = Field(default=None, description = "Query parameter to sort return jobs which can either be year, company_code," \
+    sort_by: GetJobsSortByOptions | None = Field(default=None, description = "Query parameter to sort return jobs which can either be year, company_code," \
     "created_at, or updated_at") 
     sort_direction: SortDirection | None = Field(default=None, description="Query paremeter to specify sort direction which is either ASC or DESC")
 

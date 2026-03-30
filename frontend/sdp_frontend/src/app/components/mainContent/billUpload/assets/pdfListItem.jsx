@@ -7,7 +7,7 @@ import { useState } from "react";
 export default function PDFListItem({item, index, setPDFindex, pdfindex, isComplete}) {
   return (
 
-        <div   className={` select-none w-32 h-16 bg-foreground border border-darker_foregrund rounded-lg
+        <div   className={` select-none w-full h-16 bg-foreground border border-darker_foregrund rounded-lg
     flex justify-center space-x-2.5 flex-col mb-8
     ${
       isComplete ? "border-2 border-green-200" : ""

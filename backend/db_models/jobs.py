@@ -24,7 +24,7 @@ class Jobs(Base):
 
     id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(TEXT, nullable=False)
-    created_by: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Users.id), nullable=False)
+    created_by: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Users.id, ondelete="CASCADE"), nullable=False)
     year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     company_code: Mapped[str] = mapped_column(TEXT, nullable=False)
     status: Mapped[JobStatusEnum] = mapped_column(SQLEnum(JobStatusEnum), nullable=False, default=JobStatusEnum.CLASSIFYING)

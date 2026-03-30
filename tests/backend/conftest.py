@@ -64,7 +64,10 @@ async def create_sample_user(db_engine):
             insert(Users).values(
                 id=TEST_USER,
                 email="testuser@example.com",
-                password_hash="hashed_password"
+                first_name = "John",
+                last_name="Doe",
+                password_hash="hashed_password",
+                is_active=True
             )
         )
 

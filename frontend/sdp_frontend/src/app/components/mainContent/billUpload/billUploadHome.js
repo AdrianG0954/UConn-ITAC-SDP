@@ -1,46 +1,52 @@
 "use client";
 import UploadIcon from "@/svg_icons";
 import { useDropzone } from "react-dropzone";
-import { useEffect, useState, useRef } from "react";
+import { useContext, useEffect, useState, useRef } from "react";
 import JobCard from "./assets/jobCard";
 import UploadFilesStageOne from "./assets/stages/uploadFilesStageOne";
 import ViewJobPDF from "./assets/stages/viewJobPDF";
-import HumanVerify2 from "./assets/stages/humanVerify2";
+import HumanVerify2 from "./assets/stages/parsedHumanVerify";
 import ApiClient from "../../api_call";
-import HumanVerify1Resume from "./assets/stages/humanVerify1Resume";
-import HumanVerify2Resume from "./assets/stages/humanVerify2Resume";
+import HumanVerify1Resume from "./assets/stages/classificationVerifyResume";
+import HumanVerify2Resume from "./assets/stages/parsedVerifyResume";
 import { LoadingCircle } from "@/svg_icons";
+import { GlobalDataContext } from "@/data/globalData";
 
-const api = new ApiClient({
-  baseUrl: "http://localhost:8080",
-  defaultHeaders: {
-    Authorization: "Bearer token_here",
-  },
-});
-
-async function createJobFromUploadedFiles(companyCode, year, uploadedPDFFiles, jobName) {
+async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName) {
   if (uploadedPDFFiles.length === 0) {
-    console.warn("No files uploaded!");
-    return;
+    alert("No files uploaded!")
+    return {status: false, "message": "No files uploaded!"}
   }
+
+  const idempotencyKey =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   const formData = new FormData();
   uploadedPDFFiles.forEach((file) => formData.append("files", file));
   formData.append("company_code", companyCode);
-  formData.append("year", year);
+  formData.append("year", String(Number(year)));
   formData.append("name", jobName);
 
   const response = await fetch(`${api.baseUrl}/jobs`, {
     method: "POST",
-    body: formData,
+    headers: {
+      ...api.defaultHeaders,
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: formData
   });
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`API Error ${response.status}: ${text}`);
+    return {status: false, "message": text}
   }
 
   const data = await response.json();
+
+  if (data?.error) {
+    return {status: false, "message": data.error_message || "Job creation failed."}
+  }
 
   return data;
 }
@@ -54,6 +60,12 @@ export default function BillUploadHome() {
 
   const responseParsed = useRef(null)
   const selectedJob = useRef(null)
+
+  const { baseURL, defaultHeaders } = useContext(GlobalDataContext);
+  const api = new ApiClient({ baseUrl: baseURL, defaultHeaders: defaultHeaders });
+
+  const boundCreateJobFromUploadedFiles = (companyCode, year, uploadedPDFFiles, jobName) =>
+    createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { "application/pdf": [] },
@@ -78,35 +90,51 @@ export default function BillUploadHome() {
   };
 
   // FETCH JOB DATA
+
   useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+
     const fetchJobs = async () => {
       try {
-        // Remove nulls
-        setLoading(true)
+        setLoading(true);
+
         const paramsObj = Object.entries(fetchParams)
           .filter(([_, v]) => v != null)
           .reduce((acc, [k, v]) => ({ ...acc, [k]: v }), {});
 
-        // Enforce backend rule: sort_direction only if sort_by is set
         if (paramsObj.sort_direction && !paramsObj.sort_by) {
           delete paramsObj.sort_direction;
         }
 
-        const params = new URLSearchParams(paramsObj);
-        const url = `/jobs/00000000-0000-0000-0000-000000000002?${params.toString()}`;
+        const response = await api.get("/jobs", paramsObj, { signal });
 
-        const response = await api.get(url);
-        
-        // Normalize: always an array
-        setJobData(Array.isArray(response) ? response : [response]);
-        setLoading(false)
+        if (!signal.aborted) {
+          setJobData(Array.isArray(response) ? response : "error");
+          setLoading(false);
+        }
       } catch (error) {
+        if (error.name === "AbortError") {
+          // request was cancelled → ignore
+          return;
+        }
+
         console.error("Failed to fetch jobs:", error);
+
+        if (!signal.aborted) {
+          setJobData("error");
+          setLoading(false);
+        }
       }
     };
 
     fetchJobs();
+
+    return () => {
+      controller.abort(); // 🔥 cancels in-flight request
+    };
   }, [popUpView, fetchParams, showConfirm]);
+
 
   return (
     <div className="h-full w-full bg-background text-center flex flex-col p-8 relative">
@@ -131,45 +159,40 @@ export default function BillUploadHome() {
         {/* HEADER */}
         <div className="w-full max-h-1/6 h-1/6 rounded-t-2xl border-b-2 border-darker_foregrund flex flex-row items-center justify-center font-semibold text-xl">
 
-          <div 
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${
-              fetchParams.sort_by === "name" ? "bg-gray-600/10 rounded-2xl" : ""
-            }`}
-            onClick={() => {updateFetchParam("sort_by", "name")}}>
+          <div
+            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "name" ? "bg-gray-600/10 rounded-2xl" : ""
+              }`}
+            onClick={() => { updateFetchParam("sort_by", "name") }}>
             <h1 className="text-black">Job Name</h1>
           </div>
 
-          <div 
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${
-              fetchParams.sort_by === "created_at" ? "bg-gray-600/10 rounded-2xl" : ""
-            }`}
-            onClick={() => {updateFetchParam("sort_by", "created_at")}}>
+          <div
+            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "created_at" ? "bg-gray-600/10 rounded-2xl" : ""
+              }`}
+            onClick={() => { updateFetchParam("sort_by", "created_at") }}>
             <h1 className="text-black">Created Date</h1>
           </div>
 
-          <div 
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${
-              fetchParams.sort_by === "updated_at" ? "bg-gray-600/10 rounded-2xl" : ""
-            }`}          
-            
-            onClick={() => {updateFetchParam("sort_by", "updated_at")}}>
+          <div
+            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "updated_at" ? "bg-gray-600/10 rounded-2xl" : ""
+              }`}
+
+            onClick={() => { updateFetchParam("sort_by", "updated_at") }}>
             <h1 className="text-black">Last Updated</h1>
           </div>
 
-          <div 
-            className={`h-full w-1/12 flex items-center justify-center cursor-pointer  ${
-              fetchParams.sort_by === "year" ? "bg-gray-600/10 rounded-2xl" : ""
-            }`}          
-            onClick={() => {updateFetchParam("sort_by", "year")}}>
+          <div
+            className={`h-full w-1/12 flex items-center justify-center cursor-pointer  ${fetchParams.sort_by === "year" ? "bg-gray-600/10 rounded-2xl" : ""
+              }`}
+            onClick={() => { updateFetchParam("sort_by", "year") }}>
             <h1 className="text-black">Job Year</h1>
           </div>
 
-          <div           
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${
-              fetchParams.sort_by === "company_code" ? "bg-gray-600/10 rounded-2xl" : ""
-            }`}
-                    
-            onClick={() => {updateFetchParam("sort_by", "company_code")}}>
+          <div
+            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "company_code" ? "bg-gray-600/10 rounded-2xl" : ""
+              }`}
+
+            onClick={() => { updateFetchParam("sort_by", "company_code") }}>
             <h1 className="text-black">Company ID</h1>
           </div>
 
@@ -213,8 +236,17 @@ export default function BillUploadHome() {
 
         {/* JOB LIST */}
         <div className=" bg-background max-h-5/6 h-5/6 rounded-b-2xl p-4 overflow-y-scroll space-y-8">
+
+          {
           
-          {jobData && jobData.length >= 0 && loading !== true ? (
+          jobData === "error" && loading !== true ? (
+            <h1 className="text-text_color font-bold">Error fetching jobs</h1>
+          )
+
+
+          :
+          
+          jobData && jobData.length >= 0 && loading !== true ? (
             jobData.map((job, index) => (
               <JobCard
                 setShowConfirm={setShowConfirm}
@@ -230,12 +262,12 @@ export default function BillUploadHome() {
             ))
           ) : (
 
-          <div className="h-11/12 w-full flex items-center justify-center flex-row space-x-12 relative ">
+            <div className="h-11/12 w-full flex items-center justify-center flex-row space-x-12 relative ">
 
-          <LoadingCircle className="aspect-square w-32 stroke-background">
-          </LoadingCircle>
+              <LoadingCircle className="aspect-square w-32 stroke-background">
+              </LoadingCircle>
 
-          </div>
+            </div>
 
           )}
 
@@ -247,7 +279,7 @@ export default function BillUploadHome() {
         <UploadFilesStageOne
           api={api}
           responseParsed={responseParsed}
-          createJobFromUploadedFiles={createJobFromUploadedFiles}
+          createJobFromUploadedFiles={boundCreateJobFromUploadedFiles}
           uploadedPDFFiles={uploadedPDFFiles}
           setPopUpView={setPopUpView}
         />
@@ -289,8 +321,8 @@ export default function BillUploadHome() {
         <div className="bg-black/50 h-full w-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
           <div className="h-11/12 w-3/4 flex items-center justify-center flex-row space-x-12 relative">
 
-          <LoadingCircle className="aspect-square w-32 stroke-background">
-          </LoadingCircle>
+            <LoadingCircle className="aspect-square w-32 stroke-background">
+            </LoadingCircle>
 
           </div>
         </div>

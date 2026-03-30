@@ -6,7 +6,7 @@ const billTypes = [
   "GAS",
 ];
 
-export default function HumanEditForm2({name, data, index, setSubPDFindex, subPDFindex, pdfindex, updateBillTypeName, updateSplit}) {
+export default function classificationEditForm({name, data, index, setSubPDFindex, subPDFindex, pdfindex, updateBillTypeName, updateSplit}) {
 
   const [initType, setInitType] = useState(data.bill_type.name);
 

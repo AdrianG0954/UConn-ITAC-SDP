@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { GlobalDataContext } from "@/data/globalData";
 
-export default function LoginPage({setLoginSuccess}) {
+export default function LoginPage() {
+  const router = useRouter();
+  const { baseURL, setDefaultHeaders, setIsAuthenticated, setUserFirstName, setUserLastName, setUserEmail } =
+    useContext(GlobalDataContext);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,41 +29,73 @@ export default function LoginPage({setLoginSuccess}) {
 
     setLoading(true);
 
-
-
-
-
-
     try {
 
 
-          setSuccess(true);
-          setLoginSuccess(true);
-          const data = await response.json();
+      const response = await fetch(`${baseURL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
 
-          console.log("Token:", data);
-
-          // Save token (optional)
-          localStorage.setItem("access_token", data.access_token);
-          setLoading(false);
-
-          return data.access_token;
-          
-
-
-
-
-
-
-
-      } catch (error) {
-        console.error("Login failed:", error);
-        return null;
+      if (!response.ok) {
+        let message = `Login failed (${response.status})`;
+        try {
+          const errJson = await response.json();
+          message = errJson?.detail || message;
+        } catch {
+          const errText = await response.text();
+          message = errText || message;
+        }
+        throw new Error(message);
       }
 
+      const data = await response.json();
 
 
+      const token = data?.access_token;
+      const tokenType = data?.token_type || "bearer";
 
+      if (!token) {
+        throw new Error("Login succeeded but no access token returned.");
+      }
+
+      const userResponse = await fetch(`${baseURL}/user/me`, {
+        headers: { Authorization: `${tokenType} ${token}` },
+      });
+      if (!userResponse.ok) {
+        throw new Error("Failed to get user data.");
+      }
+      const userData = await userResponse.json();
+      const firstName = userData?.first_name;
+      const lastName = userData?.last_name;
+      const localMustResetPassword =
+        userData?.must_reset_password || userData?.must_change_password;
+
+      localStorage.setItem("access_token", token);
+      localStorage.setItem("first_name", firstName);
+      localStorage.setItem("last_name", lastName);
+      localStorage.setItem("email", email.trim().toLowerCase());
+      setDefaultHeaders({ Authorization: `${tokenType} ${token}` });
+
+      if (localMustResetPassword) {
+        setLoading(false);
+        router.replace("/reset_password");
+        return;
+      }
+
+      setSuccess(true);
+      setUserFirstName(firstName);
+      setUserLastName(lastName);
+      setUserEmail(email.trim().toLowerCase());
+      setIsAuthenticated(true);
+      setLoading(false);
+
+    } catch (error) {
+      console.error("Login failed:", error);
+      setError(error?.message || "Login failed.");
+      setLoading(false);
+    }
 
   };
 
@@ -69,20 +108,20 @@ export default function LoginPage({setLoginSuccess}) {
       >
 
         <div className="relative flex items-center mb-6 w-full">
-        {/* Logo – left */}
-        <div className=" cursor-pointer">
+          {/* Logo – left */}
+          <div className=" cursor-pointer">
             <Image
-            src="/ITAC_LOGO.png"
-            alt="Itac Logo"
-            width={100}
-            height={0}
+              src="/ITAC_LOGO.png"
+              alt="Itac Logo"
+              width={100}
+              height={0}
             />
-        </div>
+          </div>
 
-        {/* Centered title */}
-        <h1 className="absolute left-1/2 -translate-x-1/2 text-2xl font-semibold">
+          {/* Centered title */}
+          <h1 className="absolute left-1/2 -translate-x-1/2 text-2xl font-semibold">
             Sign in
-        </h1>
+          </h1>
         </div>
         <div className="space-y-4">
           <input
@@ -109,6 +148,19 @@ export default function LoginPage({setLoginSuccess}) {
         >
           {loading ? "Signing in..." : "Sign in"}
         </button>
+
+        <div className="mt-4 text-sm text-center text-text_color">
+          Need an account?{" "}
+          <Link href="/create_account" className="text-blue-600 hover:underline font-medium">
+            Create account
+          </Link>
+        </div>
+
+        <div className="mt-2 text-sm text-center">
+          <Link href="/forgot_password" className="text-blue-600 hover:underline font-medium">
+            Forgot password?
+          </Link>
+        </div>
 
         {error && (
           <p className="mt-4 text-sm text-center text-red-600">

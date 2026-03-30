@@ -6,7 +6,7 @@ Run with: pytest tests/backend/endpoints/test_core_logic.py -v
 """
 
 from io import BytesIO
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch, AsyncMock, ANY
 from uuid import UUID, uuid4
 import pytest
 from datetime import datetime
@@ -17,14 +17,41 @@ from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillsResponse, ParsedBillData, JobResponse,
     FilterBillResponse, GetJobsQueryParams,
-    SortByOptions, SortDirection, GetJobsResponse, GetBillResponse,
-    GetBillsResponse, RetryJobResponse
-)
+    GetJobsSortByOptions, GetUsersQueryParams, GetUsersSortByOptions,
+    SortDirection, GetJobsResponse, GetBillResponse,
+    GetBillsResponse, RetryJobResponse, TokenResponse, GetUsersResponse,
+    GetUserResponse)
 from backend.models.bill_keywords import UtilityType
 from backend.db_models.jobs import JobStatusEnum 
 from backend.db_models.bills import BillStatusEnum
-from backend.endpoints.server import MAX_UPLOAD_LIMIT
+from backend.db_models.users import Users, RoleEnum
+from backend.services.user_service import get_current_user, get_admin_user
+from backend.exceptions import  NotVerifiedError, DuplicateEmailError
+from backend.endpoints.server import MAX_PDF_SIZE, MAX_UPLOAD_LIMIT
 
+@pytest.fixture
+def client():
+    app.dependency_overrides[get_current_user] = lambda: Users(
+        id=uuid4(),
+        email="test@example.com",
+        first_name="John",
+        last_name="Doe",
+        role=RoleEnum.USER,
+        password_hash="$2b$12$VZzeDyPwA2YGcJEH01o5ZuNUXlRUWSaGQ1SwzgRAhtRv.YjqBA6eW"
+    )
+    
+    app.dependency_overrides[get_admin_user] = lambda: Users(
+        id=uuid4(),
+        email="test@example.com",
+        first_name="John",
+        last_name="Doe",
+        role=RoleEnum.ADMIN,
+        password_hash="$2b$12$VZzeDyPwA2YGcJEH01o5ZuNUXlRUWSaGQ1SwzgRAhtRv.YjqBA6eW"
+    )
+    with TestClient(app) as client:
+        yield client
+
+    app.dependency_overrides.clear()
 
 @pytest.fixture
 def mock_redis():
@@ -35,9 +62,8 @@ def mock_redis():
     m.delete.return_value = 1
     return m
 
-
 @pytest.fixture
-def client(mock_redis):
+def redis_client(mock_redis):
     """Lifespan runs on enter; Redis is patched once so tests need no per-call patch()."""
     with TestClient(app) as c:
         with patch("backend.endpoints.server.redis_client", mock_redis):
@@ -113,23 +139,27 @@ def filter_request_data():
                         }
                     }       
             }
-    }
+        }
+
+@pytest.fixture
+def admin_user_id():
+    return uuid4()
 
 @pytest.fixture
 def user_id():
-    return "42349368-bdad-4a9b-8775-2039d3228c98"
+    return uuid4()
 
 @pytest.fixture
 def job_id():
-    return "8e9d581e-f4dd-40fd-a886-7f8c0326f4ea"
+    return uuid4()
 
 @pytest.fixture
 def bill_id():
-    return "9f8d581e-f3ee-40fd-b836-2f8d0221f6ea"
+    return uuid4()
 
 @pytest.fixture
 def image_id():
-    return "2f4d411d-d4ff-00dd-c936-4a8c0001f6aa"
+    return uuid4()
 
 class TestCreateJobEndpointHTTP:   
     def test_handles_file_upload_limit(self, client, mock_pdf_content):
@@ -272,7 +302,7 @@ class TestCreateJobEndpointHTTP:
             
             assert response.status_code == 422
 
-    def test_handles_multiple_files(self, client, mock_pdf_content):
+    def test_handles_multiple_files(self, client, redis_client, mock_pdf_content, user_id):
         with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
             file1_id = uuid4()
             file2_id = uuid4()
@@ -283,7 +313,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024, "user_id": str(user_id)},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
@@ -297,17 +327,18 @@ class TestCreateJobEndpointHTTP:
             # Check that we have the two image IDs in the response
             assert str(file1_id) in data["data"]
             assert str(file2_id) in data["data"]
-
-    def test_response_structure_has_required_fields(self, client, mock_pdf_content):
+    
+    def test_response_structure_has_required_fields(self, client, redis_client, mock_pdf_content, user_id):
         with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
             test_id = uuid4()
+
             mock_service.return_value = JobResponse(data={
                 test_id: ClassifyPdfResponse(error=False, info={})
             })
-            
+
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST", "year": 2024, "user_id": str(user_id)},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
                 headers={"Idempotency-Key": str(uuid4())},
             )
@@ -326,7 +357,7 @@ class TestCreateJobEndpointHTTP:
             else:
                 assert "info" in test_pdf_data
     
-    def test_returns_500_with_detail(self, client, mock_pdf_content):
+    def test_returns_500_with_detail(self, client, redis_client, mock_pdf_content):
         with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
             mock_service.side_effect = Exception("Service error")
             
@@ -336,7 +367,7 @@ class TestCreateJobEndpointHTTP:
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
                 headers={"Idempotency-Key": str(uuid4())},
             )
-            
+
             assert response.status_code == 500
             assert "detail" in response.json()
 
@@ -374,14 +405,14 @@ class TestRetryClassificationEndpointHTTP:
     def test_returns_422_with_invalid_job_id_path(self, client, image_id):
         response = client.post(
             "/jobs/not-a-uuid/classification/retry",
-            json=[image_id],
+            json=[str(image_id)],
         )
         assert response.status_code == 422
 
     def test_returns_422_when_body_is_not_list(self, client, job_id, image_id):
         response = client.post(
             f"/jobs/{job_id}/classification/retry",
-            json={"image_ids": [image_id]},
+            json={"image_ids": [str(image_id)]},
         )
         assert response.status_code == 422
 
@@ -399,19 +430,19 @@ class TestRetryClassificationEndpointHTTP:
 
             response = client.post(
                 f"/jobs/{job_id}/classification/retry",
-                json=[image_id, image_id],
+                json=[str(image_id), str(image_id)],
             )
 
             assert response.status_code == 200
             mock_retry.assert_called_once()
             args = mock_retry.call_args.args
             assert len(args[0]) == 1
-            assert args[0][0] == UUID(image_id)
-            assert args[1] == UUID(job_id)
+            assert args[0][0] == image_id
+            assert args[1] == job_id
 
     def test_returns_200_with_response_shape(self, client, job_id, image_id):
         """Useful when mock returns non-empty data: ensures serialization matches RetryJobResponse."""
-        test_image = UUID(image_id)
+        test_image = image_id
         mock_retry = AsyncMock(
             return_value=RetryJobResponse(
                 data={
@@ -422,7 +453,7 @@ class TestRetryClassificationEndpointHTTP:
         with patch('backend.services.job_service.JobService.retry_classification', mock_retry):
             response = client.post(
                 f"/jobs/{job_id}/classification/retry",
-                json=[image_id],
+                json=[str(image_id)],
             )
         assert response.status_code == 200
         body = response.json()
@@ -443,11 +474,11 @@ class TestRetryClassificationEndpointHTTP:
             assert "detail" in response.json()
 
 class TestParseBillsEndpointHTTP:    
-    def test_returns_207(self, client, job_id, image_id, bill_id):
+    def test_returns_207(self, client, redis_client, job_id, image_id, bill_id):
         request_data = [
             {
-                "image_id": image_id,
-                "bill_ids": [bill_id]
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
         ]
         
@@ -461,11 +492,11 @@ class TestParseBillsEndpointHTTP:
             )
             assert response.status_code == 207
     
-    def test_returns_422_without_idempotency_key(self, client, job_id, image_id, bill_id):
+    def test_returns_422_without_idempotency_key(self, client, redis_client, job_id, image_id, bill_id):
         request_data = [
             {
-                "image_id": image_id,
-                "bill_ids": [bill_id]
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
         ]
         
@@ -473,10 +504,10 @@ class TestParseBillsEndpointHTTP:
         # FastAPI returns 422 for missing required header parameters
         assert response.status_code == 422
 
-    def test_returns_409_when_idempotency_lock_not_acquired(self, client, mock_redis, job_id, image_id, bill_id):
+    def test_returns_409_when_idempotency_lock_not_acquired(self, client, redis_client, mock_redis, job_id, image_id, bill_id):
         """Concurrent duplicate: Redis SET NX fails → 409, no second parse."""
         request_data = [
-            {"image_id": image_id, "bill_ids": [bill_id]}
+            {"image_id": str(image_id), "bill_ids": [str(bill_id)]}
         ]
         # set to None to simulate a failed set operation (already in progress)
         mock_redis.set.return_value = None
@@ -488,11 +519,11 @@ class TestParseBillsEndpointHTTP:
         assert response.status_code == 409
         assert "already in progress" in response.json()["detail"].lower()
     
-    def test_returns_500_with_detail(self, client, job_id, image_id, bill_id):
+    def test_returns_500_with_detail(self, client, redis_client, job_id, image_id, bill_id):
         request_data = [
             {
-                "image_id": image_id,
-                "bill_ids": [bill_id]
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
         ]
         
@@ -507,18 +538,18 @@ class TestParseBillsEndpointHTTP:
             assert response.status_code == 500
             assert "detail" in response.json()
     
-    def test_parsed_bill_has_required_fields(self, client, job_id, image_id, bill_id):
+    def test_parsed_bill_has_required_fields(self, client, redis_client, job_id, image_id, bill_id):
         """Verify parsed bill response has required fields"""
         request_data = [
             {
-                "image_id": image_id,
-                "bill_ids": [bill_id]
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
         ]
         
         from backend.endpoints.schemas import ParsePdfResult
-        image_uuid = UUID(image_id)
-        bill_uuid = UUID(bill_id)
+        image_uuid = image_id
+        bill_uuid = bill_id
         mock_response = ParseBillsResponse(
             data={
                 image_uuid: ParsePdfResult(
@@ -560,12 +591,12 @@ class TestParseBillsEndpointHTTP:
 class TestParseBillRequestValidation:
     """Test ParsedBillRequest schema validation - these actually test FastAPI validation"""
     
-    def test_valid_parse_request_structure(self, client, job_id, image_id, bill_id):
+    def test_valid_parse_request_structure(self, client, redis_client, job_id, image_id, bill_id):
         """Test valid parse request with correct schema"""
         request_data = [
             {
-                "image_id": image_id,
-                "bill_ids": [bill_id]
+                "image_id": str(image_id),
+                "bill_ids": [str(bill_id)]
             }
         ]
         
@@ -580,11 +611,11 @@ class TestParseBillRequestValidation:
             
             assert response.status_code == 207
     
-    def test_invalid_parse_request_missing_field(self, client, job_id, image_id):
+    def test_invalid_parse_request_missing_field(self, client, redis_client, job_id, image_id):
         """Test parse request rejects missing bill_ids"""
         request_data = [
             {
-                "image_id": image_id
+                "image_id": str(image_id)
                 # Missing bill_ids
             }
         ]
@@ -599,12 +630,12 @@ class TestParseBillRequestValidation:
         error_detail = response.json()
         assert "detail" in error_detail
     
-    def test_invalid_parse_request_wrong_bill_type_format(self, client, job_id, bill_id):
+    def test_invalid_parse_request_wrong_bill_type_format(self, client, redis_client,  job_id, bill_id):
         """Test parse request rejects image_id as string instead of UUID"""
         request_data = [
             {
                 "image_id": "not-a-uuid",  # Wrong: should be valid UUID
-                "bill_ids": [bill_id]
+                "bill_ids": [str(bill_id)]
             }
         ]
         
@@ -618,11 +649,11 @@ class TestParseBillRequestValidation:
         error_detail = response.json()
         assert "detail" in error_detail
     
-    def test_invalid_parse_request_wrong_split_type(self, client, job_id, image_id):
+    def test_invalid_parse_request_wrong_split_type(self, client, redis_client, job_id, image_id):
         """Test parse request rejects bill_ids as string instead of array"""
         request_data = [
             {
-                "image_id": image_id,
+                "image_id": str(image_id),
                 "bill_ids": "not-an-array"  # Wrong: should be array
             }
         ]
@@ -660,64 +691,58 @@ class TestFilterEndpointHTTP:
             assert "detail" in response.json()
 
 class TestGetJobs:
-    def test_get_jobs_success(self, client):
-        """Test /jobs/{user_id} endpoint returns list of jobs when user_id exists"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c99"
+    def test_get_jobs_success(self, client, job_id):
+        """Test /jobs endpoint returns list of jobs when user_JWT is valid"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value = [
-                GetJobsResponse(
-                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                    name="Test Job",
-                    year=2026,
-                    company_code="CMP",
-                    status=JobStatusEnum.CLASSIFYING,
-                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
-                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
-                ),
-                GetJobsResponse(
-                    job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
-                    name="Test Job 2",
-                    year=2026,
-                    company_code="CMP2",
-                    status=JobStatusEnum.CLASSIFYING,
-                    created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
-                    updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
-                )
-            ]
-
-            response = client.get(f"/jobs/{user_id}")
+            mock_getJobs.return_value = [GetJobsResponse(job_id=job_id,
+                                                         name = "Test",
+                                                         year=2026,
+                                                         company_code="CMP",
+                                                         status=JobStatusEnum.CLASSIFYING,
+                                                         created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                                         updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                                                         ),
+                                        
+                                        GetJobsResponse(job_id=job_id,
+                                                         name = "Test",
+                                                         year=2026,
+                                                         company_code="CMP2",
+                                                         status=JobStatusEnum.CLASSIFYING,
+                                                         created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                                         updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                                                        )
+                                                         ]
+            response = client.get(f"/jobs")
             assert response.status_code==200
 
-    def test_get_jobs_failure(self, client):
-        """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
-        user_id = "42349368-bdad-4a9b-8775-2039d3228c98"
+    def test_get_jobs_user_id_failure(self, client):
+        """Test /jobs endpoint returns an error when user_JWT id not valid"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            wrong_user_id = user_id.replace('0', '1')
+            wrong_user_id = uuid4()
             mock_getJobs.side_effect = ValueError(f"User {wrong_user_id} not found")
 
-            response = client.get(f"/jobs/{wrong_user_id}")
+            response = client.get(f"/jobs")
             assert response.status_code==404
 
-    def test_get_jobs_random_failure(self, client, user_id):
-        """Test /jobs/{user_id} endpoint returns an error when user_id does not exist"""
+    def test_get_jobs_random_failure(self, client):
+        """Test /jobs/ endpoint returns an error when there is a server failure"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            wrong_user_id = user_id.replace('0', '1')
             mock_getJobs.side_effect = Exception("Error")
 
-            response = client.get(f"/jobs/{wrong_user_id}")
+            response = client.get(f"/jobs")
             assert response.status_code==500
             
-    def test_get_jobs_w_valid_filter_query_param(self, client, user_id):
+    def test_get_jobs_w_valid_filter_query_param(self, client, job_id):
         """Test the service was called with the correct query parameters when only filter_status is used"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value = [
                 GetJobsResponse(
-                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                    name="Test Job",
+                    job_id=job_id,
+                    name = "Test",
                     year=2026,
                     company_code="CMP",
                     status=JobStatusEnum.COMPLETE,
@@ -726,11 +751,11 @@ class TestGetJobs:
                 )
             ]
 
-            response = client.get(f"/jobs/{user_id}?filter_status=complete")
+            response = client.get(f"/jobs/?filter_status=complete")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
-                UUID(user_id), 
+                ANY,
                 GetJobsQueryParams(
                     filter_status=JobStatusEnum.COMPLETE,
                     sort_by=None,
@@ -739,112 +764,108 @@ class TestGetJobs:
             )
             assert response.status_code==200
 
-    def test_get_jobs_w_valid_sortby_sort_direction_combo_query_param(self, client, user_id):
+    def test_get_jobs_w_valid_sortby_sort_direction_combo_query_param(self, client, job_id):
         """Test the service was called with the correct query parameters when only sort_by and sort_direction are used"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
-            mock_getJobs.return_value [
-                GetJobsResponse(
-                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                    name="Test Job",
-                    year=2026,
-                    company_code="CMP",
-                    status=JobStatusEnum.CLASSIFYING,
-                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
-                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+            mock_getJobs.return_value =[
+                GetJobsResponse(job_id=job_id,
+                                name = "Test",
+                                year=2026,
+                                company_code="CMP",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
                 ),
-                GetJobsResponse(
-                    job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
-                    name="Test Job 2",
-                    year=2027,
-                    company_code="CMP2",
-                    status=JobStatusEnum.CLASSIFYING,
-                    created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
-                    updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                GetJobsResponse(job_id=job_id,
+                                name = "Test",
+                                year=2027,
+                                company_code="CMP2",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
                 )
             ]
 
-            response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=ASC")
+            response = client.get(f"/jobs/?sort_by=year&sort_direction=ASC")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
-                UUID(user_id), 
+                ANY,
                 GetJobsQueryParams(
                     filter_status=None,
-                    sort_by=SortByOptions.year,
+                    sort_by=GetJobsSortByOptions.year,
                     sort_direction=SortDirection.ASC
                 )
             )
             assert response.status_code==200
 
-    def test_get_jobs_w_valid_all_query_param(self, client, user_id):
+    def test_get_jobs_w_valid_all_query_param(self, client, job_id):
         """Test the service was called with the correct query parameters when all query parameters are used"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value = [
-                GetJobsResponse(
-                    job_id=UUID("42349368-bdad-4a9b-8775-2039d3228c99"),
-                    name="Test Job",
-                    year=2026,
-                    company_code="CMP",
-                    status=JobStatusEnum.CLASSIFYING,
-                    created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
-                    updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
+                GetJobsResponse(job_id=job_id,
+                                name = "Test",
+                                year=2026,
+                                company_code="CMP",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00")
                 ),
-                GetJobsResponse(
-                    job_id=UUID("7a580aba-20d5-49c5-b7c4-c0afda9b4c6e"),
-                    name="Test Job 2",
-                    year=2027,
-                    company_code="CMP2",
-                    status=JobStatusEnum.CLASSIFYING,
-                    created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
-                    updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
+                GetJobsResponse(job_id=job_id,
+                                name = "Test",
+                                year=2027,
+                                company_code="CMP2",
+                                status=JobStatusEnum.CLASSIFYING,
+                                created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
+                                updated_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00")
                 )
             ]
 
-            response = client.get(f"/jobs/{user_id}?filter_status=complete&sort_by=year&sort_direction=ASC")
+            response = client.get(f"/jobs?filter_status=complete&sort_by=year&sort_direction=ASC")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
-                UUID(user_id), 
+                ANY,
                 GetJobsQueryParams(
                     filter_status=JobStatusEnum.COMPLETE,
-                    sort_by=SortByOptions.year,
+                    sort_by=GetJobsSortByOptions.year,
                     sort_direction=SortDirection.ASC
                 )
             )
             assert response.status_code==200
 
-    def test_get_jobs_w_invalid_filter_query_param(self, client, user_id):
+    def test_get_jobs_w_invalid_filter_query_param(self, client):
         """Test an error occurs when the endpoint has incorrect filter_status query parameter value"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
 
-            response = client.get(f"/jobs/{user_id}?filter_status=norreal")
+            response = client.get(f"/jobs?filter_status=norreal")
             assert response.status_code==422
 
-    def test_get_jobs_w_invalid_sort_by_query_param(self, client, user_id):
+    def test_get_jobs_w_invalid_sort_by_query_param(self, client):
         """Test an error occurs when the endpoint has incorrect sort_by query parameter value"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
 
-            response = client.get(f"/jobs/{user_id}?sort_by=notreal&?sort_direction=ASC")
+            response = client.get(f"/jobs?sort_by=notreal&?sort_direction=ASC")
             assert response.status_code==422
 
-    def test_get_jobs_w_invalid_sort_direction_query_param(self, client, user_id):
+    def test_get_jobs_w_invalid_sort_direction_query_param(self, client):
         """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
 
-            response = client.get(f"/jobs/{user_id}?sort_by=year&sort_direction=notreal")
+            response = client.get(f"/jobs?sort_by=year&sort_direction=notreal")
             assert response.status_code==422
 
-    def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client, user_id):
+    def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client):
         """Test an error occurs when the endpoint has incorrect sort_direction query parameter value"""
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
 
-            response = client.get(f"/jobs/{user_id}?sort_by=year")
+            response = client.get(f"/jobs?sort_by=year")
             assert response.status_code==422
 
 class TestGetAllBills:
@@ -861,7 +882,7 @@ class TestGetAllBills:
         """Tests "/bills/{job_id} endpont with invalid job_id """
     
         with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
-            wrong_job_id = job_id.replace('0', '1')
+            wrong_job_id = uuid4()
             mock_get_bills.side_effect = ValueError(f"Job id {wrong_job_id} is not found")
 
             response = client.get(f"/jobs/{wrong_job_id}/bills")
@@ -871,7 +892,7 @@ class TestGetAllBills:
         """Tests "/bills/{job_id} endpont with invalid job_id """
     
         with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
-            wrong_job_id = job_id.replace('0', '1')
+            wrong_job_id = uuid4()
             mock_get_bills.side_effect = Exception("Error")
 
             response = client.get(f"/jobs/{wrong_job_id}/bills")
@@ -892,7 +913,7 @@ class TestGetBill:
         "Tests /bill/{bill_id} endpoint with invalid bill_id"
 
         with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
-            wrong_bill_id = bill_id.replace('0', '1')
+            wrong_bill_id = uuid4()
             mock_get_bill.side_effect = ValueError(f"Bill {wrong_bill_id} does not exist")
 
             response = client.get(f"/bill/{wrong_bill_id}")
@@ -902,7 +923,7 @@ class TestGetBill:
         "Tests /bill/{bill_id} endpoint with invalid bill_id"
 
         with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
-            wrong_bill_id = bill_id.replace('0', '1')
+            wrong_bill_id = uuid4()
             mock_get_bill.side_effect = Exception("Error")
 
             response = client.get(f"/bill/{wrong_bill_id}")
@@ -916,8 +937,8 @@ class TestAddBill:
             mock_add_bill.return_value = None
 
             json = {
-                    "job_id": job_id,
-                    "image_id": image_id,
+                    "job_id": str(job_id),
+                    "image_id": str(image_id),
                     "bill_type_enum": "electricity",
                     "page_start": 6,
                     "page_end": 8
@@ -930,12 +951,12 @@ class TestAddBill:
         "Tests POST /bill/ endpoint with invalid post body"
 
         with patch('backend.endpoints.core_logic.BillService.add_bill_service', new_callable=AsyncMock) as mock_add_bill:
-            wrong_job_id = job_id.replace('0', '1')
+            wrong_job_id = uuid4()
             mock_add_bill.side_effect = Exception("Error")
 
             json = {
-                    "job_id": wrong_job_id,
-                    "image_id": image_id,
+                    "job_id": str(wrong_job_id),
+                    "image_id": str(image_id),
                     "bill_type_enum": "electricity",
                     "page_start": 6,
                     "page_end": 8
@@ -958,7 +979,7 @@ class TestDeleteBill():
         "Tests DELETE /bill/{bill_id} endpoint with invalid post body"
 
         with patch('backend.endpoints.core_logic.BillService.delete_bill_service', new_callable=AsyncMock) as mock_add_bill:
-            wrong_bill_id = bill_id.replace('0', '1')
+            wrong_bill_id = uuid4()
             mock_add_bill.side_effect = Exception("Error")
 
             response = client.delete(f"/bill/{wrong_bill_id}")
@@ -980,7 +1001,7 @@ class TestGetImage:
         "Tests /image/{image_id} endpoint with valid image_id"
 
         with patch('backend.endpoints.core_logic.ImageService.retrieve_image_service', new_callable=AsyncMock) as mock_get_image:
-            wrong_image_id = image_id.replace("0", "1")
+            wrong_image_id = uuid4()
             mock_get_image.side_effect = ValueError(f"Image id {wrong_image_id} does not exist")
 
             response = client.get(f"/image/{wrong_image_id}")
@@ -991,12 +1012,13 @@ class TestGetImage:
         "Tests /image/{image_id} endpoint with valid image_id"
 
         with patch('backend.endpoints.core_logic.ImageService.retrieve_image_service', new_callable=AsyncMock) as mock_get_image:
-            wrong_image_id = image_id.replace("0", "1")
+            wrong_image_id = uuid4()
             mock_get_image.side_effect = Exception("Error")
 
             response = client.get(f"/image/{wrong_image_id}")
             
             assert response.status_code==500
+
 class TestConfirmBillsEndpointHTTP:
     """Test /jobs/{job_id}/bills/confirm-classification endpoint - PATCH method"""
     
@@ -1051,6 +1073,458 @@ class TestConfirmBillsEndpointHTTP:
             response = client.patch(f"/jobs/{job_id}/bills/confirm-classification", json=invalid_data)
             assert response.status_code == 422
             assert "detail" in response.json()
+
+class TestAddUser:
+    def test_create_user_success(self, client):
+        """ Tests to make sure a user can be added """
+        with patch("backend.endpoints.core_logic.UserService.create_user_service", new_callable=AsyncMock) as mock_create_user:
+            mock_create_user.return_value = {"user_id": '0753c506-ea28-4310-969d-c55b59932c8e'}
+
+            request_data = {"email": "test@example.com", "password": "password", "first_name": "Bill", "last_name": "Rogers"}
+            resp = client.post(f'/user',
+                               json=request_data)
+            
+            assert resp.status_code == 201
+
+    def test_create_user_invalid_post_body(self, client):
+        """ Tests to make sure the post body is correct """
+        with patch("backend.endpoints.core_logic.UserService.create_user_service", new_callable=AsyncMock) as mock_create_user:
+            mock_create_user.side_effect = None
+
+            request_data = {"email": "test@example.com", "password": "", "first_name": "Bill", "last_name": "Rogers"}
+            resp = client.post(f'/user',
+                               json=request_data)
+            
+            assert resp.status_code == 401
+
+    def test_create_user_duplicate_email(self, client):
+        """ Tests to make sure the post body is correct """
+        with patch("backend.endpoints.core_logic.UserService.create_user_service", new_callable=AsyncMock) as mock_create_user:
+            mock_create_user.side_effect = DuplicateEmailError("Duplicate email")
+
+            request_data = {"email": "test@example.com", "password": "usyfb", "first_name": "Bill", "last_name": "Rogers"}
+            resp = client.post(f'/user',
+                               json=request_data)
+            
+            assert resp.status_code == 409
+
+    def test_create_user_server_failure(self, client):
+        """ Tests to make sure status code 500 is called when there is a server failure """
+        with patch("backend.endpoints.core_logic.UserService.create_user_service", new_callable=AsyncMock) as mock_create_user:
+            mock_create_user.side_effect = Exception("Error adding user")
+
+            request_data = {"email": "test@example.com", "password": "password", "first_name": "Bill", "last_name": "Rogers"}
+            resp = client.post(f'/user',
+                               json=request_data)
+            
+            assert resp.status_code == 500
+
+class TestUserLogin:
+    def test_login_success(self, client):
+        """ Tests to make sure a user can login """
+        with patch("backend.endpoints.core_logic.UserService.login_service", new_callable=AsyncMock) as mock_login:
+            mock_login.return_value = TokenResponse(access_token="test_token")
+
+            request_data = {"email": "test@example.com", "password": "password"}
+            resp = client.post('/auth/login',
+                               json=request_data)
+            
+            assert resp.status_code == 200 
+
+    def test_login_invalid_credentials(self, client):
+        """ Tests to make sure a user with invalid credentials can't login """
+        with patch("backend.endpoints.core_logic.UserService.login_service", new_callable=AsyncMock) as mock_login:
+            mock_login.side_effect = ValueError("Invalid credentials")
+
+            request_data = {"email": "test@example.com", "password": "fakepassword"}
+            resp = client.post('/auth/login',
+                               json=request_data)
+            
+            assert resp.status_code == 401
+
+    def test_login_server_failure(self, client):
+        """ Tests to make sure status code 500 is called when there is a server failure """
+        with patch("backend.endpoints.core_logic.UserService.login_service", new_callable=AsyncMock) as mock_login:
+            mock_login.side_effect = Exception("Error generating jwt token")
+
+            request_data = {"email": "test@example.com", "password": "password"}
+            resp = client.post('/auth/login',
+                               json=request_data)
+            
+            assert resp.status_code == 500
+
+class TestUpdateUser:
+    def test_verify_user_success(self, client, user_id):
+        """ Tests to make sure a user's account can can be verified """
+        with patch("backend.endpoints.core_logic.UserService.verify_user_account_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = None
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/verify',
+                               json=request_data)
+
+            assert resp.status_code == 204
+
+    def test_verify_user_failure(self, client, user_id):
+        """ Tests to make sure a ValueError is raised when the user does not exist """
+        with patch("backend.endpoints.core_logic.UserService.verify_user_account_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = ValueError("User does not exist")
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/verify',
+                               json=request_data)
+            
+            assert resp.status_code == 404
+
+    def test_verify_user_server_failure(self, client, user_id):
+        """ Tests to make sure an Exception is raised when there is a server error """
+        with patch("backend.endpoints.core_logic.UserService.verify_user_account_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = Exception("Server failure")
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/verify',
+                               json=request_data)
+            
+            assert resp.status_code == 500
+    
+    def test_update_user_role_success(self, client, user_id):
+        """ Tests to make sure a user's role can be updated """
+        with patch("backend.endpoints.core_logic.UserService.update_role_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = None
+
+            request_data = {"email": "test@example.com", "role": "admin"}
+            resp = client.patch(f'/admin/user/{user_id}/role',
+                               json=request_data)
+            
+            assert resp.status_code == 204
+
+    def test_update_user_role_failure(self, client, user_id):
+        """ Tests to make sure a ValueError is raised when the user does not exist """
+        with patch("backend.endpoints.core_logic.UserService.update_role_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = ValueError("User does not exist")
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/role',
+                               json=request_data)
+            
+            assert resp.status_code == 404
+
+    def test_update_user_role_not_verified(self, client, user_id):
+        """ Tests to make sure a NotVerifiedError is raised when the user is not verifed """
+        with patch("backend.endpoints.core_logic.UserService.update_role_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = NotVerifiedError("Not verified")
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/role',
+                               json=request_data)
+            
+            assert resp.status_code == 403
+
+    def test_update_user_role_server_failure(self, client, user_id,):
+        """ Tests to make sure an Exception is raised when there is a server error """
+        with patch("backend.endpoints.core_logic.UserService.update_role_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = Exception("Server failure")
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/role',
+                               json=request_data)
+            
+            assert resp.status_code == 500
+
+    def test_update_forgot_password_success(self, client, user_id):
+        """ Tests to make sure a reset_password field can be updated """
+        with patch("backend.endpoints.core_logic.UserService.forgot_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = None
+
+            request_data = {"email": "test@example.com"}
+            resp = client.patch(f'user/forgot_password',
+                               json=request_data)
+            
+            assert resp.status_code == 204
+
+    def test_update_forgot_password_failure(self, client, user_id):
+        """ Tests to make sure a ValueError is raised when the user does not exist """
+        with patch("backend.endpoints.core_logic.UserService.update_role_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = ValueError("User does not exist")
+
+            request_data = {"email": "test@example.com", "is_valid": True}
+            resp = client.patch(f'/admin/user/{user_id}/role',
+                               json=request_data)
+            
+            assert resp.status_code == 404
+
+    def test_update_forgot_password_server_failure(self, client):
+        """ Tests to make sure an Exception is raised when there is a server error """
+        with patch("backend.endpoints.core_logic.UserService.forgot_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = Exception("Server failure")
+
+            request_data = {"email": "test@example.com"}
+            resp = client.patch(f'/user/forgot_password',
+                               json=request_data)
+            
+            assert resp.status_code == 500
+
+    def test_generate_temp_password_success(self, client, user_id):
+        """ Tests to make sure an admin can update the password field with a temp password and increment session_token field """
+        with patch("backend.endpoints.core_logic.UserService.create_temp_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = {"temporary_password": "yshjbd"}
+
+            resp = client.post(f'/admin/user/{user_id}/reset_password')
+            
+            assert resp.status_code == 200
+
+    def test_generate_temp_password_failure(self, client, user_id):
+        """ Tests to make sure a ValueError is raised when the user does not exist """
+        with patch("backend.endpoints.core_logic.UserService.create_temp_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = ValueError("User does not exist")
+
+            resp = client.post(f'/admin/user/{user_id}/reset_password')
+            
+            assert resp.status_code == 404
+    
+    def test_generate_temp_password_not_verified(self, client, user_id):
+        """ Tests to make sure a NotVerifedError is raised when the user is not verified """
+        with patch("backend.endpoints.core_logic.UserService.create_temp_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = NotVerifiedError("Not verified")
+
+            resp = client.post(f'/admin/user/{user_id}/reset_password')
+            
+            assert resp.status_code == 403
+
+    def test_generate_generate_temp_password_session_failure(self, client, user_id):
+        """ Tests to make sure an Exception is raised when there is a server error """
+        with patch("backend.endpoints.core_logic.UserService.create_temp_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = Exception("Server failure")
+
+            resp = client.post(f'/admin/user/{user_id}/reset_password')
+            
+            assert resp.status_code == 500
+
+    def test_update_reset_password_success(self, client, user_id):
+        """ Tests to make sure a user can update the password field with a new password"""
+        with patch("backend.endpoints.core_logic.UserService.reset_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = None
+
+            request_data = {"new_password": "secure_password"}
+            resp = client.patch('/user/reset_password',
+                                json=request_data)
+            
+            assert resp.status_code == 204
+
+    def test_update_reset_password_failure(self, client):
+        """ Tests to make sure an ValueError is raised when the user does not exist """
+        with patch("backend.endpoints.core_logic.UserService.reset_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = ValueError("User does not exist")
+
+            request_data = {"new_password": "secure_password"}
+            resp = client.patch('/user/reset_password',
+                                json=request_data)
+            
+            assert resp.status_code == 404
+
+    def test_update_reset_password_server_failure(self, client):
+        """ Tests to make sure an Exception is raised when there is a server error """
+        with patch("backend.endpoints.core_logic.UserService.reset_password_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = Exception("Server failure")
+
+            request_data = {"new_password": "secure_password"}
+            resp = client.patch('/user/reset_password',
+                                json=request_data)
+            
+            assert resp.status_code == 500
+    
+    def test_update_all_user_info_success(self, client):
+        """ Tests to make sure user can successfully update his/her info """
+        with patch("backend.endpoints.core_logic.UserService.update_user_info_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = None
+
+            request_data = {"first_name": "new", "last_name": "new", "email": "new@gmail.com"}
+            resp = client.patch('/user/me',
+                                json=request_data
+                                )
+            
+            assert resp.status_code == 204
+
+    def test_update_some_user_info_success(self, client):
+        """ Tests to make sure user can successfully update only some of his/her info """
+        with patch("backend.endpoints.core_logic.UserService.update_user_info_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.return_value = None
+
+            request_data = {"first_name": "new", "last_name": "new"}
+            resp = client.patch('/user/me',
+                                json=request_data
+                                )
+            
+            assert resp.status_code == 204
+    
+    def test_update_user_info_failure(self, client):
+        """ Tests to make sure ValueError is raised when user does not exist """
+        with patch("backend.services.user_service.UserService.update_user_info_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = ValueError("User does not exist")
+
+            request_data = {"first_name": "new", "last_name": "new", "email": "new@gmail.com"}
+            resp = client.patch('/user/me',
+                                json=request_data
+                                )
+            
+            assert resp.status_code == 404
+
+    def test_update_user_info_duplicate_email(self, client):
+        """ Tests to make sure DuplicateEmailError is raised when user does not exist """
+        with patch("backend.services.user_service.UserService.update_user_info_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = DuplicateEmailError("Duplicate email")
+
+            request_data = {"first_name": "new", "last_name": "new"}
+            resp = client.patch('/user/me',
+                                json=request_data
+                                )
+            
+            assert resp.status_code == 409
+
+    def test_update_server_failure(self, client):
+        """ Tests to make sure Exception is raised on a server failure"""
+        with patch("backend.services.user_service.UserService.update_user_info_service", new_callable=AsyncMock) as mock_update_user:
+            mock_update_user.side_effect = Exception("Server failure")
+
+            request_data = {"first_name": "new", "last_name": "new"}
+            resp = client.patch('/user/me',
+                                json=request_data
+                                )
+            
+            assert resp.status_code == 500
+
+    def test_update_user_password_success(self, client):
+        """ Tests to make sure user can successfully update password from profile """
+        with patch("backend.endpoints.core_logic.UserService.update_user_password_service", new_callable=AsyncMock) as mock_update_password:
+            mock_update_password.return_value = None
+
+            request_data = {"current_password": "old_password", "new_password": "new_password"}
+            resp = client.patch("/user/me/password", json=request_data)
+
+            assert resp.status_code == 204
+
+    def test_update_user_password_invalid_credentials(self, client):
+        """ Tests to make sure invalid current password is surfaced correctly """
+        with patch("backend.services.user_service.UserService.update_user_password_service", new_callable=AsyncMock) as mock_update_password:
+            mock_update_password.side_effect = ValueError("Invalid user")
+
+            request_data = {"current_password": "old_password", "new_password": "new_password"}
+            resp = client.patch("/user/me/password", json=request_data)
+
+            assert resp.status_code == 404
+
+    def test_update_user_password_server_failure(self, client):
+        """ Tests to make sure password update returns 500 on server failure """
+        with patch("backend.services.user_service.UserService.update_user_password_service", new_callable=AsyncMock) as mock_update_password:
+            mock_update_password.side_effect = Exception("Server failure")
+
+            request_data = {"current_password": "old_password", "new_password": "new_password"}
+            resp = client.patch("/user/me/password", json=request_data)
+
+            assert resp.status_code == 500
+
+class TestDeleteUser:
+    def test_delete_success(self, client, user_id):
+         """ Tests to make sure an admin can delete a user """
+         with patch("backend.endpoints.core_logic.UserService.delete_user_service", new_callable=AsyncMock) as mock_delete_user:
+            mock_delete_user.return_value = None
+
+            resp = client.delete(f'/admin/user/{user_id}')            
+            assert resp.status_code == 204
+
+    def test_delete_server_failure(self, client, user_id):
+        """ Tests to make sure status code 500 is called when there is a server failure """
+        with patch("backend.endpoints.core_logic.UserService.delete_user_service", new_callable=AsyncMock) as mock_delete_user:
+            mock_delete_user.side_effect = Exception("Error updating user")
+
+            resp = client.delete(f'/admin/user/{user_id}')
+            
+            assert resp.status_code == 500
+
+class GetUsers:
+    def test_get_users_success(self, client, user_id):
+        """ Tests to make sure an admin can get users with default query params """
+        with patch("backend.endpoints.core_logic.UserService.get_users_service", new_callable=AsyncMock) as mock_get_users:
+            mock_get_users.return_value = [GetUsersResponse(id=user_id,
+                                                            first_name="John",
+                                                            last_name="Doe",
+                                                            role=RoleEnum.USER,
+                                                            reset_password=False,
+                                                            is_active=False)]
+
+            resp = client.get("/admin/users")
+
+            assert resp.status_code == 200
+            mock_get_users.assert_awaited_once()
+            assert mock_get_users.await_args is not None
+            passed_query_params = mock_get_users.await_args.args[1]
+            assert passed_query_params == GetUsersQueryParams(
+                is_active=None,
+                role=None,
+                reset_password=None,
+                sort_by=None,
+                sort_direction=None,
+            )
+
+    def test_get_users_with_query_params_success(self, client, user_id):
+        """ Tests to make sure query params are parsed and passed to the service """
+        with patch("backend.endpoints.core_logic.UserService.get_users_service", new_callable=AsyncMock) as mock_get_users:
+            mock_get_users.return_value = [GetUsersResponse(id=user_id,
+                                                            first_name="Jane",
+                                                            last_name="Doe",
+                                                            role=RoleEnum.ADMIN,
+                                                            reset_password=True,
+                                                            is_active=True)]
+
+            resp = client.get("/admin/users?is_active=true&role=admin&reset_password=true&sort_by=first_name&sort_direction=ASC")
+
+            assert resp.status_code == 200
+            mock_get_users.assert_awaited_once()
+            assert mock_get_users.await_args is not None
+            passed_query_params = mock_get_users.await_args.args[1]
+            assert passed_query_params == GetUsersQueryParams(
+                is_active=True,
+                role=RoleEnum.ADMIN,
+                reset_password=True,
+                sort_by=GetUsersSortByOptions.first_name,
+                sort_direction=SortDirection.ASC,
+            )
+
+    def test_get_users_invalid_query_params(self, client):
+        """ Tests to make sure invalid query params are rejected """
+        resp = client.get("/admin/users?sort_by=first_name")
+        assert resp.status_code == 422
+
+    def test_get_users_server_failure(self, client):
+        """ Tests to make sure an admin gets a 500 when retrieval fails """
+        with patch("backend.endpoints.core_logic.UserService.get_users_service", new_callable=AsyncMock) as mock_get_users:
+            mock_get_users.side_effect = Exception("Error retrieving users")
+
+            resp = client.get("/admin/users")
+
+            assert resp.status_code == 500
+
+class TestGetUser:
+    def test_get_user_success(self, client, user_id):
+        """ Tests to make sure a user can get their information """
+        with patch("backend.endpoints.core_logic.UserService.get_user_service", new_callable=AsyncMock) as mock_get_user:
+            mock_get_user.return_value = GetUserResponse(first_name="John", 
+                                                         last_name="Doe", 
+                                                         email = "test@example.com",
+                                                         must_change_password=False)
+
+            resp = client.get(f'/user/me')
+            
+            assert resp.status_code == 200
+
+    def test_get_user_server_failure(self, client):
+        """ Tests to make sure an Exception is raised when there is a server error """
+        with patch("backend.endpoints.core_logic.UserService.get_user_service", new_callable=AsyncMock) as mock_get_user:
+            mock_get_user.side_effect = Exception("Server failure")
+
+            resp = client.get(f'/user/me')
+            
+            assert resp.status_code == 500
 
 class TestConfirmParsedBillsEndpointHTTP:
     """Test /jobs/{job_id}/bills/confirm-parse endpoint - PATCH method"""

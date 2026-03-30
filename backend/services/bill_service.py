@@ -100,7 +100,7 @@ class BillService:
 
     async def add_bill_service(self, req: AddBillRequest) -> UUID:
         """
-        Add a bill to bills table
+        Adds a bill to bills table
         """
         job_id = req.job_id 
         image_id = req.image_id 

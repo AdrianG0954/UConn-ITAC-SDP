@@ -1,5 +1,6 @@
 "use client";
-export default function EditableBill({ json_data, pdfindex, subPDFindex, updateField }) {
+
+export default function parsedEditForm({ json_data, pdfindex, subPDFindex, updateField }) {
   if (pdfindex === null || subPDFindex === null) return <p>No bill selected</p>;
 
   const pdfID = Object.keys(json_data.data)[pdfindex];
