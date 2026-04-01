@@ -38,8 +38,6 @@ services:
       - "5432:5432"
     env_file:
       - .env
-    environment:
-      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: True
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
       interval: 30s
