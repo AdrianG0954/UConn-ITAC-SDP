@@ -1,273 +1,254 @@
 "use client";
-import PDFListItem from "../pdfListItem";
-import PDFListItemWithPages from "../pdfListItemWithPages";
+
 import { useEffect, useState } from "react";
 import { CloseIcon } from "@/svg_icons";
+import PDFListItem from "../pdfListItem";
+import PDFListItemWithPages from "../pdfListItemWithPages";
+import HumanVerifyModalPortal from "../humanVerifyModalPortal";
+import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
+import {
+  CLOSE_BTN,
+  CONFIRM_BTN,
+  FORM_SCROLL,
+  LOAD_BLOCK,
+  OVERLAY,
+  PANEL,
+  PDF_COLUMN,
+  SHELL,
+  SIDE_COLUMN,
+  STRIP_BILLS,
+  STRIP_PDFS,
+  TITLE_BILLS,
+  TITLE_PDFS,
+  VERIFY_HEADER,
+  VERIFY_TITLE,
+} from "../humanVerifyModalTokens";
 import ParsedEditForm from "./parsedEditForm";
+import { parseConfirmRequestBody } from "../humanVerifyJobHelpers";
 
-export default function parsedHumanVerify({data, setPopUpView, api}) {
-
-  const [json_data, setjson_data] = useState(data);
+/**
+ * Post-parse human verification. Same shell as classification; `jsonData` is source of truth.
+ */
+export default function ParsedHumanVerify({ data, setPopUpView, api }) {
+  const [jsonData, setJsonData] = useState(data);
   const [verificationCheck, setVerificationCheck] = useState({});
-
-
-  async function loadPdf(pdfID) {
-    const res = await api.get(`/image/${pdfID}`, {}, {}, "arrayBuffer");
-    const blob = new Blob([res.data], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-
-    const pdfName = res.headers.get("x-pdf-name");
-
-    return { url, pdfName };
-  }
+  const [pdfIndex, setPdfIndex] = useState(0);
+  const [billIndex, setBillIndex] = useState(null);
 
   useEffect(() => {
-    let isMounted = true;
-    const urls = [];
-    async function fetchAllPdfs() {
-      const updatedData = { ...data };
-      for (const [key, value] of Object.entries(updatedData.data)) {
-        const pdfData = await loadPdf(key);
-        value.pdfImage = pdfData.url;
-        value.pdfName = pdfData.pdfName;
-        urls.push(pdfData.url);
+    let cancelled = false;
+    const objectUrls = [];
+
+    async function attachPdfBlobs() {
+      const next = { ...data, data: { ...data.data } };
+      for (const [imageId, entry] of Object.entries(next.data)) {
+        next.data[imageId] = { ...entry };
+        const res = await api.get(`/image/${imageId}`, {}, {}, "arrayBuffer");
+        const blob = new Blob([res.data], { type: "application/pdf" });
+        const objectUrl = URL.createObjectURL(blob);
+        objectUrls.push(objectUrl);
+        next.data[imageId].pdfImage = objectUrl;
+        next.data[imageId].pdfName = res.headers.get("x-pdf-name");
       }
-      if (isMounted) setjson_data(updatedData);
+      if (!cancelled) setJsonData(next);
     }
 
-    fetchAllPdfs();
+    attachPdfBlobs();
 
     return () => {
-      isMounted = false;
-      urls.forEach(url => URL.revokeObjectURL(url));
+      cancelled = true;
+      objectUrls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [data, api]);
 
+  useEffect(() => {
+    setBillIndex(null);
+  }, [pdfIndex]);
+
   function markBillClicked(pdfName, billName) {
-    setVerificationCheck(prev => {
-      const updated = { ...prev };
-
-      if (!updated[pdfName]) {
-        updated[pdfName] = new Set();
-      }
-
-      updated[pdfName].add(billName);
-
-      return updated;
+    setVerificationCheck((prev) => {
+      const next = { ...prev };
+      if (!next[pdfName]) next[pdfName] = new Set();
+      next[pdfName].add(billName);
+      return next;
     });
   }
 
-  function isPDFComplete(pdfName) {
-    const totalBills = Object.keys(data.data[pdfName]?.bills || {}).length;
-
-    const clickedBills = verificationCheck[pdfName]?.size || 0;
-
-    return clickedBills === totalBills && totalBills > 0;
+  function isPdfComplete(pdfName) {
+    const n = Object.keys(jsonData.data?.[pdfName]?.bills || {}).length;
+    const clicked = verificationCheck[pdfName]?.size || 0;
+    return clicked === n && n > 0;
   }
 
-  function areAllPDFsComplete() {
-  if (!data?.data) return false;
-
-  return Object.keys(data.data).every((pdfName) => isPDFComplete(pdfName));
+  function areAllPdfsComplete() {
+    if (!jsonData?.data) return false;
+    return Object.keys(jsonData.data).every((name) => isPdfComplete(name));
   }
 
   function updateBillField(pdfindex, subPDFindex, path, value) {
-    setjson_data(prev => {
+    setJsonData((prev) => {
       const updated = structuredClone(prev);
-
       const pdfID = Object.keys(updated.data)[pdfindex];
       const billID = Object.keys(updated.data[pdfID].bills)[subPDFindex];
 
-      let ref = updated.data[pdfID].bills[billID].parsed_bill;
+      if (path.length === 0) {
+        updated.data[pdfID].bills[billID].parsed_bill = value;
+        return updated;
+      }
 
+      let ref = updated.data[pdfID].bills[billID].parsed_bill;
       for (let i = 0; i < path.length - 1; i++) {
         if (ref[path[i]] == null) ref[path[i]] = {};
         ref = ref[path[i]];
       }
-
       ref[path[path.length - 1]] = value;
-
       return updated;
     });
   }
 
-
-
-  function convertInfoToBillList(apiResponse) {
-    const result = [];
-
-    if (!apiResponse?.data) return result;
-
-    // Loop through each file entry in data
-    Object.values(apiResponse.data).forEach(fileEntry => {
-      if (!fileEntry?.bills) return;
-
-      // Loop through each bill inside info
-      Object.entries(fileEntry.bills).forEach(([billId, billData]) => {
-        result.push({
-          bill_id: billId,
-          parsed_bill: billData.parsed_bill || {},
-        });
-      });
-    });
-
-
-    return result;
-  }
-
-
   async function confirmJob(jobId) {
     try {
-      // Convert the current JSON state into a bill list
-      const billsToConfirm = convertInfoToBillList(json_data);
-
+      const billsToConfirm = parseConfirmRequestBody(jsonData);
       if (billsToConfirm.length === 0) {
         console.warn("No bills to confirm");
         return;
       }
-
-
-      const url = `/jobs/${jobId}/bills/confirm-parse`;
-      
-      // Send PATCH request with body
-      const response = await api.patch(url, billsToConfirm, {
-        headers: {
-          // Content-Type is already set by ApiClient, but you can override if needed
-          "Content-Type": "application/json",
-        },
+      await api.patch(`/jobs/${jobId}/bills/confirm-parse`, billsToConfirm, {
+        headers: { "Content-Type": "application/json" },
       });
-
       alert("Bills confirmed successfully!");
-      setPopUpView("")
     } catch (error) {
       console.error("Failed to confirm bills:", error);
       alert("Failed to confirm bills, check console for details.");
     }
   }
 
+  const pdfEntries = jsonData.data || {};
+  const pdfKeys = Object.keys(pdfEntries);
+  const currentPdf = pdfKeys[pdfIndex] ? pdfEntries[pdfKeys[pdfIndex]] : {};
+  const billEntries = Object.entries(currentPdf.bills || {});
+  const currentBill = billIndex != null ? billEntries[billIndex] : null;
 
-  const [pdfindex, setPDFindex] = useState(0);
-  const [subPDFindex, setSubPDFindex] = useState(null);
+  const pdfIframeSrc = buildPdfIframeSrc(
+    currentPdf.pdfImage,
+    currentBill?.[1]?.page_splits?.[0],
+  );
 
-  const pdfList = Object.values(data.data || {});
-  const currentPDF = pdfList[pdfindex] || {};
-  const billEntries = Object.entries(currentPDF.bills || {});
-  useEffect(() => {setSubPDFindex(null)}, [pdfindex])
-  const currentBill = billEntries[subPDFindex] || null;
+  const parseReviewComplete = areAllPdfsComplete();
 
   return (
-          <div className="bg-black/50 h-full w-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
+    <HumanVerifyModalPortal>
+      <div className={OVERLAY}>
+        <div className={SHELL}>
+          <section className={`${PDF_COLUMN} ${PANEL}`}>
+            {pdfIframeSrc ? (
+              <iframe
+                title="Parsed bill PDF preview"
+                src={pdfIframeSrc}
+                className="h-full min-h-0 w-full flex-1 rounded-xl bg-zinc-900/80"
+              />
+            ) : (
+              <div className={LOAD_BLOCK}>Loading PDF…</div>
+            )}
+          </section>
 
-            <div className="h-full w-3/4 flex items-center justify-center flex-row relative space-x-4">
+          <aside className={SIDE_COLUMN}>
+            <section className={`shrink-0 ${PANEL}`}>
+              <h2 className={TITLE_PDFS}>PDFs</h2>
+              <div className={STRIP_PDFS}>
+                {pdfKeys.map((pdfId, index) => (
+                  <div key={pdfId} className="shrink-0">
+                    <PDFListItem
+                      item={{ name: jsonData.data[pdfId].pdfName }}
+                      index={index}
+                      pdfindex={pdfIndex}
+                      setPDFindex={setPdfIndex}
+                      isComplete={isPdfComplete(pdfId)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
 
-                <div className="flex flex-row w-full h-full pt-4 pb-4">
-
-                  <iframe
-                      src={`${currentPDF.pdfImage}#page=${
-                        (currentBill?.[1]?.page_splits?.[0] ?? 0) + 1
-                      }`}
-                    className="h-full bg-blue-400 w-full"
-                  />
-
-                </div>
-
-                    <div className="flex flex-col min-w-md ">
-
-                        <div className="h-36 w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 mb-2 flex flex-col ">
-                            <h1 className="text-text_color text-start text-2xl mb-2 font-bold">PDFs</h1>
-                            <div className="flex flex-row w-full space-x-8 overflow-x-scroll h-full">
-
-                                {Object.keys(data.data).map((item, index) => {
-
-                                  const complete = isPDFComplete(item);
-
-                                  return (
-                                    <div key={index}>
-                                      <PDFListItem
-                                        item={{ name: data.data[item].pdfName }}
-                                        index={index}
-                                        pdfindex={pdfindex}
-                                        setPDFindex={setPDFindex}
-                                        isComplete={complete}
-                                      />
-                                    </div>
-                                  );
-                                })}
-
-                            </div>
-                        </div>
-
-                        <div className="h-30 w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 mb-2 flex flex-col">
-                            <h1 className="text-text_color text-start text-lg mb-2 font-bold">Bills</h1>
-                            <div className="flex flex-row w-full space-x-8 overflow-x-scroll h-full">
-
-                              {Object.entries(
-                                Object.values(data.data)[pdfindex]?.bills || {}
-                              ).map(([billName, billData], index) => {
-
-                                const pdfName = Object.keys(data.data)[pdfindex];
-
-                                return (
-                                  <div key={index}>
-                                    <PDFListItemWithPages
-                                      item={{
-                                        name: billName,
-                                        data: billData,
-                                        PDFName: pdfName
-                                      }}
-                                      index={index}
-                                      subPDFindex={subPDFindex}
-                                      verificationCheck={verificationCheck}
-                                      setSubPDFindex={(i) => {
-                                        setSubPDFindex(i);
-                                        markBillClicked(pdfName, billName);
-                                      }}
-                                    />
-                                  </div>
-                                );
-                              })}
-                        </div>
-                        </div>
-
-                        <div className="min-h-[400px] h-full max-h-[500px] w-full bg-foreground border-4 rounded-lg border-darker_foregrund p-2 text-black overflow-y-scroll">
-                          <div className="border-b-2 border-darker_foregrund flex flex-row justify-between">
-                              <h1 className="text-text_color text-start text-2xl mb-2 font-semibold">Human Verification</h1>
-
-                              <div
-                                className={`w-32 h-8 bg-darker_foregrund font-bold rounded-2xl
-                                  ${areAllPDFsComplete() ? "opacity-100 cursor-pointer " : "opacity-50 cursor-not-allowed"}`}
-                                onClick={() => {
-                                  if (areAllPDFsComplete()) {
-                                    confirmJob(json_data.job_id);
-                                  }
-                                }}
-                              >
-                                Confirm
-                              </div>
-
-
-                          </div>
-
-                          {currentBill && (
-                            <ParsedEditForm
-                              subPDFindex={subPDFindex}
-                              pdfindex={pdfindex} 
-                              updateField={updateBillField}
-                              name={currentBill[0]}
-                              data={currentBill[1]}
-                              json_data={json_data}
-                            />
-                          )}
-
-                        </div>
-
+            <section className={`shrink-0 ${PANEL}`}>
+              <h2 className={TITLE_BILLS}>Bills</h2>
+              <div className={STRIP_BILLS}>
+                {Object.entries(
+                  Object.values(jsonData.data || {})[pdfIndex]?.bills || {},
+                ).map(([billName, billData], index) => {
+                  const pdfName = pdfKeys[pdfIndex];
+                  return (
+                    <div key={billName} className="shrink-0">
+                      <PDFListItemWithPages
+                        item={{
+                          name: billName,
+                          data: billData,
+                          PDFName: pdfName,
+                        }}
+                        index={index}
+                        subPDFindex={billIndex}
+                        verificationCheck={verificationCheck}
+                        setSubPDFindex={(i) => {
+                          setBillIndex(i);
+                          markBillClicked(pdfName, billName);
+                        }}
+                      />
                     </div>
+                  );
+                })}
+              </div>
+            </section>
 
-                  <button onClick={() => {setPopUpView("")}}>
-                      <CloseIcon color="#FFFFFF" className="fill-white absolute h-12 w-12 top-10 left-6/6"></CloseIcon>
-                  </button>
-            </div>
+            <section
+              className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${PANEL}`}
+            >
+              <div className={VERIFY_HEADER}>
+                <h2 className={VERIFY_TITLE}>Human verification</h2>
+                <button
+                  type="button"
+                  disabled={!parseReviewComplete}
+                  onClick={() => {
+                    if (parseReviewComplete) confirmJob(jsonData.job_id);
+                  }}
+                  className={`${CONFIRM_BTN} ${
+                    parseReviewComplete
+                      ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                      : "cursor-not-allowed opacity-50"
+                  }`}
+                >
+                  Confirm
+                </button>
+              </div>
 
-          </div> 
-  )
+              <div className={FORM_SCROLL}>
+                {currentBill ? (
+                  <ParsedEditForm
+                    subPDFindex={billIndex}
+                    pdfindex={pdfIndex}
+                    updateField={updateBillField}
+                    name={currentBill[0]}
+                    data={currentBill[1]}
+                    json_data={jsonData}
+                  />
+                ) : (
+                  <p className="text-base text-text_color/60">
+                    Select a bill above to edit parsed fields.
+                  </p>
+                )}
+              </div>
+            </section>
+          </aside>
+
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setPopUpView("")}
+            className={CLOSE_BTN}
+          >
+            <CloseIcon color="#FFFFFF" className="h-10 w-10 fill-white sm:h-11 sm:w-11" />
+          </button>
+        </div>
+      </div>
+    </HumanVerifyModalPortal>
+  );
 }

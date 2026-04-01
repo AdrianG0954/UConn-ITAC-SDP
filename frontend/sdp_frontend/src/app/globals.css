@@ -13,6 +13,10 @@
   /* Default font variables for general use */
   --default-font-family: var(--font-geist-sans);
   --default-mono-font-family: var(--font-geist-mono);
+
+  /* Classification + parsing human-verify modals (shared with tokens/humanVerifyModalTokens) */
+  --font-gotham-stack: "Gotham", "Gotham A", "Gotham SSm A", "Helvetica Neue", Helvetica,
+    Arial, sans-serif;
 }
 
 @theme inline {
@@ -65,4 +69,15 @@ box-shadow: rgba(0, 0, 0, 0.19) 0px 10px 20px, rgba(0, 0, 0, 0.23) 0px 6px 6px;
 
 h2 {
   font-family: var(--default-mono-font-family);
+}
+
+/* Human-verify modals: one face for classification + parsing; headings/controls inherit (overrides global h2 mono) */
+.human-verify-modal {
+  font-family: var(--font-gotham-stack);
+}
+.human-verify-modal :is(h1, h2, h3, h4) {
+  font-family: inherit;
+}
+.human-verify-modal :is(input, textarea, select, button) {
+  font-family: inherit;
 }

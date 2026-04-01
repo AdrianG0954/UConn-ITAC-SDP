@@ -1,120 +1,97 @@
 "use client";
-import { useState, useEffect } from "react";
-const billTypes = [
-  "ELECTRICITY",
-  "WATER",
-  "GAS",
-];
 
-export default function classificationEditForm({name, data, index, setSubPDFindex, subPDFindex, pdfindex, updateBillTypeName, updateSplit}) {
+import { useState } from "react";
 
-  const [initType, setInitType] = useState(data.bill_type.name);
+const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
 
+function borderForConfidence(confidence) {
+  if (confidence === 1) return "border-emerald-500";
+  if (confidence === 0) return "border-red-500";
+  return "border-zinc-400";
+}
+
+/**
+ * Edits one bill’s utility type and inclusive page range (1-based in the UI, 0-based in API state).
+ * Parent should remount with `key` when pdfindex/subPDFindex changes so local state matches that bill.
+ * Page range is pushed to parent only from user input — avoids a loop with parent `pages` array identity.
+ */
+export default function ClassificationEditForm({
+  data,
+  pdfindex,
+  subPDFindex,
+  updateBillTypeName,
+  updateSplit,
+}) {
+  const [billType, setBillType] = useState(data.bill_type.name);
   const [startPage, setStartPage] = useState(data.pages[0] + 1);
   const [endPage, setEndPage] = useState(data.pages[1] + 1);
 
-  // sync when data changes externally
-  useEffect(() => {
-    setStartPage(data.pages[0] + 1);
-    setEndPage(data.pages[1] + 1);
-  }, [data.pages]);
+  const border = borderForConfidence(data.bill_type.confidence);
 
-  useEffect(() => {
-    updateSplit(pdfindex, subPDFindex, [
-      startPage - 1,
-      endPage - 1
-    ]);
-  }, [startPage, endPage]);
-
-
+  const pushSplit = (nextStart, nextEnd) => {
+    updateSplit(pdfindex, subPDFindex, [nextStart - 1, nextEnd - 1]);
+  };
 
   return (
-    <div className=" w-full h-full flex flex-col">
+    <div className="flex w-full flex-col gap-6">
+      <section>
+        <h3 className="mb-3 text-base font-medium uppercase tracking-wide text-text_color/70">
+          Predicted bill type
+        </h3>
+        <select
+          value={billType}
+          className={`w-full max-w-md rounded-md border-b-2 bg-white px-4 py-3 text-base text-black ${border}`}
+          onChange={(e) => {
+            const v = e.target.value;
+            updateBillTypeName(pdfindex, subPDFindex, v);
+            setBillType(v);
+          }}
+        >
+          {BILL_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </section>
 
-
-        <div className="w-full flex flex-col">
-      
-          <div className="text-start text-2xl font-semibold">
-              <h1>Perdicted Bill Type:</h1>
-          </div>
-
-          <div>
-
-            <select
-              value={initType}
-              className={`text-start border-b-2 px-2 py-1 rounded text-black ${
-                data.bill_type.confidence === 1
-                  ? "border-green-500"
-                  : data.bill_type.confidence === 0
-                  ? "border-red-500"
-                  : "border-gray-400"
-              }`}
+      <section>
+        <h3 className="mb-3 text-base font-medium uppercase tracking-wide text-text_color/70">
+          Page range
+        </h3>
+        <div
+          className={`flex flex-wrap items-end gap-8 rounded-md border-b-2 pb-4 ${border}`}
+        >
+          <label className="flex flex-col gap-2 text-base text-text_color">
+            <span>Start page</span>
+            <input
+              type="number"
+              min={1}
+              value={startPage}
+              className="w-24 rounded border border-zinc-400 bg-white px-3 py-2 text-base text-black"
               onChange={(e) => {
-                updateBillTypeName(pdfindex, subPDFindex, e.target.value);
-                setInitType(e.target.value)
+                const v = Number(e.target.value);
+                setStartPage(v);
+                pushSplit(v, endPage);
               }}
-            >
-              {billTypes.map(type => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-
-          </div>
-
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-base text-text_color">
+            <span>End page</span>
+            <input
+              type="number"
+              min={1}
+              value={endPage}
+              className="w-24 rounded border border-zinc-400 bg-white px-3 py-2 text-base text-black"
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setEndPage(v);
+                pushSplit(startPage, v);
+              }}
+            />
+          </label>
         </div>
-
-        <div className="">
-          <div className="text-start text-2xl font-semibold">
-              <h1>Perdicted Bill Splits:</h1>
-          </div>
-
-          <div>
-
-          <div 
-            className={`text-start border-b-2 flex flex-row space-x-8 ${
-              data.bill_type.confidence === 1
-                ? "border-green-500"
-                : data.bill_type.confidence === 0
-                ? "border-red-500"
-                : "border-gray-400"
-            }`}
-          >
-
-          {/* Bill split editor */}
-          <div className="text-start flex flex-row space-x-8">
-
-            <div className="flex flex-row items-center space-x-2">
-              <label>Start Page:</label>
-              <input
-                type="number"
-                value={startPage}
-                min={1}
-                className="w-16 border rounded px-1 text-black"
-
-                onChange={(e) => setStartPage(Number(e.target.value))}
-                
-              />
-            </div>
-
-            <div className="flex flex-row items-center space-x-2">
-              <label>End Page:</label>
-              <input
-                type="number"
-                value={endPage}
-                min={1}
-                className="w-16 border rounded px-1 text-black"
-                onChange={(e) => setEndPage(Number(e.target.value))}
-              />
-            </div>
-
-          </div>
-          </div>
-
-          </div>
-        </div>
+      </section>
     </div>
-
-  )
+  );
 }

@@ -80,40 +80,44 @@ export default function UploadFilesStageOne({
           responseParsed={responseParsed}
         />
       ) : data === null && loading === true ? (
-        <div className="bg-black/50 h-full w-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
-          <div className="h-11/12 w-3/4 flex items-center justify-center">
+        <div className="absolute left-1/2 top-1/2 z-40 flex h-full w-full -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-black/50">
+          <div className="flex h-[min(80dvh,32rem)] w-full max-w-lg items-center justify-center">
             <LoadingCircle className="aspect-square w-32 stroke-background" />
           </div>
         </div>
       ) : (
-        <div className="bg-black/50 h-full w-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
-          <div className="h-11/12 w-3/4 flex flex-row space-x-12 relative">
-            
-            {/* LEFT PANEL */}
-            <div className="h-full w-2/8 bg-foreground border-4 rounded-lg border-darker_foregrund p-2">
-              <h1 className="text-text_color text-2xl mb-2">Preview</h1>
-              {uploadedPDFFiles.map((item, index) => (
-                <PDFListItem
-                  key={index}
-                  item={item}
-                  index={index}
-                  pdfindex={pdfindex}
-                  setPDFindex={setPDFindex}
-                />
-              ))}
+        <div className="absolute left-1/2 top-1/2 z-40 flex h-full w-full -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-black/50 p-3 sm:p-4 md:p-6">
+          <div className="relative flex h-[min(92dvh,56rem)] w-full max-w-[min(98vw,92rem)] flex-col gap-3 md:h-[min(90dvh,52rem)] md:flex-row md:items-stretch md:gap-4 lg:gap-6">
+            {/* File list — fixed width; PDF column gets all remaining space */}
+            <div className="flex max-h-36 shrink-0 flex-row gap-2 overflow-x-auto rounded-xl border-2 border-darker_foregrund bg-foreground p-3 md:max-h-none md:h-full md:w-52 md:flex-col md:overflow-y-auto lg:w-56">
+              <h1 className="text-text_color mb-2 hidden text-xl font-bold md:block md:text-2xl">
+                Preview
+              </h1>
+              <div className="flex flex-row gap-2 md:flex-col md:gap-0">
+                {uploadedPDFFiles.map((item, index) => (
+                  <PDFListItem
+                    key={index}
+                    item={item}
+                    index={index}
+                    pdfindex={pdfindex}
+                    setPDFindex={setPDFindex}
+                  />
+                ))}
+              </div>
             </div>
 
-            {/* PDF VIEWER */}
-            <iframe
-              src={pdfUrl}
-              title={uploadedPDFFiles[pdfindex]?.name}
-              className="h-full w-4/6 bg-blue-400"
-            />
+            {/* PDF viewer — flex-1 so it dominates the row (replaces invalid w-4/6) */}
+            <div className="flex min-h-[42vh] flex-1 flex-col md:min-h-0">
+              <iframe
+                src={pdfUrl ?? undefined}
+                title={uploadedPDFFiles[pdfindex]?.name}
+                className="h-full min-h-[42vh] w-full rounded-xl border-2 border-darker_foregrund bg-zinc-800 md:min-h-0"
+              />
+            </div>
 
-            {/* RIGHT PANEL */}
-            <div className="h-full w-1/6 space-y-8">
-
-              <div className="bg-foreground border-4 rounded-lg border-darker_foregrund p-4 space-y-6 text-text_color text-start">
+            {/* Job form */}
+            <div className="flex w-full shrink-0 flex-col gap-6 md:w-64 lg:w-72">
+              <div className="space-y-6 rounded-xl border-2 border-darker_foregrund bg-foreground p-4 text-start text-text_color sm:p-5">
 
                 {/* NAME */}
                 <div>
@@ -180,9 +184,13 @@ export default function UploadFilesStageOne({
               </motion.button>
             </div>
 
-            {/* CLOSE BUTTON */}
-            <button onClick={() => setPopUpView("")}>
-              <CloseIcon className="absolute h-12 w-12 top-0 -right-4 cursor-pointer fill-white" />
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => setPopUpView("")}
+              className="absolute -right-1 top-0 sm:right-0"
+            >
+              <CloseIcon className="h-10 w-10 cursor-pointer fill-white sm:h-12 sm:w-12" />
             </button>
           </div>
         </div>

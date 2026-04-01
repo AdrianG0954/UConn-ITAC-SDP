@@ -7,13 +7,10 @@ services:
       - "9001:9001"
     env_file:
       - .env
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
     command: server /data --console-address ":9001"
     healthcheck:
       test: ["CMD", "curl", "-f", "${MINIO_ENDPOINT}/minio/health/live"]
-      interval: 1m30s
+      interval: 30s
       timeout: 30s
       retries: 5
       start_period: 30s
@@ -26,7 +23,7 @@ services:
     entrypoint: >
       /bin/sh -c "
       sleep 5;
-      /usr/bin/mc alias set dockerminio ${MINIO_ENDPOINT} ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY};
+      /usr/bin/mc alias set dockerminio ${MINIO_ENDPOINT} ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD};
       /usr/bin/mc mb --ignore-existing dockerminio/sdp13-test;
       exit 0;
       "
@@ -42,12 +39,10 @@ services:
     env_file:
       - .env
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: True
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
-      interval: 1m30s
+      interval: 30s
       timeout: 5s
       retries: 5
       start_period: 15s
@@ -61,7 +56,7 @@ services:
       - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 1m30s
+      interval: 30s
       timeout: 5s
       retries: 5
       start_period: 15s
@@ -79,10 +74,10 @@ services:
       - .env
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 1m30s
+      interval: 30s
       timeout: 5s
       retries: 5 # 10 due to live code changes
-      start_period: 15s
+      start_period: 25s
     depends_on:
       database:
         condition: service_healthy

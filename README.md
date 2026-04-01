@@ -24,8 +24,8 @@ DATABASE_URL=postgresql://username:password@host:port/database_name
 
 # MinIO Configuration
 MINIO_ENDPOINT=your_minio_endpoint
-MINIO_ACCESS_KEY=your_minio_access_key
-MINIO_SECRET_KEY=your_minio_secret_key
+MINIO_ROOT_USER=your_minio_user
+MINIO_ROOT_PASSWORD=your_minio_password
 MINIO_BUCKET_NAME=your_bucket_name
 
 # PostgreSQL Configuration (for docker-compose)

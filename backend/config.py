@@ -29,8 +29,8 @@ def get_async_s3_client():
         "s3",
         endpoint_url=os.getenv("MINIO_ENDPOINT"),
         region_name="us-east-1",
-        aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
-        aws_secret_access_key=os.getenv("MINIO_SECRET_KEY")
+        aws_access_key_id=os.getenv("MINIO_ROOT_USER"),
+        aws_secret_access_key=os.getenv("MINIO_ROOT_PASSWORD")
     )
 
 def get_sync_s3_client():
@@ -38,8 +38,8 @@ def get_sync_s3_client():
         "s3",
         endpoint_url=os.getenv("MINIO_ENDPOINT"),
         region_name="us-east-1",
-        aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
-        aws_secret_access_key=os.getenv("MINIO_SECRET_KEY")
+        aws_access_key_id=os.getenv("MINIO_ROOT_USER"),
+        aws_secret_access_key=os.getenv("MINIO_ROOT_PASSWORD")
     )
 
 def get_bucket_name() -> str:

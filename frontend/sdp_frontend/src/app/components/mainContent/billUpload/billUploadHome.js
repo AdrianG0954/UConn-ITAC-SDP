@@ -78,7 +78,7 @@ export default function BillUploadHome() {
   // FILTER + SORT STATE
   const [fetchParams, setFetchParams] = useState({
     filter_status: null,
-    sort_by: "created_at",
+    sort_by: "name",
     sort_direction: "DESC",
   });
 
@@ -310,7 +310,6 @@ export default function BillUploadHome() {
 
       {popUpView === "humanVerify2Resume" && (
         <HumanVerify2Resume
-          responseParsed={responseParsed}
           setPopUpView={setPopUpView}
           api={api}
           jobId={selectedJob}
