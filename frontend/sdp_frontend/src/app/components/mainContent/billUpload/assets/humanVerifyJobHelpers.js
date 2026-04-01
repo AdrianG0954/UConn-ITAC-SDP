@@ -2,37 +2,33 @@
  * Shared helpers for classification/parsed human-verify flows and job resume.
  */
 
+function normalizeBillTypeName(name) {
+  return typeof name === "string" ? name.toUpperCase() : "ELECTRICITY";
+}
+
 /** Normalize GET /bill/{id} JSON into the shape used by verify modals. */
 export function billRecordFromApiGet(raw) {
   return {
     ...raw,
-    bill_type: { name: raw.bill_type },
-    pages: [raw.page_start, raw.page_end],
+    bill_type: {
+      name: normalizeBillTypeName(raw.bill_type),
+      confidence: raw.bill_type?.confidence ?? 0.5,
+    },
+    pages: [Number(raw.page_start), Number(raw.page_end)],
   };
 }
 
-function compareBillRowsByPageRange(a, b) {
-  const sa = a.record.pages?.[0] ?? 0;
-  const sb = b.record.pages?.[0] ?? 0;
-  if (sa !== sb) return sa - sb;
-  const ea = a.record.pages?.[1] ?? 0;
-  const eb = b.record.pages?.[1] ?? 0;
-  if (ea !== eb) return ea - eb;
-  return String(a.id).localeCompare(String(b.id));
-}
-
 /**
- * GET /jobs/.../bills returns bill IDs in DB order; sort by page range so
- * "Bill 0" matches document order (same idea as fresh classification).
+ * Preserve the bill ID order returned by GET /jobs/.../bills so the UI doesn't
+ * reshuffle newly added bills to the front.
  */
-export async function fetchBillRecordsSortedByPageRange(api, billIds) {
+export async function fetchBillRecordsInGivenOrder(api, billIds) {
   const rows = await Promise.all(
     billIds.map(async (id) => {
       const raw = await api.get(`/bill/${id}`);
       return { id, record: billRecordFromApiGet(raw) };
     }),
   );
-  rows.sort(compareBillRowsByPageRange);
   return Object.fromEntries(rows.map(({ id, record }) => [id, record]));
 }
 
@@ -45,7 +41,7 @@ export async function fetchResumeHumanVerifyPayload(api, jobId, billsKey) {
   const data = {};
   for (const [imageId, ids] of Object.entries(grouped)) {
     data[imageId] = {
-      [billsKey]: await fetchBillRecordsSortedByPageRange(api, ids),
+      [billsKey]: await fetchBillRecordsInGivenOrder(api, ids),
     };
   }
   return { data, job_id: jobId };
@@ -57,7 +53,14 @@ export function withClassificationStatusDefaults(entry) {
   const info = Object.fromEntries(
     Object.entries(entry.info).map(([billId, bill]) => [
       billId,
-      { ...bill, status: bill?.status ?? "awaiting_confirmation" },
+      {
+        ...bill,
+        bill_type: {
+          ...bill?.bill_type,
+          name: normalizeBillTypeName(bill?.bill_type?.name),
+        },
+        status: bill?.status ?? "awaiting_confirmation",
+      },
     ]),
   );
   return { ...entry, info };

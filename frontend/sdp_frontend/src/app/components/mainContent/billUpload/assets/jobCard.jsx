@@ -1,9 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { TrashIcon } from "@heroicons/react/24/solid";
 
-export default function JobCard({stage, setPopUpView, data, api, responseParsed, selectedJob, setShowConfirm, showConfirm}) {
+export default function JobCard({
+  setPopUpView,
+  data,
+  api,
+  setParsedResponse,
+  setSelectedJobId,
+  setConfirmDeleteJobId,
+  confirmDeleteJobId,
+}) {
 
   async function parseJob(jobId) {
     try {
@@ -30,7 +37,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
         
         );
 
-      responseParsed.current = responseParsedData
+      setParsedResponse(responseParsedData);
       setPopUpView("humanVerify2"); // show after request completes
 
     } catch (error) {
@@ -63,12 +70,12 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
     if (data.status == "classified") {
 
       setPopUpView("humanVerify1Resume")
-      selectedJob.current = data.job_id
+      setSelectedJobId(data.job_id)
       
     } else if (data.status == "parsed") {
 
       setPopUpView("humanVerify2Resume")
-      selectedJob.current = data.job_id
+      setSelectedJobId(data.job_id)
     
     }
   }
@@ -80,7 +87,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
 
         <div className="border-2 border-darker_foregrund w-full h-24 rounded-lg flex items-center relative cursor-pointer hover:shadow-lg" onClick={() => progress()} >
 
-              {showConfirm && (
+              {confirmDeleteJobId === data.job_id && (
                 <div className="fixed inset-0 flex items-center justify-center bg-black/20 bg-opacity-50 z-50 text-black"   onClick={(e) => e.stopPropagation()} >
                   <div className="bg-white p-6 rounded-xl shadow-lg w-80 text-center">
                     <p className="mb-6 text-sm">Are you sure you want to delete this job?</p>
@@ -89,7 +96,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
                     <div className="flex justify-between">
                       <button
                         className="px-4 py-2 bg-gray-300 rounded cursor-pointer"
-                        onClick={() => setShowConfirm(false)}
+                        onClick={() => setConfirmDeleteJobId(null)}
                       >
                         Cancel
                       </button>
@@ -98,7 +105,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
                         className="px-4 py-2 bg-red-600 text-white rounded cursor-pointer z-10"
                         onClick={() => {
                           deleteJob(data.job_id); // your API call
-                          setShowConfirm(false);
+                          setConfirmDeleteJobId(null);
                         }}
                       >
                         Delete
@@ -110,7 +117,7 @@ export default function JobCard({stage, setPopUpView, data, api, responseParsed,
 
             <div 
               className="top-1/4 right-10 text-red-600 rounded-2xl flex items-center justify-center absolute cursor-pointer " onClick={(e) => { e.stopPropagation();
-                                                                                                                                                    setShowConfirm(true)
+                                                                                                                                                    setConfirmDeleteJobId(data.job_id)
                                                                                                                                                   }}>
               <TrashIcon className="w-10 h-10 text-red-600" />
             </div>

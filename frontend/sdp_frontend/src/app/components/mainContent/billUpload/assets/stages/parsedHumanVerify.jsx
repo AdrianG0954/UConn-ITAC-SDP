@@ -61,9 +61,10 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
     };
   }, [data, api]);
 
-  useEffect(() => {
+  function handlePdfIndexChange(nextIndex) {
+    setPdfIndex(nextIndex);
     setBillIndex(null);
-  }, [pdfIndex]);
+  }
 
   function markBillClicked(pdfName, billName) {
     setVerificationCheck((prev) => {
@@ -133,6 +134,7 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
     currentPdf.pdfImage,
     currentBill?.[1]?.page_splits?.[0],
   );
+  const pdfIframeKey = `${pdfKeys[pdfIndex] ?? "pdf"}-${currentBill?.[0] ?? "overview"}-${currentBill?.[1]?.page_splits?.[0] ?? 0}`;
 
   const parseReviewComplete = areAllPdfsComplete();
 
@@ -143,6 +145,7 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
           <section className={`${PDF_COLUMN} ${PANEL}`}>
             {pdfIframeSrc ? (
               <iframe
+                key={pdfIframeKey}
                 title="Parsed bill PDF preview"
                 src={pdfIframeSrc}
                 className="h-full min-h-0 w-full flex-1 rounded-xl bg-zinc-900/80"
@@ -162,7 +165,7 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                       item={{ name: jsonData.data[pdfId].pdfName }}
                       index={index}
                       pdfindex={pdfIndex}
-                      setPDFindex={setPdfIndex}
+                      setPDFindex={handlePdfIndexChange}
                       isComplete={isPdfComplete(pdfId)}
                     />
                   </div>

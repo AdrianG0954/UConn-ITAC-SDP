@@ -21,15 +21,38 @@ export default function ClassificationEditForm({
   subPDFindex,
   updateBillTypeName,
   updateSplit,
+  maxPage,
 }) {
   const [billType, setBillType] = useState(data.bill_type.name);
   const [startPage, setStartPage] = useState(data.pages[0] + 1);
   const [endPage, setEndPage] = useState(data.pages[1] + 1);
 
   const border = borderForConfidence(data.bill_type.confidence);
+  const pageLimit = Math.max(1, Number(maxPage) || 1);
 
   const pushSplit = (nextStart, nextEnd) => {
     updateSplit(pdfindex, subPDFindex, [nextStart - 1, nextEnd - 1]);
+  };
+
+  const clampPage = (value) => {
+    if (!Number.isFinite(value)) return 1;
+    return Math.min(pageLimit, Math.max(1, value));
+  };
+
+  const handleStartPageChange = (value) => {
+    const clampedStart = clampPage(value);
+    const nextEnd = Math.max(clampedStart, endPage);
+    setStartPage(clampedStart);
+    setEndPage(nextEnd);
+    pushSplit(clampedStart, nextEnd);
+  };
+
+  const handleEndPageChange = (value) => {
+    const clampedEnd = clampPage(value);
+    const nextStart = Math.min(startPage, clampedEnd);
+    setStartPage(nextStart);
+    setEndPage(clampedEnd);
+    pushSplit(nextStart, clampedEnd);
   };
 
   return (
@@ -67,12 +90,11 @@ export default function ClassificationEditForm({
             <input
               type="number"
               min={1}
+              max={Math.max(1, endPage)}
               value={startPage}
               className="w-24 rounded border border-zinc-400 bg-white px-3 py-2 text-base text-black"
               onChange={(e) => {
-                const v = Number(e.target.value);
-                setStartPage(v);
-                pushSplit(v, endPage);
+                handleStartPageChange(Number(e.target.value));
               }}
             />
           </label>
@@ -80,13 +102,12 @@ export default function ClassificationEditForm({
             <span>End page</span>
             <input
               type="number"
-              min={1}
+              min={startPage}
+              max={pageLimit}
               value={endPage}
               className="w-24 rounded border border-zinc-400 bg-white px-3 py-2 text-base text-black"
               onChange={(e) => {
-                const v = Number(e.target.value);
-                setEndPage(v);
-                pushSplit(startPage, v);
+                handleEndPageChange(Number(e.target.value));
               }}
             />
           </label>

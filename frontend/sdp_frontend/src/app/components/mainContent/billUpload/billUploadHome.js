@@ -1,7 +1,7 @@
 "use client";
 import UploadIcon from "@/svg_icons";
 import { useDropzone } from "react-dropzone";
-import { useContext, useEffect, useState, useRef } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import JobCard from "./assets/jobCard";
 import UploadFilesStageOne from "./assets/stages/uploadFilesStageOne";
 import ViewJobPDF from "./assets/stages/viewJobPDF";
@@ -56,13 +56,16 @@ export default function BillUploadHome() {
   const [uploadedPDFFiles, setUploadedPDFFiles] = useState([]);
   const [jobData, setJobData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [confirmDeleteJobId, setConfirmDeleteJobId] = useState(null);
 
-  const responseParsed = useRef(null)
-  const selectedJob = useRef(null)
+  const [parsedResponse, setParsedResponse] = useState(null);
+  const [selectedJobId, setSelectedJobId] = useState(null);
 
   const { baseURL, defaultHeaders } = useContext(GlobalDataContext);
-  const api = new ApiClient({ baseUrl: baseURL, defaultHeaders: defaultHeaders });
+  const api = useMemo(
+    () => new ApiClient({ baseUrl: baseURL, defaultHeaders }),
+    [baseURL, defaultHeaders],
+  );
 
   const boundCreateJobFromUploadedFiles = (companyCode, year, uploadedPDFFiles, jobName) =>
     createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName);
@@ -133,7 +136,7 @@ export default function BillUploadHome() {
     return () => {
       controller.abort(); // 🔥 cancels in-flight request
     };
-  }, [popUpView, fetchParams, showConfirm]);
+  }, [api, popUpView, fetchParams, confirmDeleteJobId]);
 
 
   return (
@@ -249,15 +252,14 @@ export default function BillUploadHome() {
           jobData && jobData.length >= 0 && loading !== true ? (
             jobData.map((job, index) => (
               <JobCard
-                setShowConfirm={setShowConfirm}
-                showConfirm={showConfirm}
-                responseParsed={responseParsed}
+                setConfirmDeleteJobId={setConfirmDeleteJobId}
+                confirmDeleteJobId={confirmDeleteJobId}
+                setParsedResponse={setParsedResponse}
                 api={api}
-                key={index}
+                key={job.job_id}
                 data={job}
                 setPopUpView={setPopUpView}
-                stage={"4"}
-                selectedJob={selectedJob}
+                setSelectedJobId={setSelectedJobId}
               />
             ))
           ) : (
@@ -278,7 +280,7 @@ export default function BillUploadHome() {
       {popUpView === "uploadFilesStage1" && (
         <UploadFilesStageOne
           api={api}
-          responseParsed={responseParsed}
+          setParsedResponse={setParsedResponse}
           createJobFromUploadedFiles={boundCreateJobFromUploadedFiles}
           uploadedPDFFiles={uploadedPDFFiles}
           setPopUpView={setPopUpView}
@@ -295,16 +297,16 @@ export default function BillUploadHome() {
           uploadedPDFFiles={uploadedPDFFiles}
           setPopUpView={setPopUpView}
           api={api}
-          data={responseParsed.current}
+          data={parsedResponse}
         />
       )}
 
       {popUpView === "humanVerify1Resume" && (
         <HumanVerify1Resume
-          responseParsed={responseParsed}
+          setParsedResponse={setParsedResponse}
           setPopUpView={setPopUpView}
           api={api}
-          jobId={selectedJob}
+          jobId={selectedJobId}
         />
       )}
 
@@ -312,7 +314,7 @@ export default function BillUploadHome() {
         <HumanVerify2Resume
           setPopUpView={setPopUpView}
           api={api}
-          jobId={selectedJob}
+          jobId={selectedJobId}
         />
       )}
 

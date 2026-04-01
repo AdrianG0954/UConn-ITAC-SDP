@@ -10,7 +10,7 @@ export default function ClassificationVerifyResume({
   jobId,
   api,
   setPopUpView,
-  responseParsed,
+  setParsedResponse,
 }) {
   const [data, setData] = useState(null);
 
@@ -20,7 +20,7 @@ export default function ClassificationVerifyResume({
       try {
         const payload = await fetchResumeHumanVerifyPayload(
           api,
-          jobId.current,
+          jobId,
           "info",
         );
         if (!cancelled) setData(payload);
@@ -45,7 +45,7 @@ export default function ClassificationVerifyResume({
     <ClassificationHumanVerify
       api={api}
       data={data}
-      responseParsed={responseParsed}
+      setParsedResponse={setParsedResponse}
       setPopUpView={setPopUpView}
     />
   );

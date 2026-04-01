@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
+import { PDFDocument } from "pdf-lib";
 import { CloseIcon } from "@/svg_icons";
+import { PlusIcon, TrashIcon } from "@heroicons/react/24/solid";
 import PDFListItem from "../pdfListItem";
 import PDFListItemWithPages from "../pdfListItemWithPages";
 import HumanVerifyModalPortal from "../humanVerifyModalPortal";
@@ -27,9 +29,160 @@ import {
 } from "../humanVerifyModalTokens";
 import ClassificationEditForm from "./classificationEditForm";
 import {
+  billRecordFromApiGet,
   everyClassificationBillConfirmed,
   withClassificationStatusDefaults,
 } from "../humanVerifyJobHelpers";
+
+const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
+
+function clampPage(value, maxPage) {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(maxPage, Math.max(1, value));
+}
+
+function buildDefaultAddBillForm(pdfEntry) {
+  const pageLimit = Math.max(1, Number(pdfEntry?.pageCount) || 1);
+  const startPage = 1;
+  const endPage = pageLimit;
+
+  return {
+    billType: "ELECTRICITY",
+    startPage,
+    endPage,
+  };
+}
+
+function AddBillModal({
+  form,
+  setForm,
+  onCancel,
+  onSubmit,
+  disabled,
+  maxPage,
+}) {
+  const pageLimit = Math.max(1, Number(maxPage) || 1);
+  const startPage = clampPage(Number(form.startPage), pageLimit);
+  const endPage = clampPage(Number(form.endPage), pageLimit);
+
+  const handleStartPageChange = (value) => {
+    const nextStart = clampPage(value, pageLimit);
+    const nextEnd = Math.max(nextStart, endPage);
+    setForm((prev) => ({
+      ...prev,
+      startPage: nextStart,
+      endPage: nextEnd,
+    }));
+  };
+
+  const handleEndPageChange = (value) => {
+    const nextEnd = clampPage(value, pageLimit);
+    const nextStart = Math.min(startPage, nextEnd);
+    setForm((prev) => ({
+      ...prev,
+      startPage: nextStart,
+      endPage: nextEnd,
+    }));
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+      <div className="w-full max-w-lg rounded-2xl bg-foreground p-6 text-text_color shadow-lg">
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <h3 className="text-xl font-semibold">Add bill</h3>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onCancel}
+            className="cursor-pointer rounded-md bg-background px-3 py-1.5 text-sm text-black"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="flex w-full flex-col gap-6">
+          <section>
+            <h4 className="mb-3 text-base font-medium uppercase tracking-wide text-text_color/70">
+              New bill type
+            </h4>
+            <select
+              value={form.billType}
+              disabled={disabled}
+              className="w-full rounded-md border-b-2 border-zinc-400 bg-white px-4 py-3 text-base text-black"
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, billType: e.target.value }));
+              }}
+            >
+              {BILL_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </section>
+
+          <section>
+            <h4 className="mb-3 text-base font-medium uppercase tracking-wide text-text_color/70">
+              Page range
+            </h4>
+            <div className="flex flex-wrap items-end gap-8 rounded-md border-b-2 border-zinc-400 pb-4">
+              <label className="flex flex-col gap-2 text-base text-text_color">
+                <span>Start page</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, endPage)}
+                  disabled={disabled}
+                  value={startPage}
+                  className="w-24 rounded border border-zinc-400 bg-white px-3 py-2 text-base text-black"
+                  onChange={(e) => {
+                    handleStartPageChange(Number(e.target.value));
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-2 text-base text-text_color">
+                <span>End page</span>
+                <input
+                  type="number"
+                  min={startPage}
+                  max={pageLimit}
+                  disabled={disabled}
+                  value={endPage}
+                  className="w-24 rounded border border-zinc-400 bg-white px-3 py-2 text-base text-black"
+                  onChange={(e) => {
+                    handleEndPageChange(Number(e.target.value));
+                  }}
+                />
+              </label>
+            </div>
+          </section>
+
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onCancel}
+              className="cursor-pointer rounded-md border border-zinc-500 px-4 py-2 text-sm text-text_color hover:bg-white/5"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onSubmit}
+              className={`rounded-md px-4 py-2 text-sm ${disabled
+                  ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
+                  : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                }`}
+            >
+              {disabled ? "Adding..." : "Add bill"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Post-classification human verification: edit bill types / page ranges, confirm per bill, then parse.
@@ -40,11 +193,19 @@ export default function ClassificationHumanVerify({
   data,
   setPopUpView,
   api,
-  responseParsed,
+  setParsedResponse,
 }) {
   const [jsonData, setJsonData] = useState(data);
   const [pdfIndex, setPdfIndex] = useState(0);
   const [billIndex, setBillIndex] = useState(null);
+  const [isAddingBill, setIsAddingBill] = useState(false);
+  const [addBillForm, setAddBillForm] = useState({
+    billType: "ELECTRICITY",
+    startPage: 1,
+    endPage: 1,
+  });
+  const [billActionPending, setBillActionPending] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,9 +219,11 @@ export default function ClassificationHumanVerify({
         const res = await api.get(`/image/${imageId}`, {}, {}, "arrayBuffer");
         const blob = new Blob([res.data], { type: "application/pdf" });
         const objectUrl = URL.createObjectURL(blob);
+        const pdfDoc = await PDFDocument.load(res.data);
         objectUrls.push(objectUrl);
         next.data[imageId].pdfImage = objectUrl;
         next.data[imageId].pdfName = res.headers.get("x-pdf-name");
+        next.data[imageId].pageCount = pdfDoc.getPageCount();
       }
       if (!cancelled) setJsonData(next);
     }
@@ -75,6 +238,8 @@ export default function ClassificationHumanVerify({
 
   useEffect(() => {
     setBillIndex(null);
+    setIsAddingBill(false);
+    setDeleteTarget(null);
   }, [pdfIndex]);
 
   async function parseJob(jobId) {
@@ -87,7 +252,7 @@ export default function ClassificationHumanVerify({
       const parsed = await api.post(`/jobs/${jobId}/parse`, parseBody, {
         "Idempotency-Key": uuidv4(),
       });
-      responseParsed.current = parsed;
+      setParsedResponse(parsed);
       setPopUpView("humanVerify2");
     } catch (error) {
       console.error("Failed to parse job:", error);
@@ -131,6 +296,17 @@ export default function ClassificationHumanVerify({
     });
   }
 
+  function openAddBillForm() {
+    const pdfEntries = jsonData.data || {};
+    const pdfKeys = Object.keys(pdfEntries);
+    const pdfKey = pdfKeys[pdfIndex];
+    if (!pdfKey) return;
+
+    setAddBillForm(buildDefaultAddBillForm(pdfEntries[pdfKey]));
+    setBillIndex(null);
+    setIsAddingBill(true);
+  }
+
   /** All bills in one PDF image have classification confirmed (for PDF strip styling). */
   function isPdfFullyConfirmed(pdfName) {
     const bills = jsonData.data?.[pdfName]?.info || {};
@@ -144,6 +320,92 @@ export default function ClassificationHumanVerify({
       pages: bill.pages || [0, 0],
       bill_type: bill.bill_type?.name?.toLowerCase() ?? "unknown",
     };
+  }
+
+  async function addBill(jobId, imageId) {
+    const pageStart = Number(addBillForm.startPage);
+    const pageEnd = Number(addBillForm.endPage);
+
+    if (
+      !Number.isInteger(pageStart) ||
+      !Number.isInteger(pageEnd) ||
+      pageStart < 1 ||
+      pageEnd < pageStart
+    ) {
+      alert("Please enter a valid page range.");
+      return;
+    }
+
+    try {
+      setBillActionPending(true);
+      const res = await api.post("/bill", {
+        job_id: jobId,
+        image_id: imageId,
+        bill_type_enum: addBillForm.billType.toLowerCase(),
+        page_start: pageStart - 1,
+        page_end: pageEnd - 1,
+      });
+      const savedBill = billRecordFromApiGet(await api.get(`/bill/${res.bill_id}`));
+
+      const nextBillIndex = Object.keys(jsonData.data?.[imageId]?.info || {}).length;
+
+      setJsonData((prev) => {
+        const next = { ...prev, data: { ...prev.data } };
+        const currentPdf = next.data[imageId];
+        const nextInfo = { ...(currentPdf?.info || {}) };
+        nextInfo[res.bill_id] = {
+          ...savedBill,
+          status: "awaiting_confirmation",
+        };
+        next.data[imageId] = {
+          ...currentPdf,
+          info: nextInfo,
+        };
+        return next;
+      });
+
+      setBillIndex(nextBillIndex);
+      setIsAddingBill(false);
+    } catch (error) {
+      console.error("Failed to add bill:", error);
+      alert("Failed to add bill, check console for details.");
+    } finally {
+      setBillActionPending(false);
+    }
+  }
+
+  async function deleteBill(pdfKey, targetBillId, targetBillIndex) {
+    try {
+      setBillActionPending(true);
+      await api.delete(`/bill/${targetBillId}`);
+
+      setJsonData((prev) => {
+        const next = { ...prev, data: { ...prev.data } };
+        const currentPdf = next.data[pdfKey];
+        const nextInfo = { ...(currentPdf?.info || {}) };
+        delete nextInfo[targetBillId];
+        next.data[pdfKey] = {
+          ...currentPdf,
+          info: nextInfo,
+        };
+        return next;
+      });
+
+      const currentPdfKey = Object.keys(jsonData.data || {})[pdfIndex];
+      if (currentPdfKey === pdfKey) {
+        if (billIndex === targetBillIndex) setBillIndex(null);
+        else if (billIndex != null && billIndex > targetBillIndex) {
+          setBillIndex((prev) => (prev == null ? prev : prev - 1));
+        }
+      }
+
+      setDeleteTarget(null);
+    } catch (error) {
+      console.error("Failed to delete bill:", error);
+      alert("Failed to delete bill, check console for details.");
+    } finally {
+      setBillActionPending(false);
+    }
   }
 
   async function confirmCurrentBill(jobId, pdfKey, billId, bill) {
@@ -181,11 +443,15 @@ export default function ClassificationHumanVerify({
     currentPdf.pdfImage,
     currentBill?.[1]?.pages?.[0],
   );
+  const pdfIframeKey = `${pdfKeys[pdfIndex] ?? "pdf"}-${currentBill?.[0] ?? "overview"}-${currentBill?.[1]?.pages?.[0] ?? 0}`;
+  const currentPdfPageLimit = Math.max(1, Number(currentPdf.pageCount) || 1);
 
   const parseReady = everyClassificationBillConfirmed(jsonData);
   const selectedBill = currentBill?.[1];
   const selectedBillConfirmed = selectedBill?.status === "confirmed";
-  const canConfirmSelectedBill = Boolean(currentBill && !selectedBillConfirmed);
+  const canConfirmSelectedBill = Boolean(
+    currentBill && !selectedBillConfirmed && !isAddingBill,
+  );
 
   return (
     <HumanVerifyModalPortal>
@@ -194,6 +460,7 @@ export default function ClassificationHumanVerify({
           <section className={`${PDF_COLUMN} ${PANEL}`}>
             {pdfIframeSrc ? (
               <iframe
+                key={pdfIframeKey}
                 title="Classification PDF preview"
                 src={pdfIframeSrc}
                 className="h-full min-h-0 w-full flex-1 rounded-xl bg-zinc-900/80"
@@ -222,7 +489,17 @@ export default function ClassificationHumanVerify({
             </section>
 
             <section className={`shrink-0 ${PANEL}`}>
-              <h2 className={TITLE_BILLS}>Bills</h2>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className={`${TITLE_BILLS} mb-0`}>Bills</h2>
+                <button
+                  type="button"
+                  aria-label="Add bill"
+                  onClick={openAddBillForm}
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-darker_foregrund text-text_color hover:opacity-90"
+                >
+                  <PlusIcon className="h-5 w-5" />
+                </button>
+              </div>
               <div className={STRIP_BILLS}>
                 {Object.entries(
                   Object.values(jsonData.data || {})[pdfIndex]?.info || {},
@@ -239,8 +516,16 @@ export default function ClassificationHumanVerify({
                         index={index}
                         subPDFindex={billIndex}
                         setSubPDFindex={(i) => {
+                          setIsAddingBill(false);
                           setBillIndex(i);
                         }}
+                        onDelete={() =>
+                          setDeleteTarget({
+                            pdfKey: pdfName,
+                            billId: billName,
+                            billIndex: index,
+                          })
+                        }
                       />
                     </div>
                   );
@@ -263,11 +548,10 @@ export default function ClassificationHumanVerify({
                       currentBill[1],
                     );
                   }}
-                  className={`${CONFIRM_BTN} ${
-                    canConfirmSelectedBill
+                  className={`${CONFIRM_BTN} ${canConfirmSelectedBill
                       ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
                       : "cursor-not-allowed opacity-50"
-                  }`}
+                    }`}
                 >
                   {selectedBillConfirmed ? "Bill confirmed" : "Confirm bill"}
                 </button>
@@ -281,6 +565,7 @@ export default function ClassificationHumanVerify({
                     pdfindex={pdfIndex}
                     updateBillTypeName={updateBillTypeName}
                     updateSplit={updateSplit}
+                    maxPage={currentPdfPageLimit}
                     name={currentBill[0]}
                     data={currentBill[1]}
                   />
@@ -308,15 +593,70 @@ export default function ClassificationHumanVerify({
               if (parseReady) parseJob(jsonData.job_id);
             }}
             disabled={!parseReady}
-            className={`${PARSE_BTN} ${
-              parseReady
+            className={`${PARSE_BTN} ${parseReady
                 ? "cursor-pointer bg-background text-black hover:opacity-90"
                 : "cursor-not-allowed bg-background/50 text-black/50"
-            }`}
+              }`}
           >
             Parse
           </button>
         </div>
+
+        {deleteTarget && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-sm rounded-xl bg-white p-6 text-black shadow-lg">
+              <div className="mb-4 flex items-center gap-3">
+                <TrashIcon className="h-8 w-8 text-red-600" />
+                <h3 className="text-lg font-semibold">Delete bill?</h3>
+              </div>
+              <p className="mb-6 text-sm">
+                This bill will be removed from the job and will need to be recreated if deleted by
+                mistake.
+              </p>
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  disabled={billActionPending}
+                  className="cursor-pointer rounded-md bg-zinc-200 px-4 py-2"
+                  onClick={() => setDeleteTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={billActionPending}
+                  className={`rounded-md px-4 py-2 text-white ${billActionPending
+                      ? "cursor-not-allowed bg-red-400"
+                      : "cursor-pointer bg-red-600 hover:bg-red-700"
+                    }`}
+                  onClick={() =>
+                    deleteBill(
+                      deleteTarget.pdfKey,
+                      deleteTarget.billId,
+                      deleteTarget.billIndex,
+                    )
+                  }
+                >
+                  {billActionPending ? "Deleting..." : "Delete"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isAddingBill && (
+          <AddBillModal
+            form={addBillForm}
+            setForm={setAddBillForm}
+            disabled={billActionPending}
+            maxPage={currentPdfPageLimit}
+            onCancel={() => setIsAddingBill(false)}
+            onSubmit={() => {
+              const activePdfKey = pdfKeys[pdfIndex];
+              if (activePdfKey) addBill(jsonData.job_id, activePdfKey);
+            }}
+          />
+        )}
       </div>
     </HumanVerifyModalPortal>
   );

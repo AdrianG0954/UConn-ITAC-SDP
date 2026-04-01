@@ -15,7 +15,7 @@ export default function ParsedVerifyResume({ jobId, api, setPopUpView }) {
       try {
         const payload = await fetchResumeHumanVerifyPayload(
           api,
-          jobId.current,
+          jobId,
           "bills",
         );
         if (!cancelled) setData(payload);

@@ -11,7 +11,7 @@ export default function UploadFilesStageOne({
   setPopUpView,
   createJobFromUploadedFiles,
   api,
-  responseParsed
+  setParsedResponse,
 }) {
   const [pdfindex, setPDFindex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -77,7 +77,7 @@ export default function UploadFilesStageOne({
           data={data}
           setPopUpView={setPopUpView}
           api={api}
-          responseParsed={responseParsed}
+          setParsedResponse={setParsedResponse}
         />
       ) : data === null && loading === true ? (
         <div className="absolute left-1/2 top-1/2 z-40 flex h-full w-full -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-black/50">
