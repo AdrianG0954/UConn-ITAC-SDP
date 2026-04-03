@@ -11,16 +11,15 @@ import HumanVerify1Resume from "./assets/stages/classificationVerifyResume";
 import HumanVerify2Resume from "./assets/stages/parsedVerifyResume";
 import { LoadingCircle } from "@/svg_icons";
 import { GlobalDataContext } from "@/data/globalData";
+import { buildCreateJobIdempotencyKey } from "@/data/idempotencyKeys";
 
-async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName) {
+async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName, userEmail) {
   if (uploadedPDFFiles.length === 0) {
     alert("No files uploaded!")
     return {status: false, "message": "No files uploaded!"}
   }
 
-  const idempotencyKey =
-    globalThis.crypto?.randomUUID?.() ??
-    `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const idempotencyKey = buildCreateJobIdempotencyKey(companyCode, userEmail);
 
   const formData = new FormData();
   uploadedPDFFiles.forEach((file) => formData.append("files", file));
@@ -44,8 +43,12 @@ async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFil
 
   const data = await response.json();
 
+  if (data?.job_id != null && data?.data != null && typeof data.data === "object") {
+    return data;
+  }
+
   if (data?.error) {
-    return {status: false, "message": data.error_message || "Job creation failed."}
+    return { status: false, message: data.error_message || "Job creation failed." };
   }
 
   return data;
@@ -61,14 +64,14 @@ export default function BillUploadHome() {
   const [parsedResponse, setParsedResponse] = useState(null);
   const [selectedJobId, setSelectedJobId] = useState(null);
 
-  const { baseURL, defaultHeaders } = useContext(GlobalDataContext);
+  const { baseURL, defaultHeaders, userEmail } = useContext(GlobalDataContext);
   const api = useMemo(
     () => new ApiClient({ baseUrl: baseURL, defaultHeaders }),
     [baseURL, defaultHeaders],
   );
 
   const boundCreateJobFromUploadedFiles = (companyCode, year, uploadedPDFFiles, jobName) =>
-    createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName);
+    createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName, userEmail);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { "application/pdf": [] },

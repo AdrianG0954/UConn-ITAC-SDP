@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useEffect, useState } from "react";
+
 export const GlobalDataContext = createContext();
 
 export default function GlobalDataProvider({ children }) {

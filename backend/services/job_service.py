@@ -119,7 +119,7 @@ class JobService:
         bills = await self.create_bills_from_classifications(results, job_id)
         resp.update(bills)
 
-        all_failed = all(result.error for result in resp.values())
+        all_failed = any(result.error for result in resp.values())
         return JobResponse(
             data=resp,
             job_id=job_id,

@@ -74,7 +74,7 @@ services:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
       timeout: 5s
-      retries: 5 # 10 due to live code changes
+      retries: 5
       start_period: 25s
     depends_on:
       database:

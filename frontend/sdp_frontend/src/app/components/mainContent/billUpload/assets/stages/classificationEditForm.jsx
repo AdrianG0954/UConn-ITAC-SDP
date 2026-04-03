@@ -4,12 +4,6 @@ import { useState } from "react";
 
 const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
 
-function borderForConfidence(confidence) {
-  if (confidence === 1) return "border-emerald-500";
-  if (confidence === 0) return "border-red-500";
-  return "border-zinc-400";
-}
-
 /**
  * Edits one bill’s utility type and inclusive page range (1-based in the UI, 0-based in API state).
  * Parent should remount with `key` when pdfindex/subPDFindex changes so local state matches that bill.
@@ -27,7 +21,6 @@ export default function ClassificationEditForm({
   const [startPage, setStartPage] = useState(data.pages[0] + 1);
   const [endPage, setEndPage] = useState(data.pages[1] + 1);
 
-  const border = borderForConfidence(data.bill_type.confidence);
   const pageLimit = Math.max(1, Number(maxPage) || 1);
 
   const pushSplit = (nextStart, nextEnd) => {
@@ -63,7 +56,7 @@ export default function ClassificationEditForm({
         </h3>
         <select
           value={billType}
-          className={`w-full max-w-md rounded-md border-b-2 bg-white px-4 py-3 text-base text-black ${border}`}
+          className="w-full max-w-md rounded-md border-b-2 border-zinc-400 bg-white px-4 py-3 text-base text-black"
           onChange={(e) => {
             const v = e.target.value;
             updateBillTypeName(pdfindex, subPDFindex, v);
@@ -83,7 +76,7 @@ export default function ClassificationEditForm({
           Page range
         </h3>
         <div
-          className={`flex flex-wrap items-end gap-8 rounded-md border-b-2 pb-4 ${border}`}
+          className="flex flex-wrap items-end gap-8 rounded-md border-b-2 border-zinc-400 pb-4"
         >
           <label className="flex flex-col gap-2 text-base text-text_color">
             <span>Start page</span>

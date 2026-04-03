@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon } from "@/svg_icons";
 import PDFListItem from "../pdfListItem";
 import PDFListItemWithPages from "../pdfListItemWithPages";
@@ -24,7 +24,11 @@ import {
   VERIFY_TITLE,
 } from "../humanVerifyModalTokens";
 import ParsedEditForm from "./parsedEditForm";
-import { parseConfirmRequestBody } from "../humanVerifyJobHelpers";
+import { cloneJobPayload, parseConfirmRequestBody } from "../humanVerifyJobHelpers";
+import {
+  fetchParsedPdfRow,
+  revokeBlobUrlsInHumanVerifyPayload,
+} from "../humanVerifyPdfAttachment";
 
 /**
  * Post-parse human verification. Same shell as classification; `jsonData` is source of truth.
@@ -35,31 +39,56 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   const [pdfIndex, setPdfIndex] = useState(0);
   const [billIndex, setBillIndex] = useState(null);
 
+  const jsonDataRef = useRef(jsonData);
+  jsonDataRef.current = jsonData;
+
+  useLayoutEffect(() => {
+    setJsonData((prev) => {
+      revokeBlobUrlsInHumanVerifyPayload(prev);
+      return cloneJobPayload(data);
+    });
+  }, [data]);
+
   useEffect(() => {
     let cancelled = false;
-    const objectUrls = [];
+    const urlsCreatedHere = [];
 
-    async function attachPdfBlobs() {
-      const next = { ...data, data: { ...data.data } };
+    async function attachAllPdfBlobs() {
+      const next = cloneJobPayload(data);
       for (const [imageId, entry] of Object.entries(next.data)) {
-        next.data[imageId] = { ...entry };
-        const res = await api.get(`/image/${imageId}`, {}, {}, "arrayBuffer");
-        const blob = new Blob([res.data], { type: "application/pdf" });
-        const objectUrl = URL.createObjectURL(blob);
-        objectUrls.push(objectUrl);
-        next.data[imageId].pdfImage = objectUrl;
-        next.data[imageId].pdfName = res.headers.get("x-pdf-name");
+        try {
+          const { row, blobUrl } = await fetchParsedPdfRow(api, imageId, entry);
+          if (cancelled) {
+            URL.revokeObjectURL(blobUrl);
+            return;
+          }
+          urlsCreatedHere.push(blobUrl);
+          next.data[imageId] = row;
+        } catch (e) {
+          console.error("Failed to load PDF:", e);
+          next.data[imageId] = entry;
+        }
       }
-      if (!cancelled) setJsonData(next);
+      if (cancelled) {
+        urlsCreatedHere.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
+      setJsonData(next);
     }
 
-    attachPdfBlobs();
+    attachAllPdfBlobs();
 
     return () => {
       cancelled = true;
-      objectUrls.forEach((u) => URL.revokeObjectURL(u));
+      urlsCreatedHere.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [data, api]);
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrlsInHumanVerifyPayload(jsonDataRef.current);
+    };
+  }, []);
 
   function handlePdfIndexChange(nextIndex) {
     setPdfIndex(nextIndex);
@@ -126,7 +155,9 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
 
   const pdfEntries = jsonData.data || {};
   const pdfKeys = Object.keys(pdfEntries);
-  const currentPdf = pdfKeys[pdfIndex] ? pdfEntries[pdfKeys[pdfIndex]] : {};
+  const currentPdf = pdfKeys[pdfIndex]
+    ? jsonData.data[pdfKeys[pdfIndex]]
+    : {};
   const billEntries = Object.entries(currentPdf.bills || {});
   const currentBill = billIndex != null ? billEntries[billIndex] : null;
 
@@ -162,7 +193,10 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                 {pdfKeys.map((pdfId, index) => (
                   <div key={pdfId} className="shrink-0">
                     <PDFListItem
-                      item={{ name: jsonData.data[pdfId].pdfName }}
+                      item={{
+                        name:
+                          jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
+                      }}
                       index={index}
                       pdfindex={pdfIndex}
                       setPDFindex={handlePdfIndexChange}

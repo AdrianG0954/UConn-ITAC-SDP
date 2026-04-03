@@ -1,6 +1,8 @@
 "use client";
-import { v4 as uuidv4 } from "uuid";
+import { useContext } from "react";
 import { TrashIcon } from "@heroicons/react/24/solid";
+import { GlobalDataContext } from "@/data/globalData";
+import { buildParseIdempotencyKey } from "@/data/idempotencyKeys";
 
 export default function JobCard({
   setPopUpView,
@@ -11,63 +13,45 @@ export default function JobCard({
   setConfirmDeleteJobId,
   confirmDeleteJobId,
 }) {
+  const { userEmail } = useContext(GlobalDataContext);
 
   async function parseJob(jobId) {
     try {
-      setPopUpView("loading");   // show loading BEFORE request
+      setPopUpView("loading");
+      const billsUrl = `/jobs/${jobId}/bills`;
+      const response = await api.get(billsUrl);
+      const result = Object.entries(response.data)
+        .filter(([, bill_ids]) => bill_ids.length > 0)
+        .map(([image_id, bill_ids]) => ({ image_id, bill_ids }));
 
-        let url = `/jobs/${jobId}/bills`;
-        
-        const response = await api.get(url);
-
-        const result = Object.entries(response.data).map(([image_id, bill_ids]) => ({
-          image_id,
-          bill_ids
-        }));
-
-
-        url = `/jobs/${jobId}/parse`;
-
-        const responseParsedData = await api.post(
-          url, 
-          result,
-                {
-        "Idempotency-Key": uuidv4()
-      }
-        
-        );
-
+      const responseParsedData = await api.post(`/jobs/${jobId}/parse`, result, {
+        "Idempotency-Key": buildParseIdempotencyKey(jobId, userEmail),
+      });
       setParsedResponse(responseParsedData);
-      setPopUpView("humanVerify2"); // show after request completes
-
+      setPopUpView("humanVerify2");
     } catch (error) {
       console.error("Failed to parse job:", error);
       alert("Failed to parse job, check console for details.");
-      setPopUpView(null); // optional: reset UI if request fails
+      setPopUpView(null);
     }
   }
 
   async function deleteJob(jobId) {
     try {
-        setPopUpView("loading");   // show loading BEFORE request
-
-        let url = `/jobs/${jobId}`;
-        
-        const response = await api.delete(url);
-
-        setPopUpView(""); // show after request completes
-
+      setPopUpView("loading");
+      await api.delete(`/jobs/${jobId}`);
+      setPopUpView("");
     } catch (error) {
       console.error("Failed to delete job:", error);
       alert("Failed to delete job, check console for details.");
-      setPopUpView(null); // optional: reset UI if request fails
+      setPopUpView(null);
     }
   }
 
 
   function progress() {
 
-    if (data.status == "classified") {
+    if (data.status == "classified" || data.status == "failed") {
 
       setPopUpView("humanVerify1Resume")
       setSelectedJobId(data.job_id)

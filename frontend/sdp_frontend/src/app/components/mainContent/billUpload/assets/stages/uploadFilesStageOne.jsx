@@ -48,11 +48,13 @@ export default function UploadFilesStageOne({
     );
 
     if (data.status === false) {
-      setLoading(false)
-      alert(data.message)
-      setPopUpView("")
+      setLoading(false);
+      alert(data.message);
+      setPopUpView("");
+      return;
     }
 
+    setLoading(false);
     setData(data);
   }
 

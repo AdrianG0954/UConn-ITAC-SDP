@@ -2,7 +2,7 @@
  * Shared helpers for classification/parsed human-verify flows and job resume.
  */
 
-function normalizeBillTypeName(name) {
+export function normalizeBillTypeName(name) {
   return typeof name === "string" ? name.toUpperCase() : "ELECTRICITY";
 }
 
@@ -35,14 +35,31 @@ export async function fetchBillRecordsInGivenOrder(api, billIds) {
 /**
  * Build `{ data: { [imageId]: { [billsKey]: { ...billId → record } } }, job_id }`
  * for resuming a job (classification uses `info`, parsed uses `bills`).
+ *
+ * Fetches every bill with one shared `Promise.all` (all GET /bill/:id in parallel).
+ * A single batch endpoint would be faster server-side but needs API support.
  */
 export async function fetchResumeHumanVerifyPayload(api, jobId, billsKey) {
   const grouped = (await api.get(`/jobs/${jobId}/bills`)).data || {};
+  const allIds = [...new Set(Object.values(grouped).flat())];
+  const recordsById =
+    allIds.length === 0
+      ? {}
+      : await fetchBillRecordsInGivenOrder(api, allIds);
   const data = {};
   for (const [imageId, ids] of Object.entries(grouped)) {
-    data[imageId] = {
-      [billsKey]: await fetchBillRecordsInGivenOrder(api, ids),
-    };
+    if (ids.length === 0) {
+      if (billsKey === "info") {
+        // Resume cannot reconstruct per-PDF classification error text; we only mark the failure.
+        data[imageId] = { info: {}, error: true };
+      } else {
+        data[imageId] = { bills: {} };
+      }
+    } else {
+      data[imageId] = {
+        [billsKey]: Object.fromEntries(ids.map((id) => [id, recordsById[id]])),
+      };
+    }
   }
   return { data, job_id: jobId };
 }
@@ -66,13 +83,79 @@ export function withClassificationStatusDefaults(entry) {
   return { ...entry, info };
 }
 
+/** Shallow clone of job payload `{ data: { [imageId]: entry } }` from props. */
+export function cloneJobPayload(data) {
+  return { ...data, data: { ...data.data } };
+}
+
+/**
+ * Clone job payload and apply `withClassificationStatusDefaults` to each image entry.
+ * Used when `data` arrives from the server (new job or resume).
+ */
+export function cloneJobPayloadWithClassificationDefaults(data) {
+  const next = cloneJobPayload(data);
+  for (const [imageId, entry] of Object.entries(next.data)) {
+    next.data[imageId] = withClassificationStatusDefaults({ ...entry });
+  }
+  return next;
+}
+
 export function everyClassificationBillConfirmed(payload) {
   if (!payload?.data) return false;
-  return Object.values(payload.data).every(
-    (pdf) =>
-      pdf?.info &&
-      Object.values(pdf.info).every((b) => b?.status === "confirmed"),
-  );
+  return Object.values(payload.data).every((pdf) => {
+    if (pdf?.error === true) return false;
+    const info = pdf?.info || {};
+    const billIds = Object.keys(info);
+    if (billIds.length === 0) return false;
+    return billIds.every((id) => info[id]?.status === "confirmed");
+  });
+}
+
+/** True if any PDF still has a classification failure (retry or create-job error). */
+export function hasAnyClassificationFailure(payload) {
+  if (!payload?.data) return false;
+  return Object.values(payload.data).some((pdf) => pdf?.error === true);
+}
+
+/**
+ * Merge `POST .../classification/retry` JSON into existing classification job payload.
+ * Preserves pdfImage / pdfName / pageCount on each image row when present.
+ */
+export function mergeRetryClassificationIntoJobPayload(prev, retryResponse) {
+  const next = { ...prev, data: { ...prev.data } };
+  const data = retryResponse?.data || {};
+  for (const [imageId, classifyResult] of Object.entries(data)) {
+    const prevEntry = next.data[imageId] || {};
+    if (classifyResult.error) {
+      next.data[imageId] = withClassificationStatusDefaults({
+        ...prevEntry,
+        error: true,
+        error_message: classifyResult.error_message,
+        info: {},
+      });
+    } else {
+      const info = {};
+      for (const [bid, jobBillInfo] of Object.entries(
+        classifyResult.info || {},
+      )) {
+        info[bid] = {
+          pages: jobBillInfo.pages,
+          bill_type: {
+            name: normalizeBillTypeName(jobBillInfo.bill_type?.name),
+            confidence: jobBillInfo.bill_type?.confidence ?? 0.5,
+          },
+          status: "awaiting_confirmation",
+        };
+      }
+      next.data[imageId] = withClassificationStatusDefaults({
+        ...prevEntry,
+        error: false,
+        error_message: undefined,
+        info,
+      });
+    }
+  }
+  return next;
 }
 
 /** Body for PATCH .../confirm-parse from parsed human-verify `jsonData`. */

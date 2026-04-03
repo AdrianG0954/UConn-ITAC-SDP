@@ -883,7 +883,7 @@ class TestGetAllBills:
     
         with patch('backend.endpoints.core_logic.BillService.retrieve_bills_service', new_callable=AsyncMock) as mock_get_bills:
             wrong_job_id = uuid4()
-            mock_get_bills.side_effect = ValueError(f"Job id {wrong_job_id} is not found")
+            mock_get_bills.side_effect = ValueError(f"Job ID {wrong_job_id} not found")
 
             response = client.get(f"/jobs/{wrong_job_id}/bills")
             assert response.status_code==404

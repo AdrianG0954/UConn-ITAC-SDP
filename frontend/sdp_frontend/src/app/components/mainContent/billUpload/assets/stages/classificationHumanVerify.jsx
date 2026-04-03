@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { v4 as uuidv4 } from "uuid";
-import { PDFDocument } from "pdf-lib";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon } from "@/svg_icons";
-import { PlusIcon, TrashIcon } from "@heroicons/react/24/solid";
+import {
+  ExclamationTriangleIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@heroicons/react/24/solid";
 import PDFListItem from "../pdfListItem";
 import PDFListItemWithPages from "../pdfListItemWithPages";
 import HumanVerifyModalPortal from "../humanVerifyModalPortal";
 import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
 import {
-  CLOSE_BTN,
   CONFIRM_BTN,
   FORM_SCROLL,
   LOAD_BLOCK,
@@ -30,11 +31,23 @@ import {
 import ClassificationEditForm from "./classificationEditForm";
 import {
   billRecordFromApiGet,
+  cloneJobPayloadWithClassificationDefaults,
   everyClassificationBillConfirmed,
-  withClassificationStatusDefaults,
+  hasAnyClassificationFailure,
+  mergeRetryClassificationIntoJobPayload,
 } from "../humanVerifyJobHelpers";
+import {
+  fetchClassificationPdfRow,
+  revokeBlobUrlsInHumanVerifyPayload,
+} from "../humanVerifyPdfAttachment";
+import { GlobalDataContext } from "@/data/globalData";
+import { buildParseIdempotencyKey } from "@/data/idempotencyKeys";
 
 const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
+
+/** Soft red wash for the fill; border/text stay calm. */
+const CLASSIFICATION_ERROR_CALLOUT =
+  "rounded-md border border-red-500/35 bg-red-500/18 px-3 py-2 text-sm leading-relaxed text-text_color shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]";
 
 function clampPage(value, maxPage) {
   if (!Number.isFinite(value)) return 1;
@@ -206,35 +219,71 @@ export default function ClassificationHumanVerify({
   });
   const [billActionPending, setBillActionPending] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [retryPending, setRetryPending] = useState(false);
+  const [retryJobErrorMessage, setRetryJobErrorMessage] = useState(null);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
+  const { userEmail } = useContext(GlobalDataContext);
+
+  const jsonDataRef = useRef(jsonData);
+  jsonDataRef.current = jsonData;
+
+  /** Sync server `data` into state; drop prior blob URLs when the job payload changes. */
+  useLayoutEffect(() => {
+    setJsonData((prev) => {
+      revokeBlobUrlsInHumanVerifyPayload(prev);
+      return cloneJobPayloadWithClassificationDefaults(data);
+    });
+  }, [data]);
+
+  /**
+   * Load each image PDF sequentially (GET /image/:id + page count). Effect cleanup revokes
+   * in-flight blob URLs; unmount effect revokes all URLs still in state.
+   */
   useEffect(() => {
     let cancelled = false;
-    const objectUrls = [];
+    const urlsCreatedHere = [];
 
-    async function attachPdfBlobs() {
-      const next = { ...data, data: { ...data.data } };
+    async function attachAllPdfBlobs() {
+      const next = cloneJobPayloadWithClassificationDefaults(data);
       for (const [imageId, entry] of Object.entries(next.data)) {
-        const merged = withClassificationStatusDefaults({ ...entry });
-        next.data[imageId] = merged;
-        const res = await api.get(`/image/${imageId}`, {}, {}, "arrayBuffer");
-        const blob = new Blob([res.data], { type: "application/pdf" });
-        const objectUrl = URL.createObjectURL(blob);
-        const pdfDoc = await PDFDocument.load(res.data);
-        objectUrls.push(objectUrl);
-        next.data[imageId].pdfImage = objectUrl;
-        next.data[imageId].pdfName = res.headers.get("x-pdf-name");
-        next.data[imageId].pageCount = pdfDoc.getPageCount();
+        try {
+          const { row, blobUrl } = await fetchClassificationPdfRow(
+            api,
+            imageId,
+            entry,
+          );
+          if (cancelled) {
+            URL.revokeObjectURL(blobUrl);
+            return;
+          }
+          urlsCreatedHere.push(blobUrl);
+          next.data[imageId] = row;
+        } catch (e) {
+          console.error("Failed to load PDF:", e);
+          next.data[imageId] = entry;
+        }
       }
-      if (!cancelled) setJsonData(next);
+      if (cancelled) {
+        urlsCreatedHere.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
+      setJsonData(next);
     }
 
-    attachPdfBlobs();
+    attachAllPdfBlobs();
 
     return () => {
       cancelled = true;
-      objectUrls.forEach((u) => URL.revokeObjectURL(u));
+      urlsCreatedHere.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [data, api]);
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrlsInHumanVerifyPayload(jsonDataRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setBillIndex(null);
@@ -246,11 +295,11 @@ export default function ClassificationHumanVerify({
     try {
       setPopUpView("loading");
       const billsRes = await api.get(`/jobs/${jobId}/bills`);
-      const parseBody = Object.entries(billsRes.data).map(
-        ([image_id, bill_ids]) => ({ image_id, bill_ids }),
-      );
+      const parseBody = Object.entries(billsRes.data)
+        .filter(([, bill_ids]) => bill_ids.length > 0)
+        .map(([image_id, bill_ids]) => ({ image_id, bill_ids }));
       const parsed = await api.post(`/jobs/${jobId}/parse`, parseBody, {
-        "Idempotency-Key": uuidv4(),
+        "Idempotency-Key": buildParseIdempotencyKey(jobId, userEmail),
       });
       setParsedResponse(parsed);
       setPopUpView("humanVerify2");
@@ -258,6 +307,61 @@ export default function ClassificationHumanVerify({
       console.error("Failed to parse job:", error);
       alert("Failed to parse job, check console for details.");
       setPopUpView(null);
+    }
+  }
+
+  async function runClassificationRetry(imageIds) {
+    if (imageIds.length === 0) return;
+    setRetryPending(true);
+    setRetryJobErrorMessage(null);
+    try {
+      const jobId = jsonDataRef.current?.job_id;
+      if (!jobId) return;
+      const resp = await api.post(
+        `/jobs/${jobId}/classification/retry`,
+        imageIds,
+      );
+      const merged = mergeRetryClassificationIntoJobPayload(
+        jsonDataRef.current,
+        resp,
+      );
+      setJsonData(merged);
+      const succeededIds = Object.entries(resp.data || {})
+        .filter(([, v]) => !v.error)
+        .map(([id]) => id);
+      for (const imageId of succeededIds) {
+        const entry = merged.data[imageId];
+        if (!entry) continue;
+        try {
+          const { row } = await fetchClassificationPdfRow(api, imageId, entry);
+          setJsonData((prev) => ({
+            ...prev,
+            data: {
+              ...prev.data,
+              [imageId]: { ...prev.data[imageId], ...row },
+            },
+          }));
+        } catch (e) {
+          console.error("Failed to load PDF after retry:", e);
+        }
+      }
+      if (resp.error && resp.error_message) {
+        setRetryJobErrorMessage(resp.error_message);
+      }
+    } catch (e) {
+      console.error(e);
+      alert(e?.message || "Classification retry failed.");
+    } finally {
+      setRetryPending(false);
+    }
+  }
+
+  function requestClose() {
+    if (retryPending) return;
+    if (hasAnyClassificationFailure(jsonData)) {
+      setExitConfirmOpen(true);
+    } else {
+      setPopUpView("");
     }
   }
 
@@ -307,13 +411,6 @@ export default function ClassificationHumanVerify({
     setIsAddingBill(true);
   }
 
-  /** All bills in one PDF image have classification confirmed (for PDF strip styling). */
-  function isPdfFullyConfirmed(pdfName) {
-    const bills = jsonData.data?.[pdfName]?.info || {};
-    const ids = Object.keys(bills);
-    return ids.length > 0 && ids.every((id) => bills[id]?.status === "confirmed");
-  }
-
   function billToConfirmPayload(billId, bill) {
     return {
       bill_id: billId,
@@ -345,9 +442,13 @@ export default function ClassificationHumanVerify({
         page_start: pageStart - 1,
         page_end: pageEnd - 1,
       });
-      const savedBill = billRecordFromApiGet(await api.get(`/bill/${res.bill_id}`));
+      const savedBill = billRecordFromApiGet(
+        await api.get(`/bill/${res.bill_id}`),
+      );
 
-      const nextBillIndex = Object.keys(jsonData.data?.[imageId]?.info || {}).length;
+      const nextBillIndex = Object.keys(
+        jsonData.data?.[imageId]?.info || {},
+      ).length;
 
       setJsonData((prev) => {
         const next = { ...prev, data: { ...prev.data } };
@@ -360,6 +461,8 @@ export default function ClassificationHumanVerify({
         next.data[imageId] = {
           ...currentPdf,
           info: nextInfo,
+          error: false,
+          error_message: undefined,
         };
         return next;
       });
@@ -434,7 +537,7 @@ export default function ClassificationHumanVerify({
   const pdfEntries = jsonData.data || {};
   const pdfKeys = Object.keys(pdfEntries);
   const currentPdf = pdfKeys[pdfIndex]
-    ? pdfEntries[pdfKeys[pdfIndex]]
+    ? jsonData.data[pdfKeys[pdfIndex]]
     : {};
   const billEntries = Object.entries(currentPdf.info || {});
   const currentBill = billIndex != null ? billEntries[billIndex] : null;
@@ -452,6 +555,20 @@ export default function ClassificationHumanVerify({
   const canConfirmSelectedBill = Boolean(
     currentBill && !selectedBillConfirmed && !isAddingBill,
   );
+
+  const failedClassificationImageIds = Object.entries(
+    jsonData.data || {},
+  )
+    .filter(([, entry]) => entry?.error === true)
+    .map(([id]) => id);
+
+  const currentPdfHasClassificationError = currentPdf?.error === true;
+  /**
+   * Only present when coming straight from create-job or retry response.
+   * We intentionally don't synthesize a message after resume.
+   */
+  const currentClassificationErrorText =
+    String(currentPdf?.error_message || "").trim() || null;
 
   return (
     <HumanVerifyModalPortal>
@@ -472,16 +589,69 @@ export default function ClassificationHumanVerify({
 
           <aside className={SIDE_COLUMN}>
             <section className={`shrink-0 ${PANEL}`}>
-              <h2 className={TITLE_PDFS}>PDFs</h2>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className={`${TITLE_PDFS} mb-0`}>PDFs</h2>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
+                  <button
+                    type="button"
+                    disabled={
+                      retryPending || failedClassificationImageIds.length === 0
+                    }
+                    onClick={() =>
+                      runClassificationRetry(failedClassificationImageIds)
+                    }
+                    className={`rounded-md px-2.5 py-1.5 text-xs font-medium sm:px-3 sm:py-2 sm:text-sm ${
+                      retryPending || failedClassificationImageIds.length === 0
+                        ? "cursor-not-allowed bg-zinc-600/40 text-text_color/50"
+                        : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                    }`}
+                  >
+                    {retryPending ? "Retrying…" : "Retry all failed"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    title={
+                      retryPending
+                        ? "Wait for classification retry to finish"
+                        : undefined
+                    }
+                    disabled={retryPending}
+                    onClick={requestClose}
+                    className={`shrink-0 rounded-full p-1.5 sm:p-2 ${
+                      retryPending
+                        ? "cursor-not-allowed opacity-40"
+                        : "hover:bg-white/10"
+                    }`}
+                  >
+                    <CloseIcon
+                      color="#FFFFFF"
+                      className="h-8 w-8 fill-white sm:h-9 sm:w-9"
+                    />
+                  </button>
+                </div>
+              </div>
+              {retryJobErrorMessage ? (
+                <p
+                  className={`mb-2 ${CLASSIFICATION_ERROR_CALLOUT}`}
+                  role="alert"
+                >
+                  {retryJobErrorMessage}
+                </p>
+              ) : null}
               <div className={STRIP_PDFS}>
                 {pdfKeys.map((pdfId, index) => (
                   <div key={pdfId} className="shrink-0">
                     <PDFListItem
-                      item={{ name: jsonData.data[pdfId].pdfName }}
+                      item={{
+                        name:
+                          jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
+                      }}
                       index={index}
                       pdfindex={pdfIndex}
                       setPDFindex={setPdfIndex}
-                      isComplete={isPdfFullyConfirmed(pdfId)}
+                      isComplete={false}
+                      hasError={jsonData.data[pdfId]?.error === true}
                     />
                   </div>
                 ))}
@@ -489,16 +659,35 @@ export default function ClassificationHumanVerify({
             </section>
 
             <section className={`shrink-0 ${PANEL}`}>
-              <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h2 className={`${TITLE_BILLS} mb-0`}>Bills</h2>
-                <button
-                  type="button"
-                  aria-label="Add bill"
-                  onClick={openAddBillForm}
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-darker_foregrund text-text_color hover:opacity-90"
-                >
-                  <PlusIcon className="h-5 w-5" />
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {currentPdfHasClassificationError && pdfKeys[pdfIndex] ? (
+                    <button
+                      type="button"
+                      disabled={retryPending}
+                      onClick={() =>
+                        runClassificationRetry([pdfKeys[pdfIndex]])
+                      }
+                      className={`rounded-md px-2 py-1 text-xs sm:text-sm ${
+                        retryPending
+                          ? "cursor-not-allowed bg-zinc-600/40 text-text_color/50"
+                          : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                      }`}
+                    >
+                      {retryPending ? "Retrying…" : "Retry classification"}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label="Add bill"
+                    disabled={retryPending}
+                    onClick={openAddBillForm}
+                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-darker_foregrund text-text_color hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <PlusIcon className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
               <div className={STRIP_BILLS}>
                 {Object.entries(
@@ -558,6 +747,14 @@ export default function ClassificationHumanVerify({
               </div>
 
               <div className={FORM_SCROLL}>
+                {currentClassificationErrorText ? (
+                  <p
+                    className={`mb-4 ${CLASSIFICATION_ERROR_CALLOUT}`}
+                    role="alert"
+                  >
+                    {currentClassificationErrorText}
+                  </p>
+                ) : null}
                 {currentBill ? (
                   <ClassificationEditForm
                     key={`${pdfKeys[pdfIndex]}-${currentBill[0]}`}
@@ -571,21 +768,14 @@ export default function ClassificationHumanVerify({
                   />
                 ) : (
                   <p className="text-base text-text_color/60">
-                    Select a bill above to review type and page range.
+                    {currentPdfHasClassificationError
+                      ? "Retry classification or add a bill manually."
+                      : "Select a bill above to review type and page range."}
                   </p>
                 )}
               </div>
             </section>
           </aside>
-
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={() => setPopUpView("")}
-            className={CLOSE_BTN}
-          >
-            <CloseIcon color="#FFFFFF" className="h-10 w-10 fill-white sm:h-11 sm:w-11" />
-          </button>
 
           <button
             type="button"
@@ -656,6 +846,47 @@ export default function ClassificationHumanVerify({
               if (activePdfKey) addBill(jsonData.job_id, activePdfKey);
             }}
           />
+        )}
+
+        {exitConfirmOpen && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-md rounded-xl bg-white p-6 text-black shadow-lg">
+              <div className="mb-4 flex items-center gap-3">
+                <ExclamationTriangleIcon className="h-8 w-8 text-amber-600" />
+                <h3 className="text-lg font-semibold">Errors present</h3>
+              </div>
+              <p className="mb-6 text-sm">
+                There are still classification failures. If a detailed error message is visible
+                for a PDF, leaving now will discard that message. You can still open this job
+                again later and retry failed PDFs as needed.
+              </p>
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-md bg-zinc-200 px-4 py-2 text-sm"
+                  onClick={() => setExitConfirmOpen(false)}
+                >
+                  Stay
+                </button>
+                <button
+                  type="button"
+                  disabled={retryPending}
+                  className={`rounded-md px-4 py-2 text-sm text-white ${
+                    retryPending
+                      ? "cursor-not-allowed bg-zinc-500 opacity-60"
+                      : "cursor-pointer bg-zinc-800 hover:bg-zinc-900"
+                  }`}
+                  onClick={() => {
+                    if (retryPending) return;
+                    setExitConfirmOpen(false);
+                    setPopUpView("");
+                  }}
+                >
+                  Leave anyway
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </HumanVerifyModalPortal>
