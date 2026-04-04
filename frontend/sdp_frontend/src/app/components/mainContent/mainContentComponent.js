@@ -2,7 +2,6 @@
 import { useContext } from "react";
 import { GlobalDataContext } from "@/data/globalData";
 
-import BillLibraryHome from "./billLibrary/billLibraryHome";
 import BillUploadHome from "./billUpload/billUploadHome";
 import DashboardHome from "./dashboard/dashboardHome";
 import AdminViewHome from "./adminView/adminViewHome";
@@ -17,8 +16,6 @@ export default function MainContentComponent() {
         <DashboardHome />
       ) : MainContentPage === "Bill Upload" ? (
         <BillUploadHome />
-      ) : MainContentPage === "Bill Library" ? (
-        <BillLibraryHome />
       ) : MainContentPage === "Account Settings" ? (
         <AccountSettingsHome />
       ) : (

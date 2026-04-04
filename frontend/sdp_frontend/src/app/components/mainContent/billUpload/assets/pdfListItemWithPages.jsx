@@ -7,31 +7,33 @@ export default function PDFListItemWithPages({
   index,
   setSubPDFindex,
   subPDFindex,
-  /**
-   * Parse flow only: pass `verificationCheck` so opened/confirmed bills get a green border.
-   * Classification omits it — bill status still shows, but no green (avoids mismatch vs GET /bill after resume).
-   */
-  verificationCheck,
   onDelete,
 }) {
-  const openedInParseFlow =
-    verificationCheck && verificationCheck[item.PDFName]?.has(item.name);
   const confirmed = item.data?.status === "confirmed";
-  const inParseFlow = verificationCheck != null;
-  const showVerifiedStyle = inParseFlow && (confirmed || openedInParseFlow);
-  const statusLabel = item.data?.status ?? "—";
+  const failed =
+    item.data?.error ||
+    item.data?.status === "failed" ||
+    Boolean(item.data?.error_message);
+  const statusLabel = failed ? "failed" : item.data?.status ?? "—";
 
   return (
     <div
       className={[
-        "flex h-16 min-w-24 w-fit select-none flex-col justify-between gap-1 rounded-lg border border-darker_foregrund bg-foreground px-2 py-1.5",
-        showVerifiedStyle ? "border-2 border-green-200" : "",
+        "flex h-16 min-w-24 w-fit select-none flex-col justify-between gap-1 rounded-lg border px-2 py-1.5",
+        failed
+          ? "border-red-300 bg-red-50"
+          : "border-darker_foregrund bg-foreground",
+        confirmed && !failed ? "border-2 border-green-200" : "",
         subPDFindex === index ? "smallCardShadow" : "",
       ].join(" ")}
       onClick={() => setSubPDFindex(index)}
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className="min-w-0 truncate text-xs text-text_color/40">
+        <h2
+          className={`min-w-0 truncate text-xs ${
+            failed ? "text-red-700" : "text-text_color/40"
+          }`}
+        >
           {statusLabel}
         </h2>
         {onDelete && (
@@ -48,7 +50,11 @@ export default function PDFListItemWithPages({
           </button>
         )}
       </div>
-      <h2 className="truncate text-center text-lg leading-none text-text_color">
+      <h2
+        className={`truncate text-center text-lg leading-none ${
+          failed ? "text-red-700" : "text-text_color"
+        }`}
+      >
         Bill {index}
       </h2>
     </div>

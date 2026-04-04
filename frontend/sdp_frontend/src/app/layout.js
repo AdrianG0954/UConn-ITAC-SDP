@@ -1,7 +1,6 @@
 import "./globals.css";
 import GlobalDataProvider from "@/data/globalData";
 import AdminViewDataProvider from "@/data/adminViewData";
-import BillLibraryDataProvider from "@/data/billLibraryData";
 import BillUploadDataProvider from "@/data/billUploadData";
 import DashboardDataProvider from "@/data/dashboardData";
 
@@ -17,13 +16,11 @@ export default function RootLayout({ children }) {
 
         <GlobalDataProvider>
           <AdminViewDataProvider>
-            <BillLibraryDataProvider>
-              <BillUploadDataProvider>
-                <DashboardDataProvider>
-                  {children}
-                </DashboardDataProvider>
-              </BillUploadDataProvider>
-            </BillLibraryDataProvider>
+            <BillUploadDataProvider>
+              <DashboardDataProvider>
+                {children}
+              </DashboardDataProvider>
+            </BillUploadDataProvider>
           </AdminViewDataProvider>
         </GlobalDataProvider>
 

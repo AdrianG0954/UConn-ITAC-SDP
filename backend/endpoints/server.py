@@ -16,7 +16,7 @@ load_dotenv()
 
 # Constants 
 MAX_PDF_SIZE = 1024 * 1024 * 100  # 100 MB
-MAX_UPLOAD_LIMIT = 22
+MAX_UPLOAD_LIMIT = 50
 
 # Idempotency-Key only dedupes concurrent parses; completed parses remove the lock so the same key may be reused.
 PARSE_IDEMPOTENCY_REDIS_PREFIX = "parse:idempotency:"

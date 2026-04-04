@@ -13,10 +13,58 @@ import { LoadingCircle } from "@/svg_icons";
 import { GlobalDataContext } from "@/data/globalData";
 import { buildCreateJobIdempotencyKey } from "@/data/idempotencyKeys";
 
+function normalizeUploadName(name) {
+  return typeof name === "string" ? name.trim().toLowerCase() : "";
+}
+
+function formatBytes(bytes) {
+  const mb = bytes / (1024 * 1024);
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}
+
+function validateUploadedPdfFiles(files, maxUploadLimit, maxPdfSize) {
+  const errors = [];
+  const filenameSet = new Set();
+
+  if (files.length > maxUploadLimit) {
+    errors.push(`Upload limit of ${maxUploadLimit} PDFs reached.`);
+  }
+
+  for (const file of files) {
+    const normalizedName = normalizeUploadName(file?.name);
+
+    if (!normalizedName) {
+      errors.push("Each PDF must have a filename.");
+      continue;
+    }
+
+    if (file?.type !== "application/pdf") {
+      errors.push(`Invalid file type for ${file.name}.`);
+    }
+
+    if (filenameSet.has(normalizedName)) {
+      errors.push(`Duplicate PDF found: ${file.name}.`);
+    } else {
+      filenameSet.add(normalizedName);
+    }
+
+    if ((file?.size ?? 0) > maxPdfSize) {
+      errors.push(
+        `${file.name} is too large. Maximum size is ${formatBytes(maxPdfSize)}.`,
+      );
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+  };
+}
+
 async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName, userEmail) {
   if (uploadedPDFFiles.length === 0) {
     alert("No files uploaded!")
-    return {status: false, "message": "No files uploaded!"}
+    return { status: false, "message": "No files uploaded!" }
   }
 
   const idempotencyKey = buildCreateJobIdempotencyKey(companyCode, userEmail);
@@ -38,7 +86,7 @@ async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFil
 
   if (!response.ok) {
     const text = await response.text();
-    return {status: false, "message": text}
+    return { status: false, "message": text }
   }
 
   const data = await response.json();
@@ -64,7 +112,8 @@ export default function BillUploadHome() {
   const [parsedResponse, setParsedResponse] = useState(null);
   const [selectedJobId, setSelectedJobId] = useState(null);
 
-  const { baseURL, defaultHeaders, userEmail } = useContext(GlobalDataContext);
+  const { baseURL, defaultHeaders, maxUploadLimit, maxPdfSize, userEmail } =
+    useContext(GlobalDataContext);
   const api = useMemo(
     () => new ApiClient({ baseUrl: baseURL, defaultHeaders }),
     [baseURL, defaultHeaders],
@@ -76,6 +125,17 @@ export default function BillUploadHome() {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { "application/pdf": [] },
     onDrop: (acceptedFiles) => {
+      const { isValid, errors } = validateUploadedPdfFiles(
+        acceptedFiles,
+        maxUploadLimit,
+        maxPdfSize,
+      );
+      if (!isValid) {
+        setUploadedPDFFiles([]);
+        alert(errors.join("\n"));
+        return;
+      }
+
       setUploadedPDFFiles(acceptedFiles);
       if (acceptedFiles.length >= 1) setPopUpView("uploadFilesStage1");
     },
@@ -278,37 +338,37 @@ export default function BillUploadHome() {
         <div className=" bg-background max-h-5/6 h-5/6 rounded-b-2xl p-4 overflow-y-scroll space-y-8">
 
           {
-          
-          jobData === "error" && loading !== true ? (
-            <h1 className="text-text_color font-bold">Error fetching jobs</h1>
-          )
+
+            jobData === "error" && loading !== true ? (
+              <h1 className="text-text_color font-bold">Error fetching jobs</h1>
+            )
 
 
-          :
-          
-          jobData && jobData.length >= 0 && loading !== true ? (
-            jobData.map((job, index) => (
-              <JobCard
-                setConfirmDeleteJobId={setConfirmDeleteJobId}
-                confirmDeleteJobId={confirmDeleteJobId}
-                setParsedResponse={setParsedResponse}
-                api={api}
-                key={job.job_id}
-                data={job}
-                setPopUpView={setPopUpView}
-                setSelectedJobId={setSelectedJobId}
-              />
-            ))
-          ) : (
+              :
 
-            <div className="h-11/12 w-full flex items-center justify-center flex-row space-x-12 relative ">
+              jobData && jobData.length >= 0 && loading !== true ? (
+                jobData.map((job, index) => (
+                  <JobCard
+                    setConfirmDeleteJobId={setConfirmDeleteJobId}
+                    confirmDeleteJobId={confirmDeleteJobId}
+                    setParsedResponse={setParsedResponse}
+                    api={api}
+                    key={job.job_id}
+                    data={job}
+                    setPopUpView={setPopUpView}
+                    setSelectedJobId={setSelectedJobId}
+                  />
+                ))
+              ) : (
 
-              <LoadingCircle className="aspect-square w-32 stroke-background">
-              </LoadingCircle>
+                <div className="h-11/12 w-full flex items-center justify-center flex-row space-x-12 relative ">
 
-            </div>
+                  <LoadingCircle className="aspect-square w-32 stroke-background">
+                  </LoadingCircle>
 
-          )}
+                </div>
+
+              )}
 
         </div>
       </div>

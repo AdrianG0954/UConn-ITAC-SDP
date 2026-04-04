@@ -66,6 +66,11 @@ function buildDefaultAddBillForm(pdfEntry) {
   };
 }
 
+function isClassificationPdfComplete(pdfEntry) {
+  const bills = Object.values(pdfEntry?.info || {});
+  return bills.length > 0 && bills.every((bill) => bill?.status === "confirmed");
+}
+
 function AddBillModal({
   form,
   setForm,
@@ -101,16 +106,8 @@ function AddBillModal({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-2xl bg-foreground p-6 text-text_color shadow-lg">
-        <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="mb-6">
           <h3 className="text-xl font-semibold">Add bill</h3>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={onCancel}
-            className="cursor-pointer rounded-md bg-background px-3 py-1.5 text-sm text-black"
-          >
-            Close
-          </button>
         </div>
 
         <div className="flex w-full flex-col gap-6">
@@ -184,8 +181,8 @@ function AddBillModal({
               disabled={disabled}
               onClick={onSubmit}
               className={`rounded-md px-4 py-2 text-sm ${disabled
-                  ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
-                  : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
+                : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
                 }`}
             >
               {disabled ? "Adding..." : "Add bill"}
@@ -592,22 +589,22 @@ export default function ClassificationHumanVerify({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h2 className={`${TITLE_PDFS} mb-0`}>PDFs</h2>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
-                  <button
-                    type="button"
-                    disabled={
-                      retryPending || failedClassificationImageIds.length === 0
-                    }
-                    onClick={() =>
-                      runClassificationRetry(failedClassificationImageIds)
-                    }
-                    className={`rounded-md px-2.5 py-1.5 text-xs font-medium sm:px-3 sm:py-2 sm:text-sm ${
-                      retryPending || failedClassificationImageIds.length === 0
-                        ? "cursor-not-allowed bg-zinc-600/40 text-text_color/50"
-                        : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                    }`}
-                  >
-                    {retryPending ? "Retrying…" : "Retry all failed"}
-                  </button>
+                  {failedClassificationImageIds.length > 0 ? (
+                    <button
+                      type="button"
+                      disabled={retryPending}
+                      onClick={() =>
+                        runClassificationRetry(failedClassificationImageIds)
+                      }
+                      className={`${CONFIRM_BTN} px-4 py-1.5 text-sm ${
+                        retryPending
+                          ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
+                          : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                      }`}
+                    >
+                      {retryPending ? "Retrying..." : "Retry All Failed"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     aria-label="Close"
@@ -618,11 +615,10 @@ export default function ClassificationHumanVerify({
                     }
                     disabled={retryPending}
                     onClick={requestClose}
-                    className={`shrink-0 rounded-full p-1.5 sm:p-2 ${
-                      retryPending
+                    className={`shrink-0 rounded-full p-1.5 sm:p-2 ${retryPending
                         ? "cursor-not-allowed opacity-40"
                         : "hover:bg-white/10"
-                    }`}
+                      }`}
                   >
                     <CloseIcon
                       color="#FFFFFF"
@@ -650,7 +646,7 @@ export default function ClassificationHumanVerify({
                       index={index}
                       pdfindex={pdfIndex}
                       setPDFindex={setPdfIndex}
-                      isComplete={false}
+                      isComplete={isClassificationPdfComplete(jsonData.data[pdfId])}
                       hasError={jsonData.data[pdfId]?.error === true}
                     />
                   </div>
@@ -669,13 +665,13 @@ export default function ClassificationHumanVerify({
                       onClick={() =>
                         runClassificationRetry([pdfKeys[pdfIndex]])
                       }
-                      className={`rounded-md px-2 py-1 text-xs sm:text-sm ${
+                      className={`${CONFIRM_BTN} px-4 py-1.5 text-sm ${
                         retryPending
-                          ? "cursor-not-allowed bg-zinc-600/40 text-text_color/50"
+                          ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
                           : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
                       }`}
                     >
-                      {retryPending ? "Retrying…" : "Retry classification"}
+                      {retryPending ? "Retrying..." : "Retry"}
                     </button>
                   ) : null}
                   <button
@@ -738,8 +734,8 @@ export default function ClassificationHumanVerify({
                     );
                   }}
                   className={`${CONFIRM_BTN} ${canConfirmSelectedBill
-                      ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                      : "cursor-not-allowed opacity-50"
+                    ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                    : "cursor-not-allowed opacity-50"
                     }`}
                 >
                   {selectedBillConfirmed ? "Bill confirmed" : "Confirm bill"}
@@ -784,8 +780,8 @@ export default function ClassificationHumanVerify({
             }}
             disabled={!parseReady}
             className={`${PARSE_BTN} ${parseReady
-                ? "cursor-pointer bg-background text-black hover:opacity-90"
-                : "cursor-not-allowed bg-background/50 text-black/50"
+              ? "cursor-pointer bg-background text-black hover:opacity-90"
+              : "cursor-not-allowed bg-background/50 text-black/50"
               }`}
           >
             Parse
@@ -816,8 +812,8 @@ export default function ClassificationHumanVerify({
                   type="button"
                   disabled={billActionPending}
                   className={`rounded-md px-4 py-2 text-white ${billActionPending
-                      ? "cursor-not-allowed bg-red-400"
-                      : "cursor-pointer bg-red-600 hover:bg-red-700"
+                    ? "cursor-not-allowed bg-red-400"
+                    : "cursor-pointer bg-red-600 hover:bg-red-700"
                     }`}
                   onClick={() =>
                     deleteBill(
@@ -871,11 +867,10 @@ export default function ClassificationHumanVerify({
                 <button
                   type="button"
                   disabled={retryPending}
-                  className={`rounded-md px-4 py-2 text-sm text-white ${
-                    retryPending
+                  className={`rounded-md px-4 py-2 text-sm text-white ${retryPending
                       ? "cursor-not-allowed bg-zinc-500 opacity-60"
                       : "cursor-pointer bg-zinc-800 hover:bg-zinc-900"
-                  }`}
+                    }`}
                   onClick={() => {
                     if (retryPending) return;
                     setExitConfirmOpen(false);

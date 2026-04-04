@@ -4,6 +4,9 @@ import { createContext, useEffect, useState } from "react";
 
 export const GlobalDataContext = createContext();
 
+const MAX_UPLOAD_LIMIT = 50;
+const MAX_PDF_SIZE = 1024 * 1024 * 100;
+
 export default function GlobalDataProvider({ children }) {
     const [MainContentPage, setMainContentPage] = useState("Dashboard");
     const [baseURL, setBaseURL] = useState("http://127.0.0.1:8080");
@@ -165,6 +168,8 @@ export default function GlobalDataProvider({ children }) {
                 setMainContentPage,
                 baseURL,
                 defaultHeaders,
+                maxUploadLimit: MAX_UPLOAD_LIMIT,
+                maxPdfSize: MAX_PDF_SIZE,
                 setDefaultHeaders,
                 userFirstName,
                 setUserFirstName,

@@ -18,15 +18,68 @@ export function billRecordFromApiGet(raw) {
   };
 }
 
+export function parsedBillRecordFromApiGet(raw) {
+  return {
+    ...raw,
+    page_splits: [Number(raw.page_start), Number(raw.page_end)],
+    parsed_bill: raw.parsed_bill || {},
+    error: raw.status === "failed" || Boolean(raw.error_message),
+  };
+}
+
+export function normalizeParsedResponsePayload(payload) {
+  if (!payload?.data) return payload;
+
+  const data = Object.fromEntries(
+    Object.entries(payload.data).map(([imageId, pdfEntry]) => {
+      const bills = Object.fromEntries(
+        Object.entries(pdfEntry?.bills || {}).map(([billId, bill]) => [
+          billId,
+          {
+            ...bill,
+            status:
+              bill?.status ||
+              (bill?.error || bill?.error_message
+                ? "failed"
+                : "awaiting_confirmation"),
+            page_splits: bill?.page_splits || [0, 0],
+            parsed_bill: bill?.parsed_bill || {},
+            error: Boolean(
+              bill?.error || bill?.status === "failed" || bill?.error_message,
+            ),
+          },
+        ]),
+      );
+
+      return [
+        imageId,
+        {
+          ...pdfEntry,
+          bills,
+        },
+      ];
+    }),
+  );
+
+  return {
+    ...payload,
+    data,
+  };
+}
+
 /**
  * Preserve the bill ID order returned by GET /jobs/.../bills so the UI doesn't
  * reshuffle newly added bills to the front.
  */
-export async function fetchBillRecordsInGivenOrder(api, billIds) {
+export async function fetchBillRecordsInGivenOrder(
+  api,
+  billIds,
+  formatter = billRecordFromApiGet,
+) {
   const rows = await Promise.all(
     billIds.map(async (id) => {
       const raw = await api.get(`/bill/${id}`);
-      return { id, record: billRecordFromApiGet(raw) };
+      return { id, record: formatter(raw) };
     }),
   );
   return Object.fromEntries(rows.map(({ id, record }) => [id, record]));
@@ -42,10 +95,12 @@ export async function fetchBillRecordsInGivenOrder(api, billIds) {
 export async function fetchResumeHumanVerifyPayload(api, jobId, billsKey) {
   const grouped = (await api.get(`/jobs/${jobId}/bills`)).data || {};
   const allIds = [...new Set(Object.values(grouped).flat())];
+  const formatter =
+    billsKey === "bills" ? parsedBillRecordFromApiGet : billRecordFromApiGet;
   const recordsById =
     allIds.length === 0
       ? {}
-      : await fetchBillRecordsInGivenOrder(api, allIds);
+      : await fetchBillRecordsInGivenOrder(api, allIds, formatter);
   const data = {};
   for (const [imageId, ids] of Object.entries(grouped)) {
     if (ids.length === 0) {
@@ -156,20 +211,4 @@ export function mergeRetryClassificationIntoJobPayload(prev, retryResponse) {
     }
   }
   return next;
-}
-
-/** Body for PATCH .../confirm-parse from parsed human-verify `jsonData`. */
-export function parseConfirmRequestBody(jsonData) {
-  const rows = [];
-  if (!jsonData?.data) return rows;
-  for (const fileEntry of Object.values(jsonData.data)) {
-    if (!fileEntry?.bills) continue;
-    for (const [billId, billData] of Object.entries(fileEntry.bills)) {
-      rows.push({
-        bill_id: billId,
-        parsed_bill: billData.parsed_bill || {},
-      });
-    }
-  }
-  return rows;
 }

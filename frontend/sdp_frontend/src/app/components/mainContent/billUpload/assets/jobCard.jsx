@@ -15,6 +15,26 @@ export default function JobCard({
 }) {
   const { userEmail } = useContext(GlobalDataContext);
 
+  async function determineFailedJobResumeView(jobId) {
+    const groupedBills = (await api.get(`/jobs/${jobId}/bills`)).data || {};
+    const billIds = Object.values(groupedBills).flat();
+
+    if (billIds.length === 0) return "humanVerify1Resume";
+
+    const billRecords = await Promise.all(
+      billIds.map((billId) => api.get(`/bill/${billId}`)),
+    );
+
+    const hasParsedOutput = billRecords.some(
+      (bill) =>
+        Object.keys(bill?.parsed_bill || {}).length > 0 ||
+        Boolean(bill?.error_message) ||
+        bill?.status === "failed",
+    );
+
+    return hasParsedOutput ? "humanVerify2Resume" : "humanVerify1Resume";
+  }
+
   async function parseJob(jobId) {
     try {
       setPopUpView("loading");
@@ -49,18 +69,31 @@ export default function JobCard({
   }
 
 
-  function progress() {
+  async function progress() {
+    try {
+      if (data.status === "classified") {
+        setSelectedJobId(data.job_id);
+        setPopUpView("humanVerify1Resume");
+        return;
+      }
 
-    if (data.status == "classified" || data.status == "failed") {
+      if (data.status === "parsed") {
+        setSelectedJobId(data.job_id);
+        setPopUpView("humanVerify2Resume");
+        return;
+      }
 
-      setPopUpView("humanVerify1Resume")
-      setSelectedJobId(data.job_id)
-      
-    } else if (data.status == "parsed") {
-
-      setPopUpView("humanVerify2Resume")
-      setSelectedJobId(data.job_id)
-    
+      if (data.status === "failed") {
+        setSelectedJobId(data.job_id);
+        setPopUpView("loading");
+        const resumeView = await determineFailedJobResumeView(data.job_id);
+        setPopUpView(resumeView);
+        return;
+      }
+    } catch (error) {
+      console.error("Failed to open job:", error);
+      alert("Failed to open job, check console for details.");
+      setPopUpView("");
     }
   }
 

@@ -7,8 +7,8 @@ import SelectorButton from "./selectorButton";
 export default function SideBarComponent() {
   const { MainContentPage, setMainContentPage, isAdmin } = useContext(GlobalDataContext);
   const tabPages = isAdmin
-    ? ["Dashboard", "Bill Upload", "Bill Library", "Admin View"]
-    : ["Dashboard", "Bill Upload", "Bill Library"];
+    ? ["Dashboard", "Bill Upload", "Admin View"]
+    : ["Dashboard", "Bill Upload"];
   return (
     <>
       <div className="bg-foreground h-full w-46 flex items-center flex-col border-r-2 border-darker_foregrund">
