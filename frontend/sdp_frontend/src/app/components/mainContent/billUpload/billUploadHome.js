@@ -1,7 +1,7 @@
 "use client";
 import UploadIcon from "@/svg_icons";
 import { useDropzone } from "react-dropzone";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import JobCard from "./assets/jobCard";
 import UploadFilesStageOne from "./assets/stages/uploadFilesStageOne";
 import ViewJobPDF from "./assets/stages/viewJobPDF";
@@ -95,7 +95,17 @@ export default function BillUploadHome() {
     }));
   };
 
-  // FETCH JOB DATA
+  const jobsQueryParams = useMemo(() => {
+    const paramsObj = Object.entries(fetchParams)
+      .filter(([_, v]) => v != null)
+      .reduce((acc, [k, v]) => ({ ...acc, [k]: v }), {});
+    if (paramsObj.sort_direction && !paramsObj.sort_by) {
+      delete paramsObj.sort_direction;
+    }
+    return paramsObj;
+  }, [fetchParams]);
+
+  // FETCH JOB DATA (list spinner — not tied to popUpView so opening a job does not double-load)
 
   useEffect(() => {
     const controller = new AbortController();
@@ -105,15 +115,7 @@ export default function BillUploadHome() {
       try {
         setLoading(true);
 
-        const paramsObj = Object.entries(fetchParams)
-          .filter(([_, v]) => v != null)
-          .reduce((acc, [k, v]) => ({ ...acc, [k]: v }), {});
-
-        if (paramsObj.sort_direction && !paramsObj.sort_by) {
-          delete paramsObj.sort_direction;
-        }
-
-        const response = await api.get("/jobs", paramsObj, { signal });
+        const response = await api.get("/jobs", jobsQueryParams, { signal });
 
         if (!signal.aborted) {
           setJobData(Array.isArray(response) ? response : "error");
@@ -121,7 +123,6 @@ export default function BillUploadHome() {
         }
       } catch (error) {
         if (error.name === "AbortError") {
-          // request was cancelled → ignore
           return;
         }
 
@@ -137,9 +138,42 @@ export default function BillUploadHome() {
     fetchJobs();
 
     return () => {
-      controller.abort(); // 🔥 cancels in-flight request
+      controller.abort();
     };
-  }, [api, popUpView, fetchParams, confirmDeleteJobId]);
+  }, [api, jobsQueryParams, confirmDeleteJobId]);
+
+  const prevPopUpViewRef = useRef(popUpView);
+
+  useEffect(() => {
+    const prev = prevPopUpViewRef.current;
+    prevPopUpViewRef.current = popUpView;
+
+    if (prev === "" || popUpView !== "") {
+      return;
+    }
+
+    const controller = new AbortController();
+    const signal = controller.signal;
+
+    (async () => {
+      try {
+        const response = await api.get("/jobs", jobsQueryParams, { signal });
+        if (!signal.aborted) {
+          setJobData(Array.isArray(response) ? response : "error");
+        }
+      } catch (error) {
+        if (error.name === "AbortError") {
+          return;
+        }
+        console.error("Failed to fetch jobs:", error);
+        if (!signal.aborted) {
+          setJobData("error");
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [popUpView, api, jobsQueryParams]);
 
 
   return (
