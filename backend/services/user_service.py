@@ -31,8 +31,8 @@ class UserService:
         """
         Adds a new user to the users table
         """
+        email_normalzed = req.email.strip().lower()
         try:
-            email_normalzed = req.email.strip().lower()
             hashed_password = hash_password(req.password) 
             added_user_id = await self.users_repo.add_user(email_normalzed, req.first_name, req.last_name, hashed_password)
             await self.db_session.flush()
