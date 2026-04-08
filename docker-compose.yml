@@ -1,7 +1,7 @@
 services:
   minio:
     image: minio/minio
-    restart: on-failure
+    restart: unless-stopped
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -17,7 +17,7 @@ services:
 
   createbuckets:
     image: minio/mc
-    restart: on-failure
+    restart: unless-stopped
     env_file:
       - .env
     entrypoint: >
@@ -33,7 +33,7 @@ services:
 
   database:
     image: postgres:18.1-alpine
-    restart: on-failure
+    restart: unless-stopped
     ports:
       - "5432:5432"
     env_file:
@@ -49,7 +49,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    restart: on-failure
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
@@ -62,7 +62,7 @@ services:
     #   - redis_data:/data
 
   backend:
-    restart: on-failure
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile
@@ -89,7 +89,7 @@ services:
 
   # Next.js frontend (Service for building Next.js app into a static frontend)
   nextjs-frontend:
-    restart: on-failure
+    restart: unless-stopped
     build:
       context: ./frontend
     ports:
