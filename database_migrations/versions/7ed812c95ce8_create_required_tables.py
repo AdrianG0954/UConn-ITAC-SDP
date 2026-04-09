@@ -41,13 +41,13 @@ def upgrade() -> None:
     sa.Column('id', sa.UUID(), nullable=False),
     sa.Column('name', sa.TEXT(), nullable=False),
     sa.Column('created_by', sa.UUID(), nullable=False),
-    sa.Column('year', sa.SmallInteger(), nullable=False),
     sa.Column('company_code', sa.TEXT(), nullable=False),
     sa.Column('status', sa.Enum('CLASSIFYING', 'CLASSIFIED', 'PARSING', 'PARSED', 'COMPLETE', 'FAILED', name='jobstatusenum'), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'],ondelete='CASCADE' ),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('created_by', 'company_code', name='uq_jobs_created_by_company_code')
     )
     op.create_table('image_objects',
     sa.Column('id', sa.UUID(), nullable=False),
@@ -69,6 +69,7 @@ def upgrade() -> None:
     sa.Column('bill_type_enum', sa.Enum('ELECTRICITY', 'WATER', 'GAS', 'UNKNOWN', name='utilitytype'), nullable=True),
     sa.Column('page_start', sa.SmallInteger(), nullable=True),
     sa.Column('page_end', sa.SmallInteger(), nullable=True),
+    sa.Column('bill_type_confidence', sa.Float(precision=2), nullable=True),
     sa.Column('status', sa.Enum('CLASSIFYING', 'AWAITING_CONFIRMATION', 'CONFIRMED', 'PARSING', 'COMPLETE', 'FAILED', name='billstatusenum'), nullable=False),
     sa.Column('error_message', sa.TEXT(), nullable=True),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('now()'), nullable=False),

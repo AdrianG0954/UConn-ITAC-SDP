@@ -175,7 +175,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST"},
                 files=[
                     (
                         "files",
@@ -203,7 +203,7 @@ class TestCreateJobEndpointHTTP:
 
                 response = client.post(
                     "/jobs",
-                    data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                    data={"name": "test_name", "company_code": "TEST"},
                     files=[
                         ("files", ("file1.pdf", BytesIO(beefy_mock_content), "application/pdf"))
                     ],
@@ -225,7 +225,7 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST"},
                 files=[
                     ("files", ("", BytesIO(mock_pdf_content), "application/pdf"))
                 ],
@@ -247,7 +247,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST"},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/json"))
                 ],
@@ -269,7 +269,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST"},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("File1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
@@ -292,7 +292,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST"},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf"))
@@ -313,7 +313,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024, "user_id": str(user_id)},
+                data={"name": "test_name", "company_code": "TEST", "user_id": str(user_id)},
                 files=[
                     ("files", ("file1.pdf", BytesIO(mock_pdf_content), "application/pdf")),
                     ("files", ("file2.pdf", BytesIO(mock_pdf_content), "application/pdf")),
@@ -338,7 +338,7 @@ class TestCreateJobEndpointHTTP:
 
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024, "user_id": str(user_id)},
+                data={"name": "test_name", "company_code": "TEST", "user_id": str(user_id)},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
                 headers={"Idempotency-Key": str(uuid4())},
             )
@@ -363,13 +363,27 @@ class TestCreateJobEndpointHTTP:
             
             response = client.post(
                 "/jobs",
-                data={"name": "test_name", "company_code": "TEST", "year": 2024},
+                data={"name": "test_name", "company_code": "TEST"},
                 files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
                 headers={"Idempotency-Key": str(uuid4())},
             )
 
             assert response.status_code == 500
             assert "detail" in response.json()
+
+    def test_returns_409_when_duplicate_company_code(self, client, redis_client, mock_pdf_content):
+        with patch('backend.services.job_service.JobService.create_job_service', new_callable=AsyncMock) as mock_service:
+            mock_service.side_effect = ValueError(
+                "A job with this company code already exists for your account."
+            )
+            response = client.post(
+                "/jobs",
+                data={"name": "test_name", "company_code": "DUP"},
+                files={"files": ("test.pdf", BytesIO(mock_pdf_content), "application/pdf")},
+                headers={"Idempotency-Key": str(uuid4())},
+            )
+            assert response.status_code == 409
+            assert "company code" in response.json()["detail"].lower()
 
 class TestRetryClassificationEndpointHTTP:
     def test_returns_200(self, client, job_id):
@@ -436,9 +450,10 @@ class TestRetryClassificationEndpointHTTP:
             assert response.status_code == 200
             mock_retry.assert_called_once()
             args = mock_retry.call_args.args
-            assert len(args[0]) == 1
-            assert args[0][0] == image_id
+            # Signature: retry_classification(self, user, job_id, req)
             assert args[1] == job_id
+            assert len(args[2]) == 1
+            assert args[2][0] == image_id
 
     def test_returns_200_with_response_shape(self, client, job_id, image_id):
         """Useful when mock returns non-empty data: ensures serialization matches RetryJobResponse."""
@@ -697,7 +712,6 @@ class TestGetJobs:
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
             mock_getJobs.return_value = [GetJobsResponse(job_id=job_id,
                                                          name = "Test",
-                                                         year=2026,
                                                          company_code="CMP",
                                                          status=JobStatusEnum.CLASSIFYING,
                                                          created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
@@ -706,7 +720,6 @@ class TestGetJobs:
                                         
                                         GetJobsResponse(job_id=job_id,
                                                          name = "Test",
-                                                         year=2026,
                                                          company_code="CMP2",
                                                          status=JobStatusEnum.CLASSIFYING,
                                                          created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
@@ -743,7 +756,6 @@ class TestGetJobs:
                 GetJobsResponse(
                     job_id=job_id,
                     name = "Test",
-                    year=2026,
                     company_code="CMP",
                     status=JobStatusEnum.COMPLETE,
                     created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
@@ -771,7 +783,6 @@ class TestGetJobs:
             mock_getJobs.return_value =[
                 GetJobsResponse(job_id=job_id,
                                 name = "Test",
-                                year=2026,
                                 company_code="CMP",
                                 status=JobStatusEnum.CLASSIFYING,
                                 created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
@@ -779,7 +790,6 @@ class TestGetJobs:
                 ),
                 GetJobsResponse(job_id=job_id,
                                 name = "Test",
-                                year=2027,
                                 company_code="CMP2",
                                 status=JobStatusEnum.CLASSIFYING,
                                 created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
@@ -787,14 +797,14 @@ class TestGetJobs:
                 )
             ]
 
-            response = client.get(f"/jobs/?sort_by=year&sort_direction=ASC")
+            response = client.get(f"/jobs/?sort_by=name&sort_direction=ASC")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
                 ANY,
                 GetJobsQueryParams(
                     filter_status=None,
-                    sort_by=GetJobsSortByOptions.year,
+                    sort_by=GetJobsSortByOptions.job_name,
                     sort_direction=SortDirection.ASC
                 )
             )
@@ -807,7 +817,6 @@ class TestGetJobs:
             mock_getJobs.return_value = [
                 GetJobsResponse(job_id=job_id,
                                 name = "Test",
-                                year=2026,
                                 company_code="CMP",
                                 status=JobStatusEnum.CLASSIFYING,
                                 created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
@@ -815,7 +824,6 @@ class TestGetJobs:
                 ),
                 GetJobsResponse(job_id=job_id,
                                 name = "Test",
-                                year=2027,
                                 company_code="CMP2",
                                 status=JobStatusEnum.CLASSIFYING,
                                 created_at=datetime.fromisoformat("2026-02-14T01:42:54.804605+00:00"),
@@ -823,14 +831,14 @@ class TestGetJobs:
                 )
             ]
 
-            response = client.get(f"/jobs?filter_status=complete&sort_by=year&sort_direction=ASC")
+            response = client.get(f"/jobs?filter_status=complete&sort_by=name&sort_direction=ASC")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
                 ANY,
                 GetJobsQueryParams(
                     filter_status=JobStatusEnum.COMPLETE,
-                    sort_by=GetJobsSortByOptions.year,
+                    sort_by=GetJobsSortByOptions.job_name,
                     sort_direction=SortDirection.ASC
                 )
             )
@@ -857,7 +865,7 @@ class TestGetJobs:
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
 
-            response = client.get(f"/jobs?sort_by=year&sort_direction=notreal")
+            response = client.get(f"/jobs?sort_by=name&sort_direction=notreal")
             assert response.status_code==422
 
     def test_get_jobs_w_no_sort_by_and_sort_direction_combo(self, client):
@@ -865,7 +873,7 @@ class TestGetJobs:
 
         with patch('backend.endpoints.core_logic.JobService.retrieve_jobs_service', new_callable=AsyncMock) as mock_getJobs:
 
-            response = client.get(f"/jobs?sort_by=year")
+            response = client.get(f"/jobs?sort_by=name")
             assert response.status_code==422
 
 class TestGetAllBills:
@@ -903,11 +911,37 @@ class TestGetBill:
         "Tests /bill/{bill_id} endpoint with valid bill_id"
 
         with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
-            mock_get_bill.return_value = GetBillResponse(page_start=0, page_end=2, error_message="",
-                                                          parsed_bill={}, status=BillStatusEnum.COMPLETE, bill_type=UtilityType.ELECTRICITY)
+            mock_get_bill.return_value = GetBillResponse(
+                page_start=0,
+                page_end=2,
+                error_message="",
+                parsed_bill={},
+                status=BillStatusEnum.COMPLETE,
+                bill_type=UtilityType.ELECTRICITY,
+                bill_type_confidence=0.95,
+            )
 
             response = client.get(f"/bill/{bill_id}")
             assert response.status_code==200
+            body = response.json()
+            assert body.get("bill_type_confidence") == 0.95
+
+    def test_get_bill_omits_confidence_when_not_set(self, client, bill_id):
+        """User-added / incomplete rows: nullable DB columns; GET uses response_model_exclude_none."""
+        with patch('backend.endpoints.core_logic.BillService.retrieve_bill_service', new_callable=AsyncMock) as mock_get_bill:
+            mock_get_bill.return_value = GetBillResponse(
+                page_start=None,
+                page_end=None,
+                error_message="",
+                parsed_bill={},
+                status=BillStatusEnum.AWAITING_CONFIRMATION,
+                bill_type=None,
+                bill_type_confidence=None,
+            )
+            response = client.get(f"/bill/{bill_id}")
+            assert response.status_code == 200
+            body = response.json()
+            assert "bill_type_confidence" not in body
 
     def test_get_bill_bill_id_failure(self, client, bill_id):
         "Tests /bill/{bill_id} endpoint with invalid bill_id"
@@ -985,6 +1019,92 @@ class TestDeleteBill():
             response = client.delete(f"/bill/{wrong_bill_id}")
             assert response.status_code==500
 
+class TestUpdateBill:
+    def test_update_bill_success(self, client, job_id):
+        """Test successful update of a bill"""
+        bill_id = str(uuid4())
+        request_data = {
+            "bill_type_enum": "electricity",
+            "bill_split": [0, 5],
+            "parsed_bill": {"total_charges": 100.50}
+        }
+        
+        with patch('backend.endpoints.core_logic.BillService.update_bill_service', new_callable=AsyncMock) as mock_update:
+            mock_update.return_value = None
+            
+            response = client.patch(f"/jobs/{job_id}/bills/{bill_id}", json=request_data)
+            
+            assert response.status_code == 204
+            mock_update.assert_called_once()
+
+    def test_update_bill_with_type_confidence(self, client, job_id):
+        """PATCH may set classification confidence together with type."""
+        bill_id = str(uuid4())
+        request_data = {
+            "bill_type_enum": "gas",
+            "bill_type_confidence": 0.82,
+        }
+        with patch('backend.endpoints.core_logic.BillService.update_bill_service', new_callable=AsyncMock) as mock_update:
+            mock_update.return_value = None
+            response = client.patch(f"/jobs/{job_id}/bills/{bill_id}", json=request_data)
+            assert response.status_code == 204
+            mock_update.assert_called_once()
+
+    def test_update_bill_partial_update(self, client, job_id):
+        """Test update with only some fields"""
+        bill_id = str(uuid4())
+        request_data = {
+            "bill_type_enum": "water"
+        }
+        
+        with patch('backend.endpoints.core_logic.BillService.update_bill_service', new_callable=AsyncMock) as mock_update:
+            mock_update.return_value = None
+            
+            response = client.patch(f"/jobs/{job_id}/bills/{bill_id}", json=request_data)
+            
+            assert response.status_code == 204
+            mock_update.assert_called_once()
+
+    def test_update_bill_not_found(self, client, job_id):
+        """Test update returns 404 when bill not found"""
+        bill_id = str(uuid4())
+        request_data = {"bill_type_enum": "electricity"}
+        
+        with patch('backend.endpoints.core_logic.BillService.update_bill_service', new_callable=AsyncMock) as mock_update:
+            mock_update.side_effect = ValueError("Bill not found")
+            
+            response = client.patch(f"/jobs/{job_id}/bills/{bill_id}", json=request_data)
+            
+            assert response.status_code == 404
+            assert "detail" in response.json()
+
+    def test_update_bill_server_error(self, client, job_id):
+        """Test update returns 500 on server error"""
+        bill_id = str(uuid4())
+        request_data = {"bill_type_enum": "electricity"}
+        
+        with patch('backend.endpoints.core_logic.BillService.update_bill_service', new_callable=AsyncMock) as mock_update:
+            mock_update.side_effect = Exception("Database error")
+            
+            response = client.patch(f"/jobs/{job_id}/bills/{bill_id}", json=request_data)
+            
+            assert response.status_code == 500
+            assert "detail" in response.json()
+
+    def test_update_bill_invalid_schema(self, client, job_id):
+        """Test update with invalid schema"""
+        bill_id = str(uuid4())
+        invalid_requests = [
+            {"bill_type_enum": "invalid_type"},  # Invalid enum value
+            {"bill_split": [0, 5, 10]},  # Invalid tuple length
+            {"bill_type_confidence": 1.5},  # Above 1.0
+            {"bill_type_confidence": -0.1},  # Below 0.0
+        ]
+        
+        for invalid_data in invalid_requests:
+            response = client.patch(f"/jobs/{job_id}/bills/{bill_id}", json=invalid_data)
+            assert response.status_code == 422
+
 class TestGetImage:
     def test_get_image_sucess(self, client, image_id, mock_pdf_content):
         "Tests /image/{image_id} endpoint with valid image_id"
@@ -1018,61 +1138,6 @@ class TestGetImage:
             response = client.get(f"/image/{wrong_image_id}")
             
             assert response.status_code==500
-
-class TestConfirmBillsEndpointHTTP:
-    """Test /jobs/{job_id}/bills/confirm-classification endpoint - PATCH method"""
-    
-    def test_returns_204(self, client, job_id):
-        """Test successful confirmation of multiple bills"""
-        request_data = [
-            {"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"},
-            {"bill_id": str(uuid4()), "pages": [3, 5], "bill_type": "water"}
-        ]
-        
-        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
-            mock_confirm.return_value = {"status": "confirmed"}
-            
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-classification", json=request_data)
-            
-            assert response.status_code == 204
-            mock_confirm.assert_called_once()
-    
-    def test_returns_404_when_bill_not_found(self, client, job_id):
-        """Test returns 404 for ValueError (bill not found)"""
-        request_data = [{"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"}]
-        
-        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
-            mock_confirm.side_effect = ValueError("Bill not found")
-            
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-classification", json=request_data)
-            
-            assert response.status_code == 404
-            assert "detail" in response.json()
-    
-    def test_returns_500_with_detail(self, client, job_id):
-        """Test returns 500 on service error"""
-        request_data = [{"bill_id": str(uuid4()), "pages": [0, 2], "bill_type": "electricity"}]
-        
-        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
-            mock_confirm.side_effect = Exception("Database error")
-            
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-classification", json=request_data)
-            
-            assert response.status_code == 500
-            assert "detail" in response.json()
-    
-    def test_rejects_invalid_schema(self, client, job_id):
-        """Test validation errors return 422 for various invalid inputs"""
-        invalid_requests = [
-            [{"bill_id": "not-a-uuid", "pages": [0, 2], "bill_type": "electricity"}],  # Invalid UUID
-            [{"bill_id": str(uuid4()), "pages": [0, 2]}],  # Missing bill_type
-            [{"bill_id": str(uuid4()), "pages": "0-2", "bill_type": "electricity"}],  # Invalid pages format
-        ]
-        
-        for invalid_data in invalid_requests:
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-classification", json=invalid_data)
-            assert response.status_code == 422
-            assert "detail" in response.json()
 
 class TestAddUser:
     def test_create_user_success(self, client):
@@ -1525,45 +1590,3 @@ class TestGetUser:
             resp = client.get(f'/user/me')
             
             assert resp.status_code == 500
-
-class TestConfirmParsedBillsEndpointHTTP:
-    """Test /jobs/{job_id}/bills/confirm-parse endpoint - PATCH method"""
-
-    def test_returns_204(self, client, job_id):
-        """Test successful confirmation of parsed bills"""
-        request_data = [
-            {"bill_id": str(uuid4()), "parsed_bill": {"total_charges": 100.50}},
-            {"bill_id": str(uuid4()), "parsed_bill": {"total_charges": 200.75}}
-        ]
-        
-        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
-            mock_confirm.return_value = {"status": "confirmed"}
-            
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-parse", json=request_data)
-
-            assert response.status_code == 204
-            mock_confirm.assert_called_once()
-    
-    def test_returns_404_when_bill_not_found(self, client, job_id):
-        """Test returns 404 for ValueError (bill not found)"""
-        request_data = [{"bill_id": str(uuid4()), "parsed_bill": {"total_charges": 100.50}}]
-        
-        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
-            mock_confirm.side_effect = ValueError("Bill not found")
-            
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-parse", json=request_data)
-            
-            assert response.status_code == 404
-            assert "detail" in response.json()
-    
-    def test_returns_500_with_detail(self, client, job_id):
-        """Test returns 500 on service error"""
-        request_data = [{"bill_id": str(uuid4()), "parsed_bill": {"total_charges": 100.50}}]
-        
-        with patch('backend.services.bill_service.BillService.confirm_bills_service', new_callable=AsyncMock) as mock_confirm:
-            mock_confirm.side_effect = Exception("Database error")
-            
-            response = client.patch(f"/jobs/{job_id}/bills/confirm-parse", json=request_data)
-            
-            assert response.status_code == 500
-            assert "detail" in response.json()

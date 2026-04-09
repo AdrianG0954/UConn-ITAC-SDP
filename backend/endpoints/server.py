@@ -24,7 +24,6 @@ CLASSIFY_IDEMPOTENCY_REDIS_PREFIX = "classify:idempotency:"
 
 # Create-job lock while work runs (crash orphans expire); cached success replay TTL.
 IDEMPOTENCY_LOCK_TTL_SEC = 60 * 60 * 24
-IDEMPOTENCY_RESULT_TTL_SEC = 60 * 20
 
 redis_client = None
 security = HTTPBearer()

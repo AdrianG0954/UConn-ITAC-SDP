@@ -1,29 +1,35 @@
 "use client";
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+/**
+ * Classification human-verify modal: job payload in local state, PDF/bill sidebar, iframe preview,
+ * per-bill type + page split editing, confirm/retry/delete flows, then “Parse” when all bills confirmed.
+ */
+
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { CloseIcon } from "@/svg_icons";
-import {
-  ExclamationTriangleIcon,
-  PlusIcon,
-  TrashIcon,
-} from "@heroicons/react/24/solid";
-import PDFListItem from "../pdfListItem";
-import PDFListItemWithPages from "../pdfListItemWithPages";
+import { ExclamationTriangleIcon, TrashIcon } from "@heroicons/react/24/solid";
 import HumanVerifyModalPortal from "../humanVerifyModalPortal";
+import LeftVerifySidebar from "../LeftVerifySidebar";
 import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
+import ConfirmActionModal from "../ConfirmActionModal";
+import ParseAdditionalContextSection, {
+  withOptionalAdditionalContext,
+} from "../ParseAdditionalContextSection";
 import {
-  CONFIRM_BTN,
   FORM_SCROLL,
   LOAD_BLOCK,
   OVERLAY,
   PANEL,
-  PARSE_BTN,
+  LEFT_COLUMN,
   PDF_COLUMN,
   SHELL,
-  SIDE_COLUMN,
-  STRIP_BILLS,
-  STRIP_PDFS,
-  TITLE_BILLS,
+  RIGHT_COLUMN,
   TITLE_PDFS,
   VERIFY_HEADER,
   VERIFY_TITLE,
@@ -31,6 +37,7 @@ import {
 import ClassificationEditForm from "./classificationEditForm";
 import {
   billRecordFromApiGet,
+  classificationConfidenceBadgeClass,
   cloneJobPayloadWithClassificationDefaults,
   everyClassificationBillConfirmed,
   hasAnyClassificationFailure,
@@ -45,9 +52,12 @@ import { buildParseIdempotencyKey } from "@/data/idempotencyKeys";
 
 const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
 
-/** Soft red wash for the fill; border/text stay calm. */
+const SIDEBAR_ADD_BILL_ROW = 0;
+
 const CLASSIFICATION_ERROR_CALLOUT =
   "rounded-md border border-red-500/35 bg-red-500/18 px-3 py-2 text-sm leading-relaxed text-text_color shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]";
+
+// --- Small pure helpers (page bounds, PDF “complete” check) ---
 
 function clampPage(value, maxPage) {
   if (!Number.isFinite(value)) return 1;
@@ -68,8 +78,12 @@ function buildDefaultAddBillForm(pdfEntry) {
 
 function isClassificationPdfComplete(pdfEntry) {
   const bills = Object.values(pdfEntry?.info || {});
-  return bills.length > 0 && bills.every((bill) => bill?.status === "confirmed");
+  return (
+    bills.length > 0 && bills.every((bill) => bill?.status === "confirmed")
+  );
 }
+
+// --- Add-bill modal (type + page range); opened from sidebar “Add bill” row ---
 
 function AddBillModal({
   form,
@@ -104,7 +118,7 @@ function AddBillModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+    <div className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-2xl bg-foreground p-6 text-text_color shadow-lg">
         <div className="mb-6">
           <h3 className="text-xl font-semibold">Add bill</h3>
@@ -180,10 +194,11 @@ function AddBillModal({
               type="button"
               disabled={disabled}
               onClick={onSubmit}
-              className={`rounded-md px-4 py-2 text-sm ${disabled
-                ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
-                : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                }`}
+              className={`rounded-md px-4 py-2 text-sm ${
+                disabled
+                  ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
+                  : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+              }`}
             >
               {disabled ? "Adding..." : "Add bill"}
             </button>
@@ -194,11 +209,8 @@ function AddBillModal({
   );
 }
 
-/**
- * Post-classification human verification: edit bill types / page ranges, confirm per bill, then parse.
- * `jsonData` is source of truth; each bill has `status` (`awaiting_confirmation` | `confirmed`).
- * Parse runs only when every bill is `confirmed`.
- */
+// --- Main component: three-column shell, local JSON state, API patch/parse/retry ---
+
 export default function ClassificationHumanVerify({
   data,
   setPopUpView,
@@ -208,6 +220,9 @@ export default function ClassificationHumanVerify({
   const [jsonData, setJsonData] = useState(data);
   const [pdfIndex, setPdfIndex] = useState(0);
   const [billIndex, setBillIndex] = useState(null);
+  const [pdfsOpen, setPdfsOpen] = useState(true);
+  const [billsOpen, setBillsOpen] = useState(true);
+  const [contextOpen, setContextOpen] = useState(true);
   const [isAddingBill, setIsAddingBill] = useState(false);
   const [addBillForm, setAddBillForm] = useState({
     billType: "ELECTRICITY",
@@ -219,13 +234,13 @@ export default function ClassificationHumanVerify({
   const [retryPending, setRetryPending] = useState(false);
   const [retryJobErrorMessage, setRetryJobErrorMessage] = useState(null);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [confirmPromptOpen, setConfirmPromptOpen] = useState(false);
 
   const { userEmail } = useContext(GlobalDataContext);
 
   const jsonDataRef = useRef(jsonData);
   jsonDataRef.current = jsonData;
 
-  /** Sync server `data` into state; drop prior blob URLs when the job payload changes. */
   useLayoutEffect(() => {
     setJsonData((prev) => {
       revokeBlobUrlsInHumanVerifyPayload(prev);
@@ -233,10 +248,6 @@ export default function ClassificationHumanVerify({
     });
   }, [data]);
 
-  /**
-   * Load each image PDF sequentially (GET /image/:id + page count). Effect cleanup revokes
-   * in-flight blob URLs; unmount effect revokes all URLs still in state.
-   */
   useEffect(() => {
     let cancelled = false;
     const urlsCreatedHere = [];
@@ -282,11 +293,13 @@ export default function ClassificationHumanVerify({
     };
   }, []);
 
-  useEffect(() => {
+  function handlePdfIndexChange(nextIndex) {
+    setPdfIndex(nextIndex);
+    if (nextIndex === pdfIndex) return;
     setBillIndex(null);
     setIsAddingBill(false);
     setDeleteTarget(null);
-  }, [pdfIndex]);
+  }
 
   async function parseJob(jobId) {
     try {
@@ -294,7 +307,12 @@ export default function ClassificationHumanVerify({
       const billsRes = await api.get(`/jobs/${jobId}/bills`);
       const parseBody = Object.entries(billsRes.data)
         .filter(([, bill_ids]) => bill_ids.length > 0)
-        .map(([image_id, bill_ids]) => ({ image_id, bill_ids }));
+        .map(([image_id, bill_ids]) =>
+          withOptionalAdditionalContext(jobId, image_id, {
+            image_id,
+            bill_ids,
+          }),
+        );
       const parsed = await api.post(`/jobs/${jobId}/parse`, parseBody, {
         "Idempotency-Key": buildParseIdempotencyKey(jobId, userEmail),
       });
@@ -375,6 +393,7 @@ export default function ClassificationHumanVerify({
         bill_type: {
           ...copy.data[pdfName].info[billName].bill_type,
           name: newName,
+          confidence: null,
         },
       };
       return copy;
@@ -406,14 +425,6 @@ export default function ClassificationHumanVerify({
     setAddBillForm(buildDefaultAddBillForm(pdfEntries[pdfKey]));
     setBillIndex(null);
     setIsAddingBill(true);
-  }
-
-  function billToConfirmPayload(billId, bill) {
-    return {
-      bill_id: billId,
-      pages: bill.pages || [0, 0],
-      bill_type: bill.bill_type?.name?.toLowerCase() ?? "unknown",
-    };
   }
 
   async function addBill(jobId, imageId) {
@@ -510,9 +521,10 @@ export default function ClassificationHumanVerify({
 
   async function confirmCurrentBill(jobId, pdfKey, billId, bill) {
     try {
-      const body = [billToConfirmPayload(billId, bill)];
-      await api.patch(`/jobs/${jobId}/bills/confirm-classification`, body, {
-        headers: { "Content-Type": "application/json" },
+      await api.patch(`/jobs/${jobId}/bills/${billId}`, {
+        bill_status: "confirmed",
+        bill_split: bill.pages || [0, 0],
+        bill_type_enum: bill.bill_type?.name?.toLowerCase() ?? "unknown",
       });
       setJsonData((prev) => {
         const copy = { ...prev, data: { ...prev.data } };
@@ -531,11 +543,22 @@ export default function ClassificationHumanVerify({
     }
   }
 
+  async function updateCurrentBill(jobId, billId, bill) {
+    try {
+      await api.patch(`/jobs/${jobId}/bills/${billId}`, {
+        bill_split: bill.pages || [0, 0],
+        bill_type_enum: bill.bill_type?.name?.toLowerCase() ?? "unknown",
+      });
+      alert("Bill updated.");
+    } catch (error) {
+      console.error("Failed to update bill:", error);
+      alert("Failed to update bill, check console for details.");
+    }
+  }
+
   const pdfEntries = jsonData.data || {};
   const pdfKeys = Object.keys(pdfEntries);
-  const currentPdf = pdfKeys[pdfIndex]
-    ? jsonData.data[pdfKeys[pdfIndex]]
-    : {};
+  const currentPdf = pdfKeys[pdfIndex] ? jsonData.data[pdfKeys[pdfIndex]] : {};
   const billEntries = Object.entries(currentPdf.info || {});
   const currentBill = billIndex != null ? billEntries[billIndex] : null;
 
@@ -553,24 +576,149 @@ export default function ClassificationHumanVerify({
     currentBill && !selectedBillConfirmed && !isAddingBill,
   );
 
-  const failedClassificationImageIds = Object.entries(
-    jsonData.data || {},
-  )
+  const failedClassificationImageIds = Object.entries(jsonData.data || {})
     .filter(([, entry]) => entry?.error === true)
     .map(([id]) => id);
 
   const currentPdfHasClassificationError = currentPdf?.error === true;
-  /**
-   * Only present when coming straight from create-job or retry response.
-   * We intentionally don't synthesize a message after resume.
-   */
   const currentClassificationErrorText =
     String(currentPdf?.error_message || "").trim() || null;
 
+  // Layout: left sidebar (PDFs/bills + Parse) | PDF iframe | right (form + Update/Confirm). Overlays below.
   return (
     <HumanVerifyModalPortal>
       <div className={OVERLAY}>
         <div className={SHELL}>
+          <aside className={LEFT_COLUMN}>
+            <section
+              className={`${PANEL} flex min-h-0 flex-1 flex-col overflow-hidden`}
+            >
+              <h2 className={`${TITLE_PDFS} mb-3`}>PDFs & Bills</h2>
+              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                {retryJobErrorMessage ? (
+                  <p
+                    className={`mb-3 ${CLASSIFICATION_ERROR_CALLOUT}`}
+                    role="alert"
+                  >
+                    {retryJobErrorMessage}
+                  </p>
+                ) : null}
+                <LeftVerifySidebar
+                  pdfsOpen={pdfsOpen}
+                  setPdfsOpen={setPdfsOpen}
+                  billsOpen={billsOpen}
+                  setBillsOpen={setBillsOpen}
+                  pdfRows={pdfKeys.map((pdfId, index) => ({
+                    key: pdfId,
+                    name: jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
+                    complete: isClassificationPdfComplete(jsonData.data[pdfId]),
+                    failed: jsonData.data[pdfId]?.error === true,
+                  }))}
+                  selectedPdfIndex={pdfIndex}
+                  onSelectPdfIndex={(idx) => handlePdfIndexChange(idx)}
+                  billsRows={[
+                    {
+                      key: "add-bill",
+                      label: "Add Bill",
+                      isAddRow: true,
+                    },
+                    ...Object.entries(
+                      Object.values(jsonData.data || {})[pdfIndex]?.info || {},
+                    ).map(([billId, billData], index) => {
+                      const c = billData?.bill_type?.confidence;
+                      const showConf =
+                        typeof c === "number" &&
+                        Number.isFinite(c) &&
+                        c >= 0 &&
+                        c <= 1;
+                      return {
+                        key: billId,
+                        label: (
+                          <>
+                            Bill {index + 1}
+                            {showConf ? (
+                              <span
+                                className={`ml-1.5 inline align-middle text-[11px] ${classificationConfidenceBadgeClass(c)}`}
+                              >
+                                {Math.round(c * 100)}%
+                              </span>
+                            ) : null}
+                          </>
+                        ),
+                        confirmed: billData?.status === "confirmed",
+                        failed: false,
+                        billId,
+                        pdfKey: pdfKeys[pdfIndex],
+                        billIndex: index,
+                      };
+                    }),
+                  ]}
+                  selectedBillIndex={billIndex == null ? null : billIndex + 1}
+                  onSelectBillIndex={(idx) => {
+                    if (idx === SIDEBAR_ADD_BILL_ROW) {
+                      openAddBillForm();
+                      return;
+                    }
+                    setIsAddingBill(false);
+                    setBillIndex(idx - 1);
+                  }}
+                  onAddBill={() => openAddBillForm()}
+                  onDeleteBill={(bill) => {
+                    if (!bill?.pdfKey || !bill?.billId) return;
+                    setDeleteTarget({
+                      pdfKey: bill.pdfKey,
+                      billId: bill.billId,
+                      billIndex: bill.billIndex,
+                    });
+                  }}
+                  deleteBillDisabled={billActionPending || retryPending}
+                  hasPdfFailures={failedClassificationImageIds.length > 0}
+                  hasBillFailures={
+                    currentPdfHasClassificationError &&
+                    Boolean(pdfKeys[pdfIndex])
+                  }
+                  onRetryAllFailedPdfs={() =>
+                    runClassificationRetry(failedClassificationImageIds)
+                  }
+                  onRetryAllFailedBills={
+                    currentPdfHasClassificationError && pdfKeys[pdfIndex]
+                      ? () => runClassificationRetry([pdfKeys[pdfIndex]])
+                      : null
+                  }
+                  retryPending={retryPending}
+                  additionalSection={
+                    pdfKeys[pdfIndex] ? (
+                      <ParseAdditionalContextSection
+                        key={`${jsonData.job_id}:${pdfKeys[pdfIndex]}`}
+                        jobId={jsonData.job_id}
+                        imageId={pdfKeys[pdfIndex]}
+                        enabled={parseReady}
+                        open={contextOpen}
+                        setOpen={setContextOpen}
+                      />
+                    ) : null
+                  }
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (parseReady) parseJob(jsonData.job_id);
+                }}
+                disabled={!parseReady}
+                className={[
+                  "mt-3 w-full rounded-xl px-6 py-3 text-sm font-bold shadow-lg",
+                  parseReady
+                    ? "cursor-pointer bg-background text-black hover:opacity-90"
+                    : "cursor-not-allowed bg-background/50 text-black/50",
+                ].join(" ")}
+              >
+                Parse
+              </button>
+            </section>
+          </aside>
+
           <section className={`${PDF_COLUMN} ${PANEL}`}>
             {pdfIframeSrc ? (
               <iframe
@@ -584,27 +732,13 @@ export default function ClassificationHumanVerify({
             )}
           </section>
 
-          <aside className={SIDE_COLUMN}>
-            <section className={`shrink-0 ${PANEL}`}>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className={`${TITLE_PDFS} mb-0`}>PDFs</h2>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
-                  {failedClassificationImageIds.length > 0 ? (
-                    <button
-                      type="button"
-                      disabled={retryPending}
-                      onClick={() =>
-                        runClassificationRetry(failedClassificationImageIds)
-                      }
-                      className={`${CONFIRM_BTN} px-4 py-1.5 text-sm ${
-                        retryPending
-                          ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
-                          : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                      }`}
-                    >
-                      {retryPending ? "Retrying..." : "Retry All Failed"}
-                    </button>
-                  ) : null}
+          <aside className={RIGHT_COLUMN}>
+            <section
+              className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL}`}
+            >
+              <div className={VERIFY_HEADER}>
+                <h2 className={VERIFY_TITLE}>Human verification</h2>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     aria-label="Close"
@@ -615,10 +749,11 @@ export default function ClassificationHumanVerify({
                     }
                     disabled={retryPending}
                     onClick={requestClose}
-                    className={`shrink-0 rounded-full p-1.5 sm:p-2 ${retryPending
+                    className={`shrink-0 rounded-full p-1.5 sm:p-2 ${
+                      retryPending
                         ? "cursor-not-allowed opacity-40"
                         : "hover:bg-white/10"
-                      }`}
+                    }`}
                   >
                     <CloseIcon
                       color="#FFFFFF"
@@ -626,120 +761,6 @@ export default function ClassificationHumanVerify({
                     />
                   </button>
                 </div>
-              </div>
-              {retryJobErrorMessage ? (
-                <p
-                  className={`mb-2 ${CLASSIFICATION_ERROR_CALLOUT}`}
-                  role="alert"
-                >
-                  {retryJobErrorMessage}
-                </p>
-              ) : null}
-              <div className={STRIP_PDFS}>
-                {pdfKeys.map((pdfId, index) => (
-                  <div key={pdfId} className="shrink-0">
-                    <PDFListItem
-                      item={{
-                        name:
-                          jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
-                      }}
-                      index={index}
-                      pdfindex={pdfIndex}
-                      setPDFindex={setPdfIndex}
-                      isComplete={isClassificationPdfComplete(jsonData.data[pdfId])}
-                      hasError={jsonData.data[pdfId]?.error === true}
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className={`shrink-0 ${PANEL}`}>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <h2 className={`${TITLE_BILLS} mb-0`}>Bills</h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  {currentPdfHasClassificationError && pdfKeys[pdfIndex] ? (
-                    <button
-                      type="button"
-                      disabled={retryPending}
-                      onClick={() =>
-                        runClassificationRetry([pdfKeys[pdfIndex]])
-                      }
-                      className={`${CONFIRM_BTN} px-4 py-1.5 text-sm ${
-                        retryPending
-                          ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
-                          : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                      }`}
-                    >
-                      {retryPending ? "Retrying..." : "Retry"}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    aria-label="Add bill"
-                    disabled={retryPending}
-                    onClick={openAddBillForm}
-                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-darker_foregrund text-text_color hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <PlusIcon className="h-5 w-5" />
-                  </button>
-                </div>
-              </div>
-              <div className={STRIP_BILLS}>
-                {Object.entries(
-                  Object.values(jsonData.data || {})[pdfIndex]?.info || {},
-                ).map(([billName, billData], index) => {
-                  const pdfName = pdfKeys[pdfIndex];
-                  return (
-                    <div key={billName} className="shrink-0">
-                      <PDFListItemWithPages
-                        item={{
-                          name: billName,
-                          data: billData,
-                          PDFName: pdfName,
-                        }}
-                        index={index}
-                        subPDFindex={billIndex}
-                        setSubPDFindex={(i) => {
-                          setIsAddingBill(false);
-                          setBillIndex(i);
-                        }}
-                        onDelete={() =>
-                          setDeleteTarget({
-                            pdfKey: pdfName,
-                            billId: billName,
-                            billIndex: index,
-                          })
-                        }
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL}`}>
-              <div className={VERIFY_HEADER}>
-                <h2 className={VERIFY_TITLE}>Human verification</h2>
-                <button
-                  type="button"
-                  disabled={!canConfirmSelectedBill}
-                  onClick={() => {
-                    if (!canConfirmSelectedBill || !currentBill) return;
-                    confirmCurrentBill(
-                      jsonData.job_id,
-                      pdfKeys[pdfIndex],
-                      currentBill[0],
-                      currentBill[1],
-                    );
-                  }}
-                  className={`${CONFIRM_BTN} ${canConfirmSelectedBill
-                    ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                    : "cursor-not-allowed opacity-50"
-                    }`}
-                >
-                  {selectedBillConfirmed ? "Bill confirmed" : "Confirm bill"}
-                </button>
               </div>
 
               <div className={FORM_SCROLL}>
@@ -770,34 +791,70 @@ export default function ClassificationHumanVerify({
                   </p>
                 )}
               </div>
+
+              <div className="mt-3 flex shrink-0 flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    !currentBill ||
+                    selectedBillConfirmed ||
+                    retryPending ||
+                    billActionPending ||
+                    isAddingBill
+                  }
+                  onClick={() => {
+                    if (!currentBill || selectedBillConfirmed) return;
+                    updateCurrentBill(
+                      jsonData.job_id,
+                      currentBill[0],
+                      currentBill[1],
+                    );
+                  }}
+                  className={[
+                    "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                    currentBill &&
+                    !selectedBillConfirmed &&
+                    !retryPending &&
+                    !billActionPending &&
+                    !isAddingBill
+                      ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                      : "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50",
+                  ].join(" ")}
+                >
+                  Update
+                </button>
+                <button
+                  type="button"
+                  disabled={!canConfirmSelectedBill}
+                  onClick={() => {
+                    if (!canConfirmSelectedBill || !currentBill) return;
+                    setConfirmPromptOpen(true);
+                  }}
+                  className={[
+                    "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                    canConfirmSelectedBill
+                      ? "cursor-pointer bg-background text-black hover:opacity-90"
+                      : "cursor-not-allowed bg-background/50 text-black/50",
+                  ].join(" ")}
+                >
+                  {selectedBillConfirmed ? "Confirmed" : "Confirm"}
+                </button>
+              </div>
             </section>
           </aside>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (parseReady) parseJob(jsonData.job_id);
-            }}
-            disabled={!parseReady}
-            className={`${PARSE_BTN} ${parseReady
-              ? "cursor-pointer bg-background text-black hover:opacity-90"
-              : "cursor-not-allowed bg-background/50 text-black/50"
-              }`}
-          >
-            Parse
-          </button>
         </div>
 
+        {/* Stacked overlays (higher z than shell): delete bill, add-bill form, confirm/discard */}
         {deleteTarget && (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+          <div className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-sm rounded-xl bg-white p-6 text-black shadow-lg">
               <div className="mb-4 flex items-center gap-3">
                 <TrashIcon className="h-8 w-8 text-red-600" />
                 <h3 className="text-lg font-semibold">Delete bill?</h3>
               </div>
               <p className="mb-6 text-sm">
-                This bill will be removed from the job and will need to be recreated if deleted by
-                mistake.
+                This bill will be removed from the job and will need to be
+                recreated if deleted by mistake.
               </p>
               <div className="flex items-center justify-between gap-3">
                 <button
@@ -811,10 +868,11 @@ export default function ClassificationHumanVerify({
                 <button
                   type="button"
                   disabled={billActionPending}
-                  className={`rounded-md px-4 py-2 text-white ${billActionPending
-                    ? "cursor-not-allowed bg-red-400"
-                    : "cursor-pointer bg-red-600 hover:bg-red-700"
-                    }`}
+                  className={`rounded-md px-4 py-2 text-white ${
+                    billActionPending
+                      ? "cursor-not-allowed bg-red-400"
+                      : "cursor-pointer bg-red-600 hover:bg-red-700"
+                  }`}
                   onClick={() =>
                     deleteBill(
                       deleteTarget.pdfKey,
@@ -845,16 +903,17 @@ export default function ClassificationHumanVerify({
         )}
 
         {exitConfirmOpen && (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+          <div className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-md rounded-xl bg-white p-6 text-black shadow-lg">
               <div className="mb-4 flex items-center gap-3">
                 <ExclamationTriangleIcon className="h-8 w-8 text-amber-600" />
                 <h3 className="text-lg font-semibold">Errors present</h3>
               </div>
               <p className="mb-6 text-sm">
-                There are still classification failures. If a detailed error message is visible
-                for a PDF, leaving now will discard that message. You can still open this job
-                again later and retry failed PDFs as needed.
+                There are still classification failures. If a detailed error
+                message is visible for a PDF, leaving now will discard that
+                message. You can still open this job again later and retry
+                failed PDFs as needed.
               </p>
               <div className="flex items-center justify-end gap-3">
                 <button
@@ -867,10 +926,11 @@ export default function ClassificationHumanVerify({
                 <button
                   type="button"
                   disabled={retryPending}
-                  className={`rounded-md px-4 py-2 text-sm text-white ${retryPending
+                  className={`rounded-md px-4 py-2 text-sm text-white ${
+                    retryPending
                       ? "cursor-not-allowed bg-zinc-500 opacity-60"
                       : "cursor-pointer bg-zinc-800 hover:bg-zinc-900"
-                    }`}
+                  }`}
                   onClick={() => {
                     if (retryPending) return;
                     setExitConfirmOpen(false);
@@ -883,6 +943,22 @@ export default function ClassificationHumanVerify({
             </div>
           </div>
         )}
+
+        <ConfirmActionModal
+          open={confirmPromptOpen}
+          busy={billActionPending || retryPending}
+          onCancel={() => setConfirmPromptOpen(false)}
+          onConfirm={() => {
+            if (!canConfirmSelectedBill || !currentBill) return;
+            setConfirmPromptOpen(false);
+            confirmCurrentBill(
+              jsonData.job_id,
+              pdfKeys[pdfIndex],
+              currentBill[0],
+              currentBill[1],
+            );
+          }}
+        />
       </div>
     </HumanVerifyModalPortal>
   );

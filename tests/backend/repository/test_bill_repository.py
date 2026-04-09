@@ -1,7 +1,7 @@
 """
 Async integration tests for backend/repository/bills_repository.py
 Uses shared db_session from tests.backend.conftest.
-Run with: pytest tests/backend/repository/test_bill_repository.py -v
+Run with: pytest tests/backend/repository/test_bill_repository.py
 """
 
 from uuid import uuid4
@@ -13,7 +13,8 @@ from backend.db_models.bills import BillStatusEnum
 from backend.models.bill_keywords import UtilityType
 from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_repository import ImageObjectsRepository
-from tests.backend.conftest import NON_EXISTING_ID, TEST_JOB, TEST_USER
+from backend.repository.job_repository import JobRepository
+from tests.backend.conftest import TEST_JOB, TEST_USER, NON_EXISTING_ID
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -38,13 +39,14 @@ class TestBillsRepositoryCreate:
         image_id = create_image_object
 
         bill_id = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
         )
         assert bill_id is not None
 
-        bill = await repo.get_bill(bill_id)
+        bill = await repo.get_bill(TEST_USER, bill_id)
         assert bill is not None
         assert bill.id == bill_id
         assert bill.job_id == TEST_JOB
@@ -57,6 +59,7 @@ class TestBillsRepositoryCreate:
 
         with pytest.raises(Exception):
             await repo.create_bill(
+                user_id=TEST_USER,
                 job_id=NON_EXISTING_ID,
                 image_id=NON_EXISTING_ID,
                 status=BillStatusEnum.CLASSIFYING,
@@ -71,33 +74,39 @@ class TestBillsRepositoryGet:
         image_id = create_image_object
 
         bill_id1 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.COMPLETE,
         )
         bill_id2 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.COMPLETE,
         )
 
-        bills = await repo.get_bills(job_id=TEST_JOB, bill_ids=[bill_id1, bill_id2])
+        bills = await repo.get_bills(
+            user_id=TEST_USER, job_id=TEST_JOB, bill_ids=[bill_id1, bill_id2]
+        )
         assert len(bills) == 2
         assert all(bill.job_id == TEST_JOB for bill in bills)
         assert all(bill.image_id == image_id for bill in bills)
         assert all(bill.status == BillStatusEnum.COMPLETE for bill in bills)
 
-        bill = await repo.get_bill(bill_id1)
+        bill = await repo.get_bill(TEST_USER, bill_id1)
         assert bill is not None
         assert bill.id == bill_id1
         assert bill.job_id == TEST_JOB
         assert bill.image_id == image_id
         assert bill.status == BillStatusEnum.COMPLETE
 
-        assert await repo.get_bill(NON_EXISTING_ID) is None
+        assert await repo.get_bill(TEST_USER, NON_EXISTING_ID) is None
 
         with pytest.raises(ValueError):
-            await repo.get_bills(job_id=TEST_JOB, bill_ids=[bill_id1, NON_EXISTING_ID])
+            await repo.get_bills(
+                user_id=TEST_USER, job_id=TEST_JOB, bill_ids=[bill_id1, NON_EXISTING_ID]
+            )
 
 
 @pytest.mark.asyncio
@@ -107,6 +116,7 @@ class TestBillsRepositoryUpdate:
         image_id = create_image_object
 
         bill_id = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
@@ -114,11 +124,13 @@ class TestBillsRepositoryUpdate:
         await db_session.flush()
 
         res = await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
             bill_id=bill_id,
-            status=BillStatusEnum.COMPLETE,
+            update_data={"status": BillStatusEnum.COMPLETE},
         )
         assert res is not None
-        bill = await repo.get_bill(bill_id)
+        bill = await repo.get_bill(TEST_USER, bill_id)
         assert bill is not None
         assert bill.status == BillStatusEnum.COMPLETE
 
@@ -127,10 +139,80 @@ class TestBillsRepositoryUpdate:
         _ = create_image_object
 
         res = await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
             bill_id=NON_EXISTING_ID,
-            status=BillStatusEnum.COMPLETE,
+            update_data={"status": BillStatusEnum.COMPLETE},
         )
         assert res is None
+
+    async def test_update_multiple_fields(self, db_session, create_image_object):
+        """Test updating multiple fields at once"""
+        repo = BillsRepository(db_session)
+        image_id = create_image_object
+
+        bill_id = await repo.create_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            image_id=image_id,
+            status=BillStatusEnum.CLASSIFYING,
+        )
+        await db_session.flush()
+
+        parsed_data = {"total_charges": 150.75, "account_number": "12345"}
+        res = await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id,
+            update_data={
+                "status": BillStatusEnum.CONFIRMED,
+                "bill_type_enum": UtilityType.WATER,
+                "page_start": 1,
+                "page_end": 3,
+                "parsed_bill": parsed_data
+            },
+        )
+        assert res is not None
+        
+        bill = await repo.get_bill(TEST_USER, bill_id)
+        assert bill is not None
+        assert bill.status == BillStatusEnum.CONFIRMED
+        assert bill.bill_type_enum == UtilityType.WATER
+        assert bill.page_start == 1
+        assert bill.page_end == 3
+        assert bill.parsed_bill == parsed_data
+
+    async def test_update_partial_fields(self, db_session, create_image_object):
+        """Test updating only some fields leaves others unchanged"""
+        repo = BillsRepository(db_session)
+        image_id = create_image_object
+
+        bill_id = await repo.create_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            image_id=image_id,
+            status=BillStatusEnum.CLASSIFYING,
+            bill_type_enum=UtilityType.ELECTRICITY,
+            page_start=0,
+            page_end=5,
+        )
+        await db_session.flush()
+
+        # Update only status
+        res = await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id,
+            update_data={"status": BillStatusEnum.COMPLETE},
+        )
+        assert res is not None
+        
+        bill = await repo.get_bill(TEST_USER, bill_id)
+        assert bill is not None
+        assert bill.status == BillStatusEnum.COMPLETE
+        assert bill.bill_type_enum == UtilityType.ELECTRICITY  # Unchanged
+        assert bill.page_start == 0  # Unchanged
+        assert bill.page_end == 5  # Unchanged
 
 
 @pytest.mark.asyncio
@@ -140,6 +222,7 @@ class TestBillsRepositoryGetOrdering:
         image_id = create_image_object
 
         bill_id3 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
@@ -147,6 +230,7 @@ class TestBillsRepositoryGetOrdering:
             page_end=10,
         )
         bill_id1 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
@@ -155,6 +239,7 @@ class TestBillsRepositoryGetOrdering:
 
         )
         bill_id2 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
@@ -163,7 +248,11 @@ class TestBillsRepositoryGetOrdering:
         )
         await db_session.flush()
 
-        bills = await repo.get_bills(job_id=TEST_JOB, bill_ids=[bill_id3, bill_id1, bill_id2])
+        bills = await repo.get_bills(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_ids=[bill_id3, bill_id1, bill_id2],
+        )
         assert len(bills) == 3
         assert bills[0].id == bill_id1
         assert bills[0].page_start == 0
@@ -178,58 +267,80 @@ class TestBillsRepositoryGetOrdering:
 
 @pytest.mark.asyncio
 class TestBillsRepositoryConfirm:
-    async def test_confirm_classification_idempotent(self, db_session, create_image_object):
+    async def test_confirm_classification(self, db_session, create_image_object):
         repo = BillsRepository(db_session)
         image_id = create_image_object
 
-        bill_id1 = await repo.create_bill(
+        bill_id = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
             page_start=0,
             page_end=1,
         )
-        bill_id2 = await repo.create_bill(
+        await db_session.flush()
+
+        update_data = {
+            "page_start": 0,
+            "page_end": 1,
+            "bill_type_enum": UtilityType.ELECTRICITY,
+            "status": BillStatusEnum.CONFIRMED,
+        }
+        await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id,
+            update_data=update_data,
+        )
+
+        bill = await repo.get_bill(TEST_USER, bill_id)
+        assert bill is not None
+        assert bill.status == BillStatusEnum.CONFIRMED
+        assert bill.bill_type_enum == UtilityType.ELECTRICITY
+
+    async def test_confirm_classification_idempotent(self, db_session, create_image_object):
+        repo = BillsRepository(db_session)
+        image_id = create_image_object
+
+        bill_id = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
-            page_start=1,
-            page_end=2,
+            page_start=0,
+            page_end=1,
         )
         await db_session.flush()
 
-        confirmations = [
-            {
-                "bill_id": bill_id1,
-                "page_start": 0,
-                "page_end": 1,
-                "bill_type_enum": UtilityType.ELECTRICITY,
-                "status": BillStatusEnum.CONFIRMED,
-            },
-            {
-                "bill_id": bill_id2,
-                "page_start": 1,
-                "page_end": 2,
-                "bill_type_enum": UtilityType.WATER,
-                "status": BillStatusEnum.CONFIRMED,
-            },
-        ]
-        await repo.confirm_bills(job_id=TEST_JOB, confirmations=confirmations)
+        update_data = {
+            "page_start": 0,
+            "page_end": 1,
+            "bill_type_enum": UtilityType.ELECTRICITY,
+            "status": BillStatusEnum.CONFIRMED,
+        }
+        await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id,
+            update_data=update_data,
+        )
 
-        for bid in (bill_id1, bill_id2):
-            bill = await repo.get_bill(bid)
-            assert bill is not None
-            assert bill.status == BillStatusEnum.CONFIRMED
+        bill = await repo.get_bill(TEST_USER, bill_id)
+        assert bill is not None
+        assert bill.status == BillStatusEnum.CONFIRMED
 
-        await repo.confirm_bills(job_id=TEST_JOB, confirmations=confirmations)
+        # Confirm again - should be idempotent
+        await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id,
+            update_data=update_data,
+        )
 
-        bill1_again = await repo.get_bill(bill_id1)
-        assert bill1_again is not None
-        assert bill1_again.status == BillStatusEnum.CONFIRMED
-
-        bill2_again = await repo.get_bill(bill_id2)
-        assert bill2_again is not None
-        assert bill2_again.status == BillStatusEnum.CONFIRMED
+        bill_again = await repo.get_bill(TEST_USER, bill_id)
+        assert bill_again is not None
+        assert bill_again.status == BillStatusEnum.CONFIRMED
 
 
 @pytest.mark.asyncio
@@ -239,12 +350,14 @@ class TestBillsRepositoryConfirmParsed:
         image_id = create_image_object
 
         bill_id1 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.AWAITING_CONFIRMATION,
             bill_type_enum=UtilityType.ELECTRICITY,
         )
         bill_id2 = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.AWAITING_CONFIRMATION,
@@ -255,18 +368,28 @@ class TestBillsRepositoryConfirmParsed:
         parsed_data_1 = {"total_charges": 100.50, "account_number": "12345"}
         parsed_data_2 = {"total_charges": 200.75, "account_number": "67890"}
 
-        confirmations = [
-            {"bill_id": bill_id1, "parsed_bill": parsed_data_1, "status": BillStatusEnum.CONFIRMED},
-            {"bill_id": bill_id2, "parsed_bill": parsed_data_2, "status": BillStatusEnum.CONFIRMED},
-        ]
-        await repo.confirm_bills(job_id=TEST_JOB, confirmations=confirmations)
+        # Update first bill
+        await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id1,
+            update_data={"parsed_bill": parsed_data_1, "status": BillStatusEnum.CONFIRMED},
+        )
 
-        bill1 = await repo.get_bill(bill_id1)
+        # Update second bill
+        await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=TEST_JOB,
+            bill_id=bill_id2,
+            update_data={"parsed_bill": parsed_data_2, "status": BillStatusEnum.CONFIRMED},
+        )
+
+        bill1 = await repo.get_bill(TEST_USER, bill_id1)
         assert bill1 is not None
         assert bill1.status == BillStatusEnum.CONFIRMED
         assert bill1.parsed_bill == parsed_data_1
 
-        bill2 = await repo.get_bill(bill_id2)
+        bill2 = await repo.get_bill(TEST_USER, bill_id2)
         assert bill2 is not None
         assert bill2.status == BillStatusEnum.CONFIRMED
         assert bill2.parsed_bill == parsed_data_2
@@ -274,23 +397,30 @@ class TestBillsRepositoryConfirmParsed:
 
 @pytest.mark.asyncio
 class TestBillsRepositoryCrossJob:
-    async def test_confirm_with_wrong_job_id_does_not_update(self, db_session, create_image_object):
+    async def test_update_with_wrong_job_id_does_not_update(self, db_session, create_image_object):
         repo = BillsRepository(db_session)
         image_id = create_image_object
         different_job_id = uuid4()
 
         bill_id = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
         )
         await db_session.flush()
 
-        confirmations = [{"bill_id": bill_id, "status": BillStatusEnum.CONFIRMED}]
-        await repo.confirm_bills(job_id=different_job_id, confirmations=confirmations)
+        # Try to update with wrong job_id - should return None and not update
+        result = await repo.update_bill(
+            user_id=TEST_USER,
+            job_id=different_job_id,
+            bill_id=bill_id,
+            update_data={"status": BillStatusEnum.CONFIRMED},
+        )
+        assert result is None
         await db_session.flush()
 
-        bill = await repo.get_bill(bill_id)
+        bill = await repo.get_bill(TEST_USER, bill_id)
         assert bill is not None
         assert bill.status == BillStatusEnum.CLASSIFYING
 
@@ -302,19 +432,20 @@ class TestBillsRepositoryDelete:
         image_id = create_image_object
 
         bill_id = await repo.create_bill(
+            user_id=TEST_USER,
             job_id=TEST_JOB,
             image_id=image_id,
             status=BillStatusEnum.CLASSIFYING,
         )
         await db_session.flush()
 
-        assert await repo.get_bill(bill_id) is not None
+        assert await repo.get_bill(TEST_USER, bill_id) is not None
 
-        await repo.delete_bill(bill_id)
+        await repo.delete_bill(TEST_USER, bill_id)
 
-        assert await repo.get_bill(bill_id) is None
+        assert await repo.get_bill(TEST_USER, bill_id) is None
 
     async def test_delete_missing_bill_does_not_raise(self, db_session):
         repo = BillsRepository(db_session)
 
-        await repo.delete_bill(NON_EXISTING_ID)
+        await repo.delete_bill(TEST_USER, NON_EXISTING_ID)

@@ -34,9 +34,10 @@ class TestParseServiceOpenAI:
             # Should raise ValueError when OpenAI refuses
             with pytest.raises(ValueError, match="Content policy violation"):
                 await parse_service.parse_bill(
-                    "inappropriate content", 
-                    ElectricityBill, 
-                    ELECTRIC_LLM_TEMPLATE
+                    "inappropriate content",
+                    None,
+                    ElectricityBill,
+                    ELECTRIC_LLM_TEMPLATE,
                 )
     
     @pytest.mark.asyncio
@@ -61,8 +62,9 @@ class TestParseServiceOpenAI:
             
             result = await parse_service.parse_bill(
                 "valid bill text",
+                None,
                 ElectricityBill,
-                ELECTRIC_LLM_TEMPLATE
+                ELECTRIC_LLM_TEMPLATE,
             )
             
             assert result == {"billing_period_start_date": "2024-01-01"}

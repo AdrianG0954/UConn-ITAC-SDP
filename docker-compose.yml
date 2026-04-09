@@ -17,7 +17,7 @@ services:
 
   createbuckets:
     image: minio/mc
-    restart: unless-stopped
+    restart: on-failure
     env_file:
       - .env
     entrypoint: >

@@ -4,7 +4,8 @@ import { useContext, useEffect, useState } from "react";
 import { GlobalDataContext } from "@/data/globalData";
 
 export default function AdminViewHome() {
-  const { isAdmin, baseURL, defaultHeaders, setMainContentPage } = useContext(GlobalDataContext);
+  const { isAdmin, baseURL, defaultHeaders, setMainContentPage } =
+    useContext(GlobalDataContext);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -26,8 +27,7 @@ export default function AdminViewHome() {
   useEffect(() => {
     // Admin boolean is set in globalData.js, and upon that, the Admin panel will be hidden
     // from them, but just in case, we we check isAdmin and return
-    if (!isAdmin)
-      return
+    if (!isAdmin) return;
 
     let isMounted = true;
 
@@ -51,9 +51,12 @@ export default function AdminViewHome() {
           query.append("sort_direction", fetchParams.sort_direction);
         }
 
-        const response = await fetch(`${baseURL}/admin/users${query.toString() ? `?${query.toString()}` : ""}`, {
-          headers: defaultHeaders,
-        });
+        const response = await fetch(
+          `${baseURL}/admin/users${query.toString() ? `?${query.toString()}` : ""}`,
+          {
+            headers: defaultHeaders,
+          },
+        );
 
         if (!response.ok) {
           if (await handleUnauthorized(response)) {
@@ -148,14 +151,15 @@ export default function AdminViewHome() {
       : "rounded-xl";
 
   const headerSelectClass = (active) =>
-    `rounded-lg border px-2 py-2 text-xs font-medium ${active
-      ? "border-slate-500 bg-slate-100 text-slate-900"
-      : "border-black/15 bg-white text-black"
+    `rounded-lg border px-2 py-2 text-xs font-medium ${
+      active
+        ? "border-slate-500 bg-slate-100 text-slate-900"
+        : "border-black/15 bg-white text-black"
     }`;
 
   const updateUserRow = (userId, updates) => {
     setUsers((prev) =>
-      prev.map((user) => (user.id === userId ? { ...user, ...updates } : user))
+      prev.map((user) => (user.id === userId ? { ...user, ...updates } : user)),
     );
   };
 
@@ -169,12 +173,14 @@ export default function AdminViewHome() {
     }
 
     const text = await response.text();
-    window.dispatchEvent(new CustomEvent("auth-expired", {
-      detail: {
-        status: response.status,
-        message: text,
-      },
-    }));
+    window.dispatchEvent(
+      new CustomEvent("auth-expired", {
+        detail: {
+          status: response.status,
+          message: text,
+        },
+      }),
+    );
     return true;
   };
 
@@ -223,10 +229,13 @@ export default function AdminViewHome() {
     setActionError("");
 
     try {
-      const response = await fetch(`${baseURL}/admin/user/${userToPromote.id}/role`, {
-        method: "PATCH",
-        headers: defaultHeaders,
-      });
+      const response = await fetch(
+        `${baseURL}/admin/user/${userToPromote.id}/role`,
+        {
+          method: "PATCH",
+          headers: defaultHeaders,
+        },
+      );
 
       if (!response.ok) {
         if (await handleUnauthorized(response)) {
@@ -303,10 +312,13 @@ export default function AdminViewHome() {
     setActionError("");
 
     try {
-      const response = await fetch(`${baseURL}/admin/user/${userToResetPassword.id}/reset_password`, {
-        method: "POST",
-        headers: defaultHeaders,
-      });
+      const response = await fetch(
+        `${baseURL}/admin/user/${userToResetPassword.id}/reset_password`,
+        {
+          method: "POST",
+          headers: defaultHeaders,
+        },
+      );
 
       if (!response.ok) {
         if (await handleUnauthorized(response)) {
@@ -386,7 +398,9 @@ export default function AdminViewHome() {
       {userToResetPassword ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
           <div className="w-full max-w-md rounded-2xl border-2 border-darker_foregrund bg-white p-6 shadow-xl">
-            <h2 className="text-xl font-semibold">Generate Temporary Password?</h2>
+            <h2 className="text-xl font-semibold">
+              Generate Temporary Password?
+            </h2>
             <p className="mt-3 text-sm text-black/70">
               Generate a temporary password for{" "}
               <span className="font-semibold text-black">
@@ -397,7 +411,9 @@ export default function AdminViewHome() {
 
             {temporaryPassword ? (
               <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4">
-                <p className="text-sm font-medium text-green-800">Temporary password</p>
+                <p className="text-sm font-medium text-green-800">
+                  Temporary password
+                </p>
                 <p className="mt-2 break-all font-mono text-sm text-green-900">
                   {temporaryPassword}
                 </p>
@@ -421,7 +437,9 @@ export default function AdminViewHome() {
                   disabled={activeAction === "reset_password"}
                   className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {activeAction === "reset_password" ? "Generating..." : "Generate Password"}
+                  {activeAction === "reset_password"
+                    ? "Generating..."
+                    : "Generate Password"}
                 </button>
               ) : null}
             </div>
@@ -463,7 +481,9 @@ export default function AdminViewHome() {
 
       <div className="mb-6">
         <h1 className="text-3xl font-semibold">Admin View</h1>
-        <p className="text-sm text-black/70">User accounts requiring admin attention.</p>
+        <p className="text-sm text-black/70">
+          User accounts requiring admin attention.
+        </p>
       </div>
 
       {actionError ? (
@@ -504,7 +524,9 @@ export default function AdminViewHome() {
                 className={`flex w-full items-center justify-start gap-2 px-3 py-2 text-left transition-colors hover:text-slate-700 ${headerCellClass(fetchParams.sort_by === "first_name")}`}
               >
                 <span>First Name</span>
-                <span className="text-sm text-black/50">{getSortLabel("first_name")}</span>
+                <span className="text-sm text-black/50">
+                  {getSortLabel("first_name")}
+                </span>
               </button>
             </div>
             <div className="min-w-0">
@@ -514,15 +536,21 @@ export default function AdminViewHome() {
                 className={`flex w-full items-center justify-start gap-2 px-3 py-2 text-left transition-colors hover:text-slate-700 ${headerCellClass(fetchParams.sort_by === "last_name")}`}
               >
                 <span>Last Name</span>
-                <span className="text-sm text-black/50">{getSortLabel("last_name")}</span>
+                <span className="text-sm text-black/50">
+                  {getSortLabel("last_name")}
+                </span>
               </button>
             </div>
             <div className="min-w-0">
-              <label className={`flex w-full flex-col gap-2 px-3 py-2 text-sm font-semibold ${headerCellClass(fetchParams.is_active !== "")}`}>
+              <label
+                className={`flex w-full flex-col gap-2 px-3 py-2 text-sm font-semibold ${headerCellClass(fetchParams.is_active !== "")}`}
+              >
                 <span>Status</span>
                 <select
                   value={fetchParams.is_active}
-                  onChange={(e) => updateFetchParam("is_active", e.target.value)}
+                  onChange={(e) =>
+                    updateFetchParam("is_active", e.target.value)
+                  }
                   className={headerSelectClass(fetchParams.is_active !== "")}
                 >
                   <option value="">All</option>
@@ -532,7 +560,9 @@ export default function AdminViewHome() {
               </label>
             </div>
             <div className="min-w-0">
-              <label className={`flex w-full flex-col gap-2 px-3 py-2 text-sm font-semibold ${headerCellClass(fetchParams.role !== "")}`}>
+              <label
+                className={`flex w-full flex-col gap-2 px-3 py-2 text-sm font-semibold ${headerCellClass(fetchParams.role !== "")}`}
+              >
                 <span>Role</span>
                 <select
                   value={fetchParams.role}
@@ -546,12 +576,18 @@ export default function AdminViewHome() {
               </label>
             </div>
             <div className="min-w-0">
-              <label className={`flex w-full flex-col gap-2 px-3 py-2 text-sm font-semibold ${headerCellClass(fetchParams.reset_password !== "")}`}>
+              <label
+                className={`flex w-full flex-col gap-2 px-3 py-2 text-sm font-semibold ${headerCellClass(fetchParams.reset_password !== "")}`}
+              >
                 <span>Password Reset Request</span>
                 <select
                   value={fetchParams.reset_password}
-                  onChange={(e) => updateFetchParam("reset_password", e.target.value)}
-                  className={headerSelectClass(fetchParams.reset_password !== "")}
+                  onChange={(e) =>
+                    updateFetchParam("reset_password", e.target.value)
+                  }
+                  className={headerSelectClass(
+                    fetchParams.reset_password !== "",
+                  )}
                 >
                   <option value="">All</option>
                   <option value="true">Requested</option>
@@ -575,17 +611,23 @@ export default function AdminViewHome() {
                 <div>{user.first_name}</div>
                 <div>{user.last_name}</div>
                 <div>
-                  <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium ${statusBadgeClass(user.is_active)}`}>
+                  <span
+                    className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium ${statusBadgeClass(user.is_active)}`}
+                  >
                     {user.is_active ? "Verified" : "Pending"}
                   </span>
                 </div>
                 <div>
-                  <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium uppercase ${roleBadgeClass(user.role)}`}>
+                  <span
+                    className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium uppercase ${roleBadgeClass(user.role)}`}
+                  >
                     {user.role}
                   </span>
                 </div>
                 <div>
-                  <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium ${resetRequestBadgeClass(user.reset_password)}`}>
+                  <span
+                    className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium ${resetRequestBadgeClass(user.reset_password)}`}
+                  >
                     {user.reset_password ? "Requested" : "Not Requested"}
                   </span>
                 </div>
@@ -596,7 +638,9 @@ export default function AdminViewHome() {
                       disabled={activeUserId === user.id}
                       className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white cursor-pointer transition-colors hover:bg-blue-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {activeUserId === user.id && activeAction === "verify" ? "Verifying..." : "Verify"}
+                      {activeUserId === user.id && activeAction === "verify"
+                        ? "Verifying..."
+                        : "Verify"}
                     </button>
                   ) : null}
 
@@ -606,7 +650,9 @@ export default function AdminViewHome() {
                       disabled={activeUserId === user.id}
                       className="rounded-lg border border-slate-400 px-3 py-2 text-sm font-medium text-slate-800 cursor-pointer transition-colors hover:bg-slate-100 hover:border-slate-600 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {activeUserId === user.id && activeAction === "role" ? "Updating..." : "Make Admin"}
+                      {activeUserId === user.id && activeAction === "role"
+                        ? "Updating..."
+                        : "Make Admin"}
                     </button>
                   ) : null}
 
@@ -619,7 +665,10 @@ export default function AdminViewHome() {
                       disabled={activeUserId === user.id}
                       className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white cursor-pointer transition-colors hover:bg-emerald-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {activeUserId === user.id && activeAction === "reset_password" ? "Generating..." : "Generate Temp Password"}
+                      {activeUserId === user.id &&
+                      activeAction === "reset_password"
+                        ? "Generating..."
+                        : "Generate Temp Password"}
                     </button>
                   ) : null}
 

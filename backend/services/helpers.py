@@ -4,7 +4,6 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.bill_keywords import UtilityType
-from backend.config import get_bucket_name
 from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
@@ -16,10 +15,12 @@ from backend.db_models.users import Users
 
 async def create_bill(
         db_session: AsyncSession,
+        user_id: UUID,
         job_id: UUID, 
         image_id: UUID, 
         status: BillStatusEnum,
         bill_type_enum: Optional[UtilityType] = None, 
+        bill_type_confidence: Optional[float] = None,
         page_start: Optional[int] = None, 
         page_end: Optional[int] = None,
         error_message: Optional[str] = None,
@@ -29,9 +30,11 @@ async def create_bill(
     Creates a new parsed bill entry with the given parameters.
     """
     bill_id = await BillsRepository(db_session).create_bill(
+        user_id=user_id,
         job_id=job_id,
         image_id=image_id,
         bill_type_enum=bill_type_enum,
+        bill_type_confidence=bill_type_confidence,
         page_start=page_start,
         page_end=page_end,
         status=status,
@@ -43,64 +46,70 @@ async def create_bill(
     
 async def update_bill(
         db_session: AsyncSession,
+        user_id: UUID,
+        job_id: UUID,
         bill_id: UUID,
-        status: BillStatusEnum,
-        job_id: Optional[UUID] = None,
+        status: Optional[BillStatusEnum] = None,
         bill_type_enum: Optional[UtilityType] = None,
+        bill_type_confidence: Optional[float] = None,
         page_start: Optional[int] = None,
         page_end: Optional[int] = None,
         error_message: Optional[str] = None,
         parsed_bill: Optional[dict] = None,
     ):
-    """Updates the bill entry."""
-    repo = BillsRepository(db_session)
-    try:
+    """Helper function that calls update bill in repo layer"""
+    if parsed_bill is not None:
+        parsed_bill = dict(sorted(parsed_bill.items()))
+
+    # Builds update dict based on provided parameters
+    update_data = {
+        k: v for k, v in locals().items()
+        if v is not None and k not in ('db_session', 'user_id', 'job_id', 'bill_id')
+    }
+    if not update_data:
+        return
+    try: 
+        repo = BillsRepository(db_session)
+        
         res = await repo.update_bill(
-            bill_id=bill_id,
-            status=status,
+            user_id=user_id,
             job_id=job_id,
-            bill_type_enum=bill_type_enum,
-            page_start=page_start,
-            page_end=page_end,
-            error_message=error_message,
-            parsed_bill=parsed_bill
+            bill_id=bill_id,
+            update_data=update_data
         )
-        # change to commit when we have as-we-go updates
-        await db_session.flush() # flush to raise any potential errors
+        await db_session.flush()
         if res is None:
             raise ValueError(f"bill_id {bill_id} not found")
     except Exception as e:
-        # TODO: Logging
         print(f"Failed to update bill {bill_id}: {str(e)}")
         raise
 
 async def update_job(
         db_session: AsyncSession, 
+        user_id: UUID,
         job_id: UUID, 
+        name: Optional[str] = None,
         status: Optional[JobStatusEnum] = None, 
-        year: Optional[int] = None, 
-        company_code: Optional[str] = None
     ) -> None:
     """
     Updates existing job using JobRepository.
     """
     try:
-        updated = await JobRepository(db_session).update_job(job_id=job_id, status=status, year=year, company_code=company_code)
+        updated = await JobRepository(db_session).update_job(user_id=user_id, job_id=job_id, name=name, status=status)
         if updated is None:
             raise ValueError(f"Failed to update job: {job_id}")
 
-        # change to commit when we have as-we-go updates
         await db_session.flush() # flush to raise any potential errors
     except Exception as e:
         # TODO: Logging
         print(f"Failed to update job {job_id}: {str(e)}")
         raise
 
-async def get_image_object(db_session: AsyncSession, image_id: UUID) -> ImageObjects:
+async def get_image_object(db_session: AsyncSession, user_id: UUID, image_id: UUID) -> ImageObjects:
     """
     Get an image object by its ID.
     """
-    res = await ImageObjectsRepository(db_session).get_image_object(image_id) 
+    res = await ImageObjectsRepository(db_session).get_image_object(user_id=user_id, image_id=image_id) 
     if not res:
         raise ValueError(f"Image object with ID {image_id} not found")
     return res

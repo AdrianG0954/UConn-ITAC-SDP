@@ -25,7 +25,7 @@ class TestImageObjectsRepositoryCreate:
         assert image_id is not None
         await db_session.flush()
 
-        image = await repo.get_image_object(image_id)
+        image = await repo.get_image_object(TEST_USER, image_id)
         assert image is not None
         assert image.id == image_id
         assert image.job_id == TEST_JOB
@@ -84,7 +84,7 @@ class TestImageObjectsRepositoryGetImage:
         )
         await db_session.flush()
 
-        image = await repo.get_image_object(image_id)
+        image = await repo.get_image_object(TEST_USER, image_id)
         assert image is not None
         assert image.id == image_id
         assert image.job_id == TEST_JOB
@@ -95,7 +95,7 @@ class TestImageObjectsRepositoryGetImage:
     async def test_returns_none_for_missing_id(self, db_session):
         repo = ImageObjectsRepository(db_session)
 
-        image = await repo.get_image_object(NON_EXISTING_ID)
+        image = await repo.get_image_object(TEST_USER, NON_EXISTING_ID)
         assert image is None
 
 
@@ -113,7 +113,7 @@ class TestImageObjectsRepositoryGetFromJob:
         )
         await db_session.flush()
 
-        images = await repo.get_images_from_job_id(TEST_JOB)
+        images = await repo.get_images_from_job_id(TEST_USER, TEST_JOB)
         assert len(images) == 1
         assert images[0].id == image_id
         assert images[0].job_id == TEST_JOB
@@ -124,5 +124,5 @@ class TestImageObjectsRepositoryGetFromJob:
     async def test_empty_list_for_unknown_job(self, db_session):
         repo = ImageObjectsRepository(db_session)
 
-        images = await repo.get_images_from_job_id(NON_EXISTING_ID)
+        images = await repo.get_images_from_job_id(TEST_USER, NON_EXISTING_ID)
         assert len(images) == 0

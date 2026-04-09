@@ -1,8 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { classificationConfidenceBadgeClass } from "../humanVerifyJobHelpers";
 
 const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
+
+function confidencePercentLabel(confidence) {
+  if (typeof confidence !== "number" || !Number.isFinite(confidence)) {
+    return null;
+  }
+  const clamped = Math.min(1, Math.max(0, confidence));
+  return `${Math.round(clamped * 100)}%`;
+}
 
 /**
  * Edits one bill’s utility type and inclusive page range (1-based in the UI, 0-based in API state).
@@ -48,6 +57,8 @@ export default function ClassificationEditForm({
     pushSplit(nextStart, clampedEnd);
   };
 
+  const confidenceLabel = confidencePercentLabel(data.bill_type?.confidence);
+
   return (
     <div className="flex w-full flex-col gap-6">
       <section>
@@ -69,15 +80,27 @@ export default function ClassificationEditForm({
             </option>
           ))}
         </select>
+        {confidenceLabel ? (
+          <p className="mt-2 text-sm text-text_color/80">
+            Classification confidence:{" "}
+            <span
+              className={`inline-block ${classificationConfidenceBadgeClass(data.bill_type?.confidence)}`}
+            >
+              {confidenceLabel}
+            </span>
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-text_color/60">
+            No classification score (manual bill or edited type).
+          </p>
+        )}
       </section>
 
       <section>
         <h3 className="mb-3 text-base font-medium uppercase tracking-wide text-text_color/70">
           Page range
         </h3>
-        <div
-          className="flex flex-wrap items-end gap-8 rounded-md border-b-2 border-zinc-400 pb-4"
-        >
+        <div className="flex flex-wrap items-end gap-8 rounded-md border-b-2 border-zinc-400 pb-4">
           <label className="flex flex-col gap-2 text-base text-text_color">
             <span>Start page</span>
             <input

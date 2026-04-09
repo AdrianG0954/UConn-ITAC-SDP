@@ -36,15 +36,17 @@ class ImageObjectsRepository:
 
         return image_id
 
-    async def get_image_object(self, image_id: UUID) -> Optional[ImageObjects]:
-        return await self.db_session.get(ImageObjects, image_id)
+    async def get_image_object(self, user_id: UUID, image_id: UUID) -> Optional[ImageObjects]:
+        stmt = select(ImageObjects).where(ImageObjects.id == image_id, ImageObjects.uploaded_by == user_id)
+        result = await self.db_session.execute(stmt)
+        return result.scalar_one_or_none()
 
-    async def get_images_from_job_id(self, job_id: UUID) -> List[ImageObjects]:
-        stmt = select(ImageObjects).where(ImageObjects.job_id == job_id)
+    async def get_images_from_job_id(self, user_id: UUID, job_id: UUID) -> List[ImageObjects]:
+        stmt = select(ImageObjects).where(ImageObjects.job_id == job_id, ImageObjects.uploaded_by == user_id)
         result = await self.db_session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_images(self, image_ids: List[UUID]) -> List[ImageObjects]:
-        stmt = select(ImageObjects).where(ImageObjects.id.in_(image_ids))
+    async def get_images(self, user_id: UUID, image_ids: List[UUID]) -> List[ImageObjects]:
+        stmt = select(ImageObjects).where(ImageObjects.id.in_(image_ids), ImageObjects.uploaded_by == user_id)
         result = await self.db_session.execute(stmt)
         return list(result.scalars().all())

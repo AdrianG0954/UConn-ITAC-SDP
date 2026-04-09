@@ -1,5 +1,8 @@
-// ApiClient.js
-
+/**
+ * Thin `fetch` wrapper for JSON APIs: resolves `baseUrl`, merges auth headers, parses JSON.
+ * On **401**, dispatches `auth-expired` on `window` so `GlobalDataProvider` can clear the session
+ * (`suppressAuthExpired` skips this for endpoints that should not trigger a global logout).
+ */
 export default class ApiClient {
   constructor({ baseUrl, defaultHeaders = {} }) {
     this.baseUrl = baseUrl;
@@ -21,7 +24,13 @@ export default class ApiClient {
   async request(
     method,
     path,
-    { body, headers = {}, queryParams = {}, responseType = "json", suppressAuthExpired = false } = {}
+    {
+      body,
+      headers = {},
+      queryParams = {},
+      responseType = "json",
+      suppressAuthExpired = false,
+    } = {},
   ) {
     const url = this.buildUrl(path, queryParams);
 
@@ -37,13 +46,19 @@ export default class ApiClient {
 
     if (!response.ok) {
       const text = await response.text();
-      if (response.status === 401 && !suppressAuthExpired && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("auth-expired", {
-          detail: {
-            status: response.status,
-            message: text,
-          },
-        }));
+      if (
+        response.status === 401 &&
+        !suppressAuthExpired &&
+        typeof window !== "undefined"
+      ) {
+        window.dispatchEvent(
+          new CustomEvent("auth-expired", {
+            detail: {
+              status: response.status,
+              message: text,
+            },
+          }),
+        );
       }
       throw new Error(`API Error ${response.status}: ${text}`);
     }

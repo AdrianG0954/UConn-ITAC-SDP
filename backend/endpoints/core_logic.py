@@ -10,7 +10,7 @@ import backend.endpoints.server as endpoint_server
 from backend.endpoints.server import (
     app, MAX_PDF_SIZE, MAX_UPLOAD_LIMIT,
     PARSE_IDEMPOTENCY_REDIS_PREFIX, request_db_session,
-    CLASSIFY_IDEMPOTENCY_REDIS_PREFIX, IDEMPOTENCY_LOCK_TTL_SEC, IDEMPOTENCY_RESULT_TTL_SEC,
+    CLASSIFY_IDEMPOTENCY_REDIS_PREFIX, IDEMPOTENCY_LOCK_TTL_SEC,
 )
 from backend.services.user_service import UserService, get_current_user, get_admin_user
 from backend.services.parse_service import ParseService
@@ -22,9 +22,11 @@ from backend.exceptions import  NotVerifiedError, DuplicateEmailError
 from backend.endpoints.schemas import (
     TokenResponse, CreateUserRequest, LoginRequest, GetUsersResponse, GetUsersQueryParams, GetUserResponse, 
     UpdateUserProfileRequest, UpdateUserPasswordRequest, ForgotPasswordRequest, ResetPasswordRequest, 
-    JobResponse, RetryJobResponse, ParseBillsRequest, ParseBillsResponse, ConfirmClassifiedBillRequest, 
-    ConfirmParsedBillRequest, FilterBillRequest, FilterBillResponse, GetJobsQueryParams, GetJobsResponse, 
-    GetBillsResponse, GetBillResponse, AddBillRequest)
+    JobResponse, RetryJobResponse, ParseBillsRequest, ParseBillsResponse, FilterBillRequest, 
+    FilterBillResponse, GetJobsQueryParams, GetJobsResponse, GetBillsResponse, GetBillResponse, 
+    AddBillRequest, UpdateBillRequest, UpdateJobRequest
+)
+
 
 @app.get("/health", status_code=200)
 async def health_check():
@@ -32,6 +34,7 @@ async def health_check():
     Simple Health check endpoint
     """
     return JSONResponse(content={"status": "ok"}, status_code=200)
+
 
 @app.post("/user", status_code=201)
 async def create_user(
@@ -51,6 +54,7 @@ async def create_user(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.get("/user/me", status_code=200)
 async def get_user(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -64,6 +68,7 @@ async def get_user(
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.post("/auth/login", status_code=200)
 async def login(
@@ -84,6 +89,7 @@ async def login(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.patch("/admin/user/{user_id}/verify", status_code=204, dependencies=[Depends(get_admin_user)])
 async def verify_user(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -99,6 +105,7 @@ async def verify_user(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     
+
 @app.patch("/admin/user/{user_id}/role", status_code=204, dependencies=[Depends(get_admin_user)])
 async def update_user_role(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -116,6 +123,7 @@ async def update_user_role(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     
+
 @app.delete("/admin/user/{user_id}", status_code=204, dependencies=[Depends(get_admin_user)])
 async def delete_user(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -128,6 +136,7 @@ async def delete_user(
         await UserService(session).delete_user_service(user_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.post("/admin/user/{user_id}/reset_password", status_code=200, dependencies=[Depends(get_admin_user)])
 async def create_temp_password(
@@ -147,6 +156,7 @@ async def create_temp_password(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.get("/admin/users", status_code=200)
 async def get_users(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -162,6 +172,7 @@ async def get_users(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.patch("/user/forgot_password", status_code=204)
 async def forgot_password(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -174,6 +185,7 @@ async def forgot_password(
         await UserService(session).forgot_password_service(req)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.patch("/user/reset_password", status_code=204)
 async def reset_password(
@@ -191,6 +203,7 @@ async def reset_password(
     except Exception as e:
         raise HTTPException(status_code=500, detail = str(e))
     
+
 @app.patch("/user/me", status_code=204)
 async def update_user_information(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -209,6 +222,7 @@ async def update_user_information(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f'{str(e)}')
 
+
 @app.patch("/user/me/password", status_code=204)
 async def update_user_password(
     session: Annotated[AsyncSession, Depends(request_db_session)],
@@ -225,7 +239,8 @@ async def update_user_password(
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=f'{str(ve)}')
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f'{str(e)}')   
+        raise HTTPException(status_code=500, detail=f'{str(e)}')
+
 
 @app.post("/jobs", status_code=207, response_model=JobResponse, response_model_exclude_none=True)
 async def create_job(
@@ -233,16 +248,14 @@ async def create_job(
     files: list[UploadFile], 
     name: Annotated[str, Form()], 
     company_code: Annotated[str, Form()], 
-    year: Annotated[int, Form()],
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     user=Depends(get_current_user)
 ) -> JobResponse:
     """
     Create a job from uploaded PDFs and return per-PDF classification splits/types.
 
-    Idempotency-Key: concurrent duplicates get 409 while work is in flight. After success, the
-    same key replays the cached JobResponse until that cache entry expires. Same key
-    with a different payload is not detected (client must use a fresh key per logical upload).
+    Idempotency-Key: concurrent duplicates get 409 while work is in flight.
+    After completion we delete the key so it is not replayed later.
     """
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
@@ -297,23 +310,40 @@ async def create_job(
         raise HTTPException(status_code=409, detail="A create-job request with this Idempotency-Key is already in progress.")
 
     try:
-        res = await JobService(session).create_job_service(file_metadata, name, year, company_code, user)
-        if not res.error:
-            await endpoint_server.redis_client.set(
-                redis_key,
-                res.model_dump_json(),
-                ex=IDEMPOTENCY_RESULT_TTL_SEC,
-            )
+        res = await JobService(session).create_job_service(file_metadata, name, company_code, user)
         return res
+    except ValueError as ve:
+        raise HTTPException(status_code=409, detail=str(ve))
     except Exception as e:
-        await endpoint_server.redis_client.delete(redis_key)
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        await endpoint_server.redis_client.delete(redis_key)
+
+
+@app.patch("/jobs/{job_id}", status_code=204)
+async def update_job(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    req: UpdateJobRequest,
+    user=Depends(get_current_user),
+) -> None:
+    """
+    Update a job's metadata.
+    """
+    try:
+        await JobService(session).update_job_service(user, job_id, req)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.post("/jobs/{job_id}/classification/retry", status_code=200, response_model=RetryJobResponse, response_model_exclude_none=True)
 async def retry_classification(
     session: Annotated[AsyncSession, Depends(request_db_session)],
     job_id: UUID,
-    req: List[UUID]
+    req: List[UUID],
+    user=Depends(get_current_user)
 ) -> RetryJobResponse:
     """
     Retry the classification of the bills for a specific job.
@@ -324,13 +354,14 @@ async def retry_classification(
         raise HTTPException(status_code=400, detail="Request body must contain a non-empty list of unique image IDs.")
 
     try:
-        return await JobService(session).retry_classification(req, job_id)
+        return await JobService(session).retry_classification(user, job_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/jobs", status_code=200)
+
+@app.get("/jobs", status_code=200, response_model_exclude_none=True)
 async def get_jobs(
     session: Annotated[AsyncSession, Depends(request_db_session)],
     query_params: Annotated[GetJobsQueryParams, Query()],
@@ -351,24 +382,31 @@ async def get_jobs(
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
+
 @app.delete("/jobs/{job_id}", status_code=204)
-async def delete_job(session: Annotated[AsyncSession, Depends(request_db_session)], job_id: UUID) -> None:
+async def delete_job(
+    session: Annotated[AsyncSession, Depends(request_db_session)], 
+    job_id: UUID,
+    user=Depends(get_current_user)
+) -> None:
     """
     Deletes a job and clears any associated data.
     """
     try:
-        await JobService(session).delete_job(job_id)
+        await JobService(session).delete_job(user=user, job_id=job_id)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) 
+
 
 @app.post("/jobs/{job_id}/parse", status_code=207, response_model=ParseBillsResponse, response_model_exclude_none=True)
 async def parse_bills(
     session: Annotated[AsyncSession, Depends(request_db_session)], 
     job_id: UUID, 
     req: List[ParseBillsRequest], 
-    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")]
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    user=Depends(get_current_user)
 ) -> ParseBillsResponse:
     """
     Parses the bills for a specific job.
@@ -391,7 +429,7 @@ async def parse_bills(
         )
 
     try:
-        res = await ParseService(session).parse(job_id=job_id, parse_requests=req)
+        res = await ParseService(session).parse(user=user, job_id=job_id, parse_requests=req)
         return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
@@ -399,6 +437,7 @@ async def parse_bills(
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         await endpoint_server.redis_client.delete(redis_key)
+
 
 @app.post("/filter", status_code=200, response_model=FilterBillResponse, response_model_exclude_none=True)
 def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
@@ -410,97 +449,104 @@ def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.patch("/jobs/{job_id}/bills/confirm-classification", status_code=204)
-async def confirm_bills(
+
+@app.patch("/jobs/{job_id}/bills/{bill_id}", status_code=204, response_model_exclude_none=True)
+async def update_bill(
     session: Annotated[AsyncSession, Depends(request_db_session)],
     job_id: UUID,
-    req: List[ConfirmClassifiedBillRequest]
+    bill_id: UUID,
+    req: UpdateBillRequest,
+    user=Depends(get_current_user),
 ) -> None:
     """
-    Confirm the classification(s) of the parsed bill(s). 
-    Request contains each parsed bill's ID and its confirmed classification.
+    Update a bill's data (bill type, page splits, and/or parsed data).
+    Can be used to confirm classifications, confirm parsed data, or update any combination of fields.
     """
     try:
-        await BillService(session).confirm_bills_service(job_id, req)
+        await BillService(session).update_bill_service(user, job_id, bill_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.patch("/jobs/{job_id}/bills/confirm-parse", status_code=204)
-async def confirm_parsed_bills(
-    session: Annotated[AsyncSession, Depends(request_db_session)],
-    job_id: UUID,
-    req: List[ConfirmParsedBillRequest]
-) -> None:
-    """
-    Confirm the parsed data of the bill(s). 
-    Request contains each bill's ID and its confirmed parsed_bill data.
-    """
-    try:
-        await BillService(session).confirm_bills_service(job_id, req)
-    except ValueError as ve:
-        raise HTTPException(status_code=404, detail=str(ve))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/jobs/{job_id}/bills", status_code=200, response_model=GetBillsResponse, response_model_exclude_none=True)
-async def get_bills(session: Annotated[AsyncSession, Depends(request_db_session)], job_id: UUID) -> GetBillsResponse:
+async def get_bills(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    user=Depends(get_current_user),
+) -> GetBillsResponse:
     """
     Get all bills for a specific job.
     """
     try:
-        bills = await BillService(session).retrieve_bills_service(job_id)
+        bills = await BillService(session).retrieve_bills_service(user, job_id)
         return bills
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
+
 @app.get("/bill/{bill_id}", status_code=200, response_model=GetBillResponse, response_model_exclude_none=True)
-async def get_bill(session: Annotated[AsyncSession, Depends(request_db_session)], bill_id: UUID) -> GetBillResponse:
+async def get_bill(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    bill_id: UUID,
+    user=Depends(get_current_user),
+) -> GetBillResponse:
     """
     Get a specific bill.
     """
     try:
-        bill = await BillService(session).retrieve_bill_service(bill_id)
+        bill = await BillService(session).retrieve_bill_service(user, bill_id)
         return bill
     except ValueError as ve:
         raise HTTPException(status_code=404, detail= str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
+
 @app.post('/bill', status_code=201, response_model_exclude_none=True)
-async def add_bill(session: Annotated[AsyncSession, Depends(request_db_session)], req: AddBillRequest) -> JSONResponse:
+async def add_bill(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    req: AddBillRequest,
+    user=Depends(get_current_user),
+) -> JSONResponse:
     """
     Add a bill to bills table
     """
     try:
-        res = await BillService(session).add_bill_service(req)
+        res = await BillService(session).add_bill_service(user, req)
         return JSONResponse(content={"bill_id": str(res)}, status_code=201)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
     
+
 @app.delete('/bill/{bill_id}', status_code=204)
-async def delete_bill(session: Annotated[AsyncSession, Depends(request_db_session)], bill_id: UUID) -> None:
+async def delete_bill(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    bill_id: UUID,
+    user=Depends(get_current_user),
+) -> None:
     """
     Remove a bill with bill_id from bills table
     """
     try:
-        res = await BillService(session).delete_bill_service(bill_id)
+        res = await BillService(session).delete_bill_service(user, bill_id)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail= str(e))
 
-@app.get("/image/{image_id}", status_code=200)
-async def get_image(session: Annotated[AsyncSession, Depends(request_db_session)], image_id: UUID) -> Response:
+
+@app.get("/image/{image_id}", status_code=200, response_model_exclude_none=True)
+async def get_image(session: Annotated[AsyncSession, Depends(request_db_session)], image_id: UUID, user=Depends(get_current_user)) -> Response:
     """
     Get a specific image.
     """
     try:
-        pdf_name, pdf_bytes = await ImageService(session).retrieve_image_service(image_id)
+        pdf_name, pdf_bytes = await ImageService(session).retrieve_image_service(user=user, image_id=image_id)
         headers = {"X-Pdf-Name": pdf_name}
 
         return Response(pdf_bytes, media_type="application/pdf", headers=headers)

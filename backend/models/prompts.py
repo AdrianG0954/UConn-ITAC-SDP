@@ -158,7 +158,7 @@ The unit of measurement the bill uses for gas in lowercase.
 
 monthly_usage:
 total units used.
-Priority: Use value from 'Monthly kWh Use' section closest to billing end date.
+Priority: Use value from the main monthly usage or consumption section closest to billing end date.
 
 total_usage_charges:
 Total usages charges typically found under 'Delivery Services', or 'Current Usage Charges'.
@@ -175,4 +175,11 @@ Exclude: any gas related charges, sales tax, late fees, fixed fees, or charges w
 
 total_current_charges:
 Total amount of current charges as stated on the bill.
+"""
+
+# Appended after the bill-type template; user text is concatenated in code (not str.format) so
+# arbitrary braces in user input cannot break or inject format fields.
+ADDITIONAL_CONTEXT_HEADER = """
+The following notes were provided by the user to help interpret this bill. Use them to resolve ambiguity or labeling quirks, but do not invent values that are not supported by the bill text or these notes:
+
 """

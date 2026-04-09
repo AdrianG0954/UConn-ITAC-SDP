@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LoadingCircle } from "@/svg_icons";
 import ParsedHumanVerify from "./parsedHumanVerify";
-import { RESUME_LOADING_OVERLAY } from "../humanVerifyModalTokens";
+import HumanVerifyResumeLoading from "../humanVerifyResumeLoading";
 import { fetchResumeHumanVerifyPayload } from "../humanVerifyJobHelpers";
 
 export default function ParsedVerifyResume({ jobId, api, setPopUpView }) {
@@ -29,11 +28,7 @@ export default function ParsedVerifyResume({ jobId, api, setPopUpView }) {
   }, [api, jobId]);
 
   if (data === null) {
-    return (
-      <div className={RESUME_LOADING_OVERLAY}>
-        <LoadingCircle className="aspect-square w-32 stroke-background" />
-      </div>
-    );
+    return <HumanVerifyResumeLoading />;
   }
 
   return (

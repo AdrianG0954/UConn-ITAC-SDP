@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LoadingCircle } from "@/svg_icons";
 import ClassificationHumanVerify from "./classificationHumanVerify";
-import { RESUME_LOADING_OVERLAY } from "../humanVerifyModalTokens";
+import HumanVerifyResumeLoading from "../humanVerifyResumeLoading";
 import { fetchResumeHumanVerifyPayload } from "../humanVerifyJobHelpers";
 
 export default function ClassificationVerifyResume({
@@ -18,11 +17,7 @@ export default function ClassificationVerifyResume({
     let cancelled = false;
     (async () => {
       try {
-        const payload = await fetchResumeHumanVerifyPayload(
-          api,
-          jobId,
-          "info",
-        );
+        const payload = await fetchResumeHumanVerifyPayload(api, jobId, "info");
         if (!cancelled) setData(payload);
       } catch (e) {
         console.error("Failed to load job for classification resume:", e);
@@ -34,11 +29,7 @@ export default function ClassificationVerifyResume({
   }, [api, jobId]);
 
   if (data === null) {
-    return (
-      <div className={RESUME_LOADING_OVERLAY}>
-        <LoadingCircle className="aspect-square w-32 stroke-background" />
-      </div>
-    );
+    return <HumanVerifyResumeLoading />;
   }
 
   return (

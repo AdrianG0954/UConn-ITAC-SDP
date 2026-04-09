@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useState } from "react";
 import { GlobalDataContext } from "@/data/globalData";
-import ApiClient from "../../api_call";
+import ApiClient from "../../apiClient";
 
 export default function AccountSettingsHome() {
   const {
@@ -105,7 +105,13 @@ export default function AccountSettingsHome() {
     return () => {
       isMounted = false;
     };
-  }, [baseURL, defaultHeaders, setUserEmail, setUserFirstName, setUserLastName]);
+  }, [
+    baseURL,
+    defaultHeaders,
+    setUserEmail,
+    setUserFirstName,
+    setUserLastName,
+  ]);
 
   const handleProfileChange = (field, value) => {
     setProfileForm((prev) => ({ ...prev, [field]: value }));
@@ -124,7 +130,11 @@ export default function AccountSettingsHome() {
     setProfileMessage("");
     setProfileError("");
 
-    if (!profileForm.firstName.trim() || !profileForm.lastName.trim() || !profileForm.email.trim()) {
+    if (
+      !profileForm.firstName.trim() ||
+      !profileForm.lastName.trim() ||
+      !profileForm.email.trim()
+    ) {
       setProfileError("Please complete all profile fields.");
       return;
     }
@@ -167,7 +177,11 @@ export default function AccountSettingsHome() {
     setPasswordMessage("");
     setPasswordError("");
 
-    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
+    if (
+      !passwordForm.currentPassword ||
+      !passwordForm.newPassword ||
+      !passwordForm.confirmPassword
+    ) {
       setPasswordError("Please complete all password fields.");
       return;
     }
@@ -181,22 +195,31 @@ export default function AccountSettingsHome() {
 
     try {
       const api = new ApiClient({ baseUrl: baseURL, defaultHeaders });
-      await api.patch("/user/me/password", {
-        current_password: passwordForm.currentPassword,
-        new_password: passwordForm.newPassword,
-      }, {}, { suppressAuthExpired: true });
+      await api.patch(
+        "/user/me/password",
+        {
+          current_password: passwordForm.currentPassword,
+          new_password: passwordForm.newPassword,
+        },
+        {},
+        { suppressAuthExpired: true },
+      );
 
       setPasswordForm({
         currentPassword: "",
         newPassword: "",
         confirmPassword: "",
       });
-      setPasswordMessage("Password updated successfully. Please sign in again.");
+      setPasswordMessage(
+        "Password updated successfully. Please sign in again.",
+      );
       setTimeout(() => {
         logout();
       }, 1200);
     } catch (err) {
-      setPasswordError(getReadableApiMessage(err, "Failed to update password."));
+      setPasswordError(
+        getReadableApiMessage(err, "Failed to update password."),
+      );
     } finally {
       setSavingPassword(false);
     }
@@ -206,7 +229,9 @@ export default function AccountSettingsHome() {
     <div className="h-full w-full overflow-y-auto bg-background p-8 text-black">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
         <div className="rounded-3xl border-2 border-darker_foregrund bg-foreground px-8 py-7">
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-uconnBlue">Account</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-uconnBlue">
+            Account
+          </p>
           <h1 className="mt-2 text-3xl font-semibold">Account Settings</h1>
           <p className="mt-3 max-w-2xl text-sm text-black/70">
             Manage the profile details tied to your sign-in
@@ -239,7 +264,9 @@ export default function AccountSettingsHome() {
                 <input
                   type="text"
                   value={profileForm.firstName}
-                  onChange={(e) => handleProfileChange("firstName", e.target.value)}
+                  onChange={(e) =>
+                    handleProfileChange("firstName", e.target.value)
+                  }
                   disabled={loadingProfile || savingProfile}
                   className="rounded-xl border border-black/15 bg-white px-4 py-3 text-base outline-none transition focus:border-uconnBlue focus:ring-2 focus:ring-uconnBlue/20"
                 />
@@ -250,7 +277,9 @@ export default function AccountSettingsHome() {
                 <input
                   type="text"
                   value={profileForm.lastName}
-                  onChange={(e) => handleProfileChange("lastName", e.target.value)}
+                  onChange={(e) =>
+                    handleProfileChange("lastName", e.target.value)
+                  }
                   disabled={loadingProfile || savingProfile}
                   className="rounded-xl border border-black/15 bg-white px-4 py-3 text-base outline-none transition focus:border-uconnBlue focus:ring-2 focus:ring-uconnBlue/20"
                 />
@@ -301,7 +330,9 @@ export default function AccountSettingsHome() {
                   <input
                     type="password"
                     value={passwordForm.currentPassword}
-                    onChange={(e) => handlePasswordChange("currentPassword", e.target.value)}
+                    onChange={(e) =>
+                      handlePasswordChange("currentPassword", e.target.value)
+                    }
                     disabled={savingPassword}
                     className="rounded-xl border border-black/15 bg-white px-4 py-3 text-base outline-none transition focus:border-uconnBlue focus:ring-2 focus:ring-uconnBlue/20"
                   />
@@ -312,7 +343,9 @@ export default function AccountSettingsHome() {
                   <input
                     type="password"
                     value={passwordForm.newPassword}
-                    onChange={(e) => handlePasswordChange("newPassword", e.target.value)}
+                    onChange={(e) =>
+                      handlePasswordChange("newPassword", e.target.value)
+                    }
                     disabled={savingPassword}
                     className="rounded-xl border border-black/15 bg-white px-4 py-3 text-base outline-none transition focus:border-uconnBlue focus:ring-2 focus:ring-uconnBlue/20"
                   />
@@ -323,7 +356,9 @@ export default function AccountSettingsHome() {
                   <input
                     type="password"
                     value={passwordForm.confirmPassword}
-                    onChange={(e) => handlePasswordChange("confirmPassword", e.target.value)}
+                    onChange={(e) =>
+                      handlePasswordChange("confirmPassword", e.target.value)
+                    }
                     disabled={savingPassword}
                     className="rounded-xl border border-black/15 bg-white px-4 py-3 text-base outline-none transition focus:border-uconnBlue focus:ring-2 focus:ring-uconnBlue/20"
                   />

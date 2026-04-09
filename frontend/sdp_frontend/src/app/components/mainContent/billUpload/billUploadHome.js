@@ -1,17 +1,51 @@
 "use client";
+
+/**
+ * Bill upload landing: dropzone → create job → human-verify modals; job table with filters/sort and refresh after delete/rename.
+ */
+
 import UploadIcon from "@/svg_icons";
 import { useDropzone } from "react-dropzone";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import JobCard from "./assets/jobCard";
 import UploadFilesStageOne from "./assets/stages/uploadFilesStageOne";
 import ViewJobPDF from "./assets/stages/viewJobPDF";
 import HumanVerify2 from "./assets/stages/parsedHumanVerify";
-import ApiClient from "../../api_call";
+import ApiClient from "../../apiClient";
 import HumanVerify1Resume from "./assets/stages/classificationVerifyResume";
 import HumanVerify2Resume from "./assets/stages/parsedVerifyResume";
 import { LoadingCircle } from "@/svg_icons";
 import { GlobalDataContext } from "@/data/globalData";
 import { buildCreateJobIdempotencyKey } from "@/data/idempotencyKeys";
+
+const JOB_STATUS_FILTER_OPTIONS = [
+  { value: "", label: "All" },
+  { value: "classified", label: "Classified" },
+  { value: "parsed", label: "Parsed" },
+  { value: "complete", label: "Complete" },
+  { value: "failed", label: "Failed" },
+];
+
+const JOB_STATUS_FILTER_ALLOWED = new Set(
+  JOB_STATUS_FILTER_OPTIONS.filter((o) => o.value).map((o) => o.value),
+);
+
+const STATUS_SELECT_CHEVRON_BG =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23000E2F' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")";
+
+function sortHeaderCellClass(isActive) {
+  return `col-span-2 flex h-full cursor-pointer items-center justify-center text-center${
+    isActive ? " rounded-2xl bg-gray-600/10" : ""
+  }`;
+}
 
 function normalizeUploadName(name) {
   return typeof name === "string" ? name.trim().toLowerCase() : "";
@@ -61,10 +95,16 @@ function validateUploadedPdfFiles(files, maxUploadLimit, maxPdfSize) {
   };
 }
 
-async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName, userEmail) {
+async function createJobFromUploadedFiles(
+  api,
+  companyCode,
+  uploadedPDFFiles,
+  jobName,
+  userEmail,
+) {
   if (uploadedPDFFiles.length === 0) {
-    alert("No files uploaded!")
-    return { status: false, "message": "No files uploaded!" }
+    alert("No files uploaded!");
+    return { status: false, message: "No files uploaded!" };
   }
 
   const idempotencyKey = buildCreateJobIdempotencyKey(companyCode, userEmail);
@@ -72,7 +112,6 @@ async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFil
   const formData = new FormData();
   uploadedPDFFiles.forEach((file) => formData.append("files", file));
   formData.append("company_code", companyCode);
-  formData.append("year", String(Number(year)));
   formData.append("name", jobName);
 
   const response = await fetch(`${api.baseUrl}/jobs`, {
@@ -81,22 +120,29 @@ async function createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFil
       ...api.defaultHeaders,
       "Idempotency-Key": idempotencyKey,
     },
-    body: formData
+    body: formData,
   });
 
   if (!response.ok) {
     const text = await response.text();
-    return { status: false, "message": text }
+    return { status: false, message: text };
   }
 
   const data = await response.json();
 
-  if (data?.job_id != null && data?.data != null && typeof data.data === "object") {
+  if (
+    data?.job_id != null &&
+    data?.data != null &&
+    typeof data.data === "object"
+  ) {
     return data;
   }
 
   if (data?.error) {
-    return { status: false, message: data.error_message || "Job creation failed." };
+    return {
+      status: false,
+      message: data.error_message || "Job creation failed.",
+    };
   }
 
   return data;
@@ -119,8 +165,18 @@ export default function BillUploadHome() {
     [baseURL, defaultHeaders],
   );
 
-  const boundCreateJobFromUploadedFiles = (companyCode, year, uploadedPDFFiles, jobName) =>
-    createJobFromUploadedFiles(api, companyCode, year, uploadedPDFFiles, jobName, userEmail);
+  const boundCreateJobFromUploadedFiles = (
+    companyCode,
+    uploadedPDFFiles,
+    jobName,
+  ) =>
+    createJobFromUploadedFiles(
+      api,
+      companyCode,
+      uploadedPDFFiles,
+      jobName,
+      userEmail,
+    );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { "application/pdf": [] },
@@ -141,7 +197,6 @@ export default function BillUploadHome() {
     },
   });
 
-  // FILTER + SORT STATE
   const [fetchParams, setFetchParams] = useState({
     filter_status: null,
     sort_by: "name",
@@ -149,14 +204,24 @@ export default function BillUploadHome() {
   });
 
   const updateFetchParam = (key, value) => {
-    setFetchParams((prev) => ({
-      ...prev,
-      [key]: value || null,
-    }));
+    setFetchParams((prev) => {
+      let v = value || null;
+      if (key === "filter_status" && v && !JOB_STATUS_FILTER_ALLOWED.has(v)) {
+        v = null;
+      }
+      return { ...prev, [key]: v };
+    });
   };
 
   const jobsQueryParams = useMemo(() => {
-    const paramsObj = Object.entries(fetchParams)
+    const raw = { ...fetchParams };
+    if (
+      raw.filter_status &&
+      !JOB_STATUS_FILTER_ALLOWED.has(raw.filter_status)
+    ) {
+      raw.filter_status = null;
+    }
+    const paramsObj = Object.entries(raw)
       .filter(([_, v]) => v != null)
       .reduce((acc, [k, v]) => ({ ...acc, [k]: v }), {});
     if (paramsObj.sort_direction && !paramsObj.sort_by) {
@@ -165,7 +230,23 @@ export default function BillUploadHome() {
     return paramsObj;
   }, [fetchParams]);
 
-  // FETCH JOB DATA (list spinner — not tied to popUpView so opening a job does not double-load)
+  const statusSelectValue = useMemo(() => {
+    const v = fetchParams.filter_status;
+    if (!v) return "";
+    return JOB_STATUS_FILTER_ALLOWED.has(v) ? v : "";
+  }, [fetchParams.filter_status]);
+
+  /** Updates table data with current filters; no full-page loading state (used after rename). */
+  const refreshJobList = useCallback(async () => {
+    try {
+      const response = await api.get("/jobs", jobsQueryParams);
+      if (Array.isArray(response)) {
+        setJobData(response);
+      }
+    } catch (error) {
+      console.error("Failed to refresh jobs:", error);
+    }
+  }, [api, jobsQueryParams]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,10 +286,9 @@ export default function BillUploadHome() {
   const prevPopUpViewRef = useRef(popUpView);
 
   useEffect(() => {
-    const prev = prevPopUpViewRef.current;
+    const wasModalOpen = prevPopUpViewRef.current !== "";
     prevPopUpViewRef.current = popUpView;
-
-    if (prev === "" || popUpView !== "") {
+    if (!wasModalOpen || popUpView !== "") {
       return;
     }
 
@@ -235,11 +315,13 @@ export default function BillUploadHome() {
     return () => controller.abort();
   }, [popUpView, api, jobsQueryParams]);
 
+  const isFetchingJobList = loading;
+  const isBlockingJobAction = popUpView === "loading";
+  const jobListControlsLocked = isFetchingJobList || isBlockingJobAction;
 
   return (
-    <div className="h-full w-full bg-background text-center flex flex-col p-8 relative">
-      {/* DROPZONE */}
-      <div className="h-3/6 max-h-3/6 w-full flex items-center justify-center p-8">
+    <div className="relative flex h-full w-full flex-col bg-background p-8 text-center">
+      <div className="flex h-3/6 max-h-3/6 w-full items-center justify-center p-8">
         <div
           {...getRootProps()}
           className="opacity-50 w-full h-full border-4 border-dashed border-darker_foregrund flex flex-col items-center justify-center text-black text-2xl select-none"
@@ -249,131 +331,115 @@ export default function BillUploadHome() {
           {isDragActive ? (
             <p className="text-black">Drop the files here...</p>
           ) : (
-            <p className="text-black">Drag & drop files here, or click to select</p>
+            <p className="text-black">
+              Drag & drop files here, or click to select
+            </p>
           )}
         </div>
       </div>
 
-      {/* JOB TABLE */}
-      <div className="bg-foreground border-2 border-darker_foregrund h-3/6 max-h-3/6 w-full rounded-2xl">
-        {/* HEADER */}
-        <div className="w-full max-h-1/6 h-1/6 rounded-t-2xl border-b-2 border-darker_foregrund flex flex-row items-center justify-center font-semibold text-xl">
-
-          <div
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "name" ? "bg-gray-600/10 rounded-2xl" : ""
-              }`}
-            onClick={() => { updateFetchParam("sort_by", "name") }}>
-            <h1 className="text-black">Job Name</h1>
-          </div>
-
-          <div
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "created_at" ? "bg-gray-600/10 rounded-2xl" : ""
-              }`}
-            onClick={() => { updateFetchParam("sort_by", "created_at") }}>
-            <h1 className="text-black">Created Date</h1>
-          </div>
-
-          <div
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "updated_at" ? "bg-gray-600/10 rounded-2xl" : ""
-              }`}
-
-            onClick={() => { updateFetchParam("sort_by", "updated_at") }}>
-            <h1 className="text-black">Last Updated</h1>
-          </div>
-
-          <div
-            className={`h-full w-1/12 flex items-center justify-center cursor-pointer  ${fetchParams.sort_by === "year" ? "bg-gray-600/10 rounded-2xl" : ""
-              }`}
-            onClick={() => { updateFetchParam("sort_by", "year") }}>
-            <h1 className="text-black">Job Year</h1>
-          </div>
-
-          <div
-            className={`h-full w-2/12 flex items-center justify-center cursor-pointer ${fetchParams.sort_by === "company_code" ? "bg-gray-600/10 rounded-2xl" : ""
-              }`}
-
-            onClick={() => { updateFetchParam("sort_by", "company_code") }}>
-            <h1 className="text-black">Company ID</h1>
-          </div>
-
-          <div className="relative w-1/12 ">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-black ">
-              Status ⌄
-            </span>
-
-            <select
-              value={fetchParams.filter_status || ""}
-              onChange={(e) => updateFetchParam("filter_status", e.target.value)}
-              className="border p-2 rounded w-full text-transparent cursor-pointer"
+      <div className="relative flex h-3/6 max-h-3/6 min-h-0 w-full flex-col overflow-hidden rounded-2xl border-2 border-darker_foregrund bg-foreground">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-background">
+          <div className="sticky top-0 z-10 grid min-h-[3.5rem] w-full grid-cols-12 items-center gap-x-2 border-b-2 border-darker_foregrund bg-foreground px-4 py-2 text-xl font-semibold shadow-sm">
+            <div
+              className={sortHeaderCellClass(fetchParams.sort_by === "name")}
+              onClick={() => updateFetchParam("sort_by", "name")}
             >
-              <option value="">All Status</option>
-              <option value="classifying">Classifying</option>
-              <option value="classified">Classified</option>
-              <option value="parsing">Parsing</option>
-              <option value="parsed">parsed</option>
-              <option value="complete">Complete</option>
-              <option value="failed">Failed</option>
-            </select>
+              <h1 className="text-black">Job Name</h1>
+            </div>
+            <div
+              className={sortHeaderCellClass(
+                fetchParams.sort_by === "created_at",
+              )}
+              onClick={() => updateFetchParam("sort_by", "created_at")}
+            >
+              <h1 className="text-black">Created Date</h1>
+            </div>
+            <div
+              className={sortHeaderCellClass(
+                fetchParams.sort_by === "updated_at",
+              )}
+              onClick={() => updateFetchParam("sort_by", "updated_at")}
+            >
+              <h1 className="text-black">Last Updated</h1>
+            </div>
+            <div
+              className={sortHeaderCellClass(
+                fetchParams.sort_by === "company_code",
+              )}
+              onClick={() => updateFetchParam("sort_by", "company_code")}
+            >
+              <h1 className="text-black">Company ID</h1>
+            </div>
+            <div className="col-span-2 flex w-full min-w-0 flex-row items-center gap-2 px-1">
+              <label
+                htmlFor="job-status-filter"
+                className="shrink-0 whitespace-nowrap text-black leading-tight"
+              >
+                Status
+              </label>
+              <select
+                id="job-status-filter"
+                value={statusSelectValue}
+                disabled={jobListControlsLocked}
+                onChange={(e) =>
+                  updateFetchParam("filter_status", e.target.value)
+                }
+                style={{ backgroundImage: STATUS_SELECT_CHEVRON_BG }}
+                className="min-w-0 flex-1 cursor-pointer appearance-none rounded-xl border-2 border-darker_foregrund bg-background bg-size-[1.25rem] bg-position-[right_0.5rem_center] bg-no-repeat py-2 pl-2 pr-9 text-left text-sm font-semibold text-black shadow-sm transition duration-150 hover:border-text_color/35 hover:shadow-md focus-visible:border-uconnBlue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-uconnBlue/30 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {JOB_STATUS_FILTER_OPTIONS.map(({ value, label }) => (
+                  <option key={value || "all"} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setFetchParams((prev) => ({
+                  ...prev,
+                  sort_direction:
+                    prev.sort_direction === "DESC" ? "ASC" : "DESC",
+                  sort_by: prev.sort_by || "created_at",
+                }))
+              }
+              disabled={!fetchParams.sort_by || jobListControlsLocked}
+              className="col-span-2 cursor-pointer rounded bg-gray-600/20 px-1 py-2 text-center text-sm text-black disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Sort: {fetchParams.sort_direction || "DESC"}
+            </button>
           </div>
 
-          <button
-            onClick={() =>
-              setFetchParams((prev) => ({
-                ...prev,
-                sort_direction:
-                  prev.sort_direction === "DESC" ? "ASC" : "DESC",
-                // Ensure sort_by is set; optionally default to first column
-                sort_by: prev.sort_by || "created_at",
-              }))
-            }
-            disabled={!fetchParams.sort_by} // can't toggle if no sort_by
-            className="rounded w-1/12 text-sm text-black bg-gray-600/20 cursor-pointer"
-          >
-            Sort: {fetchParams.sort_direction || "DESC"}
-          </button>
-
+          <div className="space-y-4 px-4 pb-4 pt-2">
+            {jobData === "error" && loading !== true ? (
+              <h1 className="font-bold text-text_color">Error fetching jobs</h1>
+            ) : jobData && jobData.length >= 0 && loading !== true ? (
+              jobData.map((job) => (
+                <JobCard
+                  setConfirmDeleteJobId={setConfirmDeleteJobId}
+                  confirmDeleteJobId={confirmDeleteJobId}
+                  api={api}
+                  key={job.job_id}
+                  data={job}
+                  setPopUpView={setPopUpView}
+                  setSelectedJobId={setSelectedJobId}
+                  refreshJobList={refreshJobList}
+                />
+              ))
+            ) : (
+              <div className="relative flex h-11/12 w-full flex-row items-center justify-center space-x-12">
+                <LoadingCircle className="aspect-square w-32 stroke-background" />
+              </div>
+            )}
+          </div>
         </div>
-
-        {/* JOB LIST */}
-        <div className=" bg-background max-h-5/6 h-5/6 rounded-b-2xl p-4 overflow-y-scroll space-y-8">
-
-          {
-
-            jobData === "error" && loading !== true ? (
-              <h1 className="text-text_color font-bold">Error fetching jobs</h1>
-            )
-
-
-              :
-
-              jobData && jobData.length >= 0 && loading !== true ? (
-                jobData.map((job, index) => (
-                  <JobCard
-                    setConfirmDeleteJobId={setConfirmDeleteJobId}
-                    confirmDeleteJobId={confirmDeleteJobId}
-                    setParsedResponse={setParsedResponse}
-                    api={api}
-                    key={job.job_id}
-                    data={job}
-                    setPopUpView={setPopUpView}
-                    setSelectedJobId={setSelectedJobId}
-                  />
-                ))
-              ) : (
-
-                <div className="h-11/12 w-full flex items-center justify-center flex-row space-x-12 relative ">
-
-                  <LoadingCircle className="aspect-square w-32 stroke-background">
-                  </LoadingCircle>
-
-                </div>
-
-              )}
-
-        </div>
+        {isFetchingJobList && (
+          <div className="absolute inset-0 z-20 bg-foreground/55" aria-hidden />
+        )}
       </div>
 
-      {/* POPUPS */}
       {popUpView === "uploadFilesStage1" && (
         <UploadFilesStageOne
           api={api}
@@ -415,15 +481,20 @@ export default function BillUploadHome() {
         />
       )}
 
-      {popUpView === "loading" && (
-        <div className="bg-black/50 h-full w-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
-          <div className="h-11/12 w-3/4 flex items-center justify-center flex-row space-x-12 relative">
-
-            <LoadingCircle className="aspect-square w-32 stroke-background">
-            </LoadingCircle>
-
-          </div>
-        </div>
+      {isBlockingJobAction && (
+        typeof document === "undefined"
+          ? null
+          : createPortal(
+              <div
+                className="fixed inset-0 z-[11000] flex items-center justify-center bg-black/50"
+                role="status"
+                aria-busy="true"
+                aria-label="Loading"
+              >
+                <LoadingCircle className="aspect-square w-32 stroke-background" />
+              </div>,
+              document.body,
+            )
       )}
     </div>
   );

@@ -8,11 +8,7 @@ import { GlobalDataContext } from "@/data/globalData";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const {
-    baseURL,
-    defaultHeaders,
-    logout,
-  } = useContext(GlobalDataContext);
+  const { baseURL, defaultHeaders, logout } = useContext(GlobalDataContext);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -133,9 +129,7 @@ export default function ResetPasswordPage() {
         </div>
 
         {error ? (
-          <p className="mt-4 text-sm text-center text-red-600">
-            {error}
-          </p>
+          <p className="mt-4 text-sm text-center text-red-600">{error}</p>
         ) : null}
 
         {success ? (

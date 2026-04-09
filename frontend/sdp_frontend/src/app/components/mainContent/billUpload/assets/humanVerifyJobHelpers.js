@@ -2,23 +2,49 @@
  * Shared helpers for classification/parsed human-verify flows and job resume.
  */
 
-export function normalizeBillTypeName(name) {
+function normalizeBillTypeName(name) {
   return typeof name === "string" ? name.toUpperCase() : "ELECTRICITY";
+}
+
+/**
+ * Highlight tier for classification confidence (0–1 scale):
+ * red &lt;50%, yellow 50–79%, green ≥80%.
+ */
+export function classificationConfidenceBadgeClass(confidence) {
+  if (typeof confidence !== "number" || !Number.isFinite(confidence)) {
+    return "";
+  }
+  const x = Math.min(1, Math.max(0, confidence));
+  if (x < 0.5) {
+    return "rounded-md bg-red-100 px-2 py-0.5 font-semibold text-red-800";
+  }
+  if (x < 0.8) {
+    return "rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-900";
+  }
+  return "rounded-md bg-green-100 px-2 py-0.5 font-semibold text-green-900";
 }
 
 /** Normalize GET /bill/{id} JSON into the shape used by verify modals. */
 export function billRecordFromApiGet(raw) {
+  const typeName =
+    typeof raw.bill_type === "string" ? raw.bill_type : raw.bill_type?.name;
+  const confidence =
+    typeof raw.bill_type_confidence === "number"
+      ? raw.bill_type_confidence
+      : typeof raw.bill_type?.confidence === "number"
+        ? raw.bill_type.confidence
+        : null;
   return {
     ...raw,
     bill_type: {
-      name: normalizeBillTypeName(raw.bill_type),
-      confidence: raw.bill_type?.confidence ?? 0.5,
+      name: normalizeBillTypeName(typeName),
+      confidence,
     },
     pages: [Number(raw.page_start), Number(raw.page_end)],
   };
 }
 
-export function parsedBillRecordFromApiGet(raw) {
+function parsedBillRecordFromApiGet(raw) {
   return {
     ...raw,
     page_splits: [Number(raw.page_start), Number(raw.page_end)],
@@ -71,7 +97,7 @@ export function normalizeParsedResponsePayload(payload) {
  * Preserve the bill ID order returned by GET /jobs/.../bills so the UI doesn't
  * reshuffle newly added bills to the front.
  */
-export async function fetchBillRecordsInGivenOrder(
+async function fetchBillRecordsInGivenOrder(
   api,
   billIds,
   formatter = billRecordFromApiGet,
@@ -120,7 +146,7 @@ export async function fetchResumeHumanVerifyPayload(api, jobId, billsKey) {
 }
 
 /** Default classification `status` when the create-job response omits it. */
-export function withClassificationStatusDefaults(entry) {
+function withClassificationStatusDefaults(entry) {
   if (!entry?.info) return { ...entry };
   const info = Object.fromEntries(
     Object.entries(entry.info).map(([billId, bill]) => [
@@ -197,7 +223,10 @@ export function mergeRetryClassificationIntoJobPayload(prev, retryResponse) {
           pages: jobBillInfo.pages,
           bill_type: {
             name: normalizeBillTypeName(jobBillInfo.bill_type?.name),
-            confidence: jobBillInfo.bill_type?.confidence ?? 0.5,
+            confidence:
+              typeof jobBillInfo.bill_type?.confidence === "number"
+                ? jobBillInfo.bill_type.confidence
+                : null,
           },
           status: "awaiting_confirmation",
         };

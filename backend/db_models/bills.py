@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4, UUID
 
-from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP
+from sqlalchemy import ForeignKey, func, Enum as SQLEnum, SmallInteger, TIMESTAMP, Float
 from sqlalchemy.dialects.postgresql import UUID as SQLUUID, JSONB, TEXT
 from sqlalchemy.orm import Mapped, mapped_column
 from enum import StrEnum
@@ -33,6 +33,7 @@ class Bills(Base):
     job_id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(Jobs.id, ondelete='CASCADE'), nullable=False)
     image_id: Mapped[UUID] = mapped_column(SQLUUID(as_uuid=True), ForeignKey(ImageObjects.id, ondelete='CASCADE'), nullable=False)
     bill_type_enum: Mapped[UtilityType] = mapped_column(SQLEnum(UtilityType), nullable=True)
+    bill_type_confidence: Mapped[float] = mapped_column(Float, nullable=True)
     page_start: Mapped[int] = mapped_column(SmallInteger, nullable=True)
     page_end: Mapped[int] = mapped_column(SmallInteger, nullable=True)
     status: Mapped[BillStatusEnum] = mapped_column(SQLEnum(BillStatusEnum), nullable=False, default=BillStatusEnum.AWAITING_CONFIRMATION)

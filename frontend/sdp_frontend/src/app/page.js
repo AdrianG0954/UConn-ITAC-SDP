@@ -1,4 +1,3 @@
-
 "use client";
 
 import HeaderComponent from "./components/header/headerComponent";
@@ -13,37 +12,30 @@ export default function Home() {
 
   return (
     <div className="w-full h-full">
-
       <div className="flex flex-col h-full">
         {/* Header */}
         <HeaderComponent />
 
         <div className="flex flex-row h-full w-full">
-
-        {!authReady ? (
-          <div className="flex w-full items-center justify-center bg-foreground text-text_color">
-            <div className="rounded-xl bg-background px-6 py-4 text-sm font-medium shadow-lg">
-              Loading session...
+          {!authReady ? (
+            <div className="flex w-full items-center justify-center bg-foreground text-text_color">
+              <div className="rounded-xl bg-background px-6 py-4 text-sm font-medium shadow-lg">
+                Loading session...
+              </div>
             </div>
-          </div>
-        ) : !isAuthenticated ? (
-          <LoginPage />
-        ) : (
-          <>
-            {/* Sidebar */}
-            <SideBarComponent />
+          ) : !isAuthenticated ? (
+            <LoginPage />
+          ) : (
+            <>
+              {/* Sidebar */}
+              <SideBarComponent />
 
-            {/* Main Content */}
-            <MainContentComponent />
-          </>
-        )}
-
+              {/* Main Content */}
+              <MainContentComponent />
+            </>
+          )}
         </div>
-
-
       </div>
-
     </div>
-
   );
 }

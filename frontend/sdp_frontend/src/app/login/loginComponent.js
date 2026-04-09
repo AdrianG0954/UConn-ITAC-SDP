@@ -8,8 +8,14 @@ import { GlobalDataContext } from "@/data/globalData";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { baseURL, setDefaultHeaders, setIsAuthenticated, setUserFirstName, setUserLastName, setUserEmail } =
-    useContext(GlobalDataContext);
+  const {
+    baseURL,
+    setDefaultHeaders,
+    setIsAuthenticated,
+    setUserFirstName,
+    setUserLastName,
+    setUserEmail,
+  } = useContext(GlobalDataContext);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,8 +36,6 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-
-
       const response = await fetch(`${baseURL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -51,7 +55,6 @@ export default function LoginPage() {
       }
 
       const data = await response.json();
-
 
       const token = data?.access_token;
       const tokenType = data?.token_type || "bearer";
@@ -90,23 +93,19 @@ export default function LoginPage() {
       setUserEmail(email.trim().toLowerCase());
       setIsAuthenticated(true);
       setLoading(false);
-
     } catch (error) {
       console.error("Login failed:", error);
       setError(error?.message || "Login failed.");
       setLoading(false);
     }
-
   };
 
   return (
     <div className="w-full flex items-center justify-center bg-foreground text-text_color ">
-
       <form
         onSubmit={handleLogin}
         className="w-full max-w-md bg-background p-8 rounded-xl shadow-lg flex flex-col items-center justify-center"
       >
-
         <div className="relative flex items-center mb-6 w-full">
           {/* Logo – left */}
           <div className=" cursor-pointer">
@@ -151,21 +150,25 @@ export default function LoginPage() {
 
         <div className="mt-4 text-sm text-center text-text_color">
           Need an account?{" "}
-          <Link href="/create_account" className="text-blue-600 hover:underline font-medium">
+          <Link
+            href="/create_account"
+            className="text-blue-600 hover:underline font-medium"
+          >
             Create account
           </Link>
         </div>
 
         <div className="mt-2 text-sm text-center">
-          <Link href="/forgot_password" className="text-blue-600 hover:underline font-medium">
+          <Link
+            href="/forgot_password"
+            className="text-blue-600 hover:underline font-medium"
+          >
             Forgot password?
           </Link>
         </div>
 
         {error && (
-          <p className="mt-4 text-sm text-center text-red-600">
-            {error}
-          </p>
+          <p className="mt-4 text-sm text-center text-red-600">{error}</p>
         )}
 
         {success && (

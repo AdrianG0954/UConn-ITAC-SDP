@@ -142,9 +142,7 @@ export default function CreateAccountPage() {
         </div>
 
         {error && (
-          <p className="mt-4 text-sm text-center text-red-600">
-            {error}
-          </p>
+          <p className="mt-4 text-sm text-center text-red-600">{error}</p>
         )}
 
         {success && (

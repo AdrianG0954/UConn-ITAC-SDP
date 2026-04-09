@@ -1,23 +1,27 @@
 "use client";
 
+/**
+ * Parse-verify modal: PDF + sidebar bill list + `ParsedEditForm`. Local `jsonData` is the source of truth until Update/Confirm PATCHes the API.
+ */
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon } from "@/svg_icons";
-import PDFListItem from "../pdfListItem";
-import PDFListItemWithPages from "../pdfListItemWithPages";
 import HumanVerifyModalPortal from "../humanVerifyModalPortal";
+import LeftVerifySidebar from "../LeftVerifySidebar";
+import ParseAdditionalContextSection, {
+  withOptionalAdditionalContext,
+} from "../ParseAdditionalContextSection";
+import ConfirmActionModal from "../ConfirmActionModal";
 import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
 import {
-  CONFIRM_BTN,
   FORM_SCROLL,
   LOAD_BLOCK,
   OVERLAY,
   PANEL,
+  LEFT_COLUMN,
   PDF_COLUMN,
   SHELL,
-  SIDE_COLUMN,
-  STRIP_BILLS,
-  STRIP_PDFS,
-  TITLE_BILLS,
+  RIGHT_COLUMN,
   TITLE_PDFS,
   VERIFY_HEADER,
   VERIFY_TITLE,
@@ -39,14 +43,18 @@ function buildIdempotencyKey() {
   );
 }
 
-// Treat any explicit parse error signal as a failed bill in the review UI.
 function billHasParseError(bill) {
-  return bill?.error || bill?.status === "failed" || Boolean(bill?.error_message);
+  return (
+    bill?.error || bill?.status === "failed" || Boolean(bill?.error_message)
+  );
 }
 
-/**
- * Post-parse human verification. Same shell as classification; `jsonData` is source of truth.
- */
+/** Backend could not load this PDF for parsing (no bill rows yet). */
+function pdfHasPrefetchFailure(pdfEntry) {
+  if (!pdfEntry?.error) return false;
+  return Object.keys(pdfEntry?.bills || {}).length === 0;
+}
+
 export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   const [jsonData, setJsonData] = useState(() =>
     normalizeParsedResponsePayload(data),
@@ -55,6 +63,10 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   const [billIndex, setBillIndex] = useState(null);
   const [retryPending, setRetryPending] = useState(false);
   const [confirmPending, setConfirmPending] = useState(false);
+  const [pdfsOpen, setPdfsOpen] = useState(true);
+  const [billsOpen, setBillsOpen] = useState(true);
+  const [contextOpen, setContextOpen] = useState(true);
+  const [confirmPromptOpen, setConfirmPromptOpen] = useState(false);
 
   const jsonDataRef = useRef(jsonData);
   jsonDataRef.current = jsonData;
@@ -110,17 +122,22 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
 
   function handlePdfIndexChange(nextIndex) {
     setPdfIndex(nextIndex);
-    setBillIndex(null);
   }
 
   function isPdfComplete(pdfName) {
     const bills = Object.values(jsonData.data?.[pdfName]?.bills || {});
-    return bills.length > 0 && bills.every((bill) => bill?.status === "confirmed");
+    return (
+      bills.length > 0 && bills.every((bill) => bill?.status === "confirmed")
+    );
   }
 
   function hasFailedBills(payload = jsonData) {
-    return Object.values(payload?.data || {}).some((pdfEntry) =>
-      Object.values(pdfEntry?.bills || {}).some((bill) => billHasParseError(bill)),
+    return Object.values(payload?.data || {}).some(
+      (pdfEntry) =>
+        pdfHasPrefetchFailure(pdfEntry) ||
+        Object.values(pdfEntry?.bills || {}).some((bill) =>
+          billHasParseError(bill),
+        ),
     );
   }
 
@@ -152,7 +169,50 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
         if (ref[path[i]] == null) ref[path[i]] = {};
         ref = ref[path[i]];
       }
-      ref[path[path.length - 1]] = value;
+      const lastKey = path[path.length - 1];
+      if (value === undefined) {
+        if (ref && typeof ref === "object") {
+          delete ref[lastKey];
+        }
+      } else {
+        ref[lastKey] = value;
+      }
+      return updated;
+    });
+  }
+
+  /** Rename a key under `parsed_bill` (path is full path; last segment is the old key). */
+  function renameBillKey(pdfindex, subPDFindex, path, newKey) {
+    const trimmed = String(newKey ?? "").trim();
+    if (!trimmed) return;
+
+    setJsonData((prev) => {
+      const updated = structuredClone(prev);
+      const pdfID = Object.keys(updated.data)[pdfindex];
+      const billID = Object.keys(updated.data[pdfID].bills)[subPDFindex];
+
+      if (path.length === 0) return prev;
+
+      let ref = updated.data[pdfID].bills[billID].parsed_bill;
+      const parentPath = path.slice(0, -1);
+      const oldKey = path[path.length - 1];
+
+      if (oldKey === trimmed) return prev;
+
+      for (let i = 0; i < parentPath.length; i++) {
+        const k = parentPath[i];
+        if (ref[k] == null) ref[k] = {};
+        ref = ref[k];
+      }
+
+      if (ref == null || typeof ref !== "object" || Array.isArray(ref)) {
+        return prev;
+      }
+      if (!(oldKey in ref)) return prev;
+      if (trimmed in ref && trimmed !== oldKey) return prev;
+
+      ref[trimmed] = ref[oldKey];
+      delete ref[oldKey];
       return updated;
     });
   }
@@ -160,34 +220,49 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   async function confirmJob(jobId, billId, billData) {
     try {
       setConfirmPending(true);
-      const billsToConfirm = [
-        {
-          bill_id: billId,
-          parsed_bill: billData?.parsed_bill || {},
-        },
-      ];
-      if (billsToConfirm.length === 0) {
-        console.warn("No bills to confirm");
+      if (!billId) {
+        console.warn("No bill selected to confirm");
         return;
       }
-      await api.patch(`/jobs/${jobId}/bills/confirm-parse`, billsToConfirm, {
-        headers: { "Content-Type": "application/json" },
+
+      await api.patch(`/jobs/${jobId}/bills/${billId}`, {
+        bill_status: "confirmed",
+        parsed_bill: billData?.parsed_bill || {},
       });
-      const confirmedBillIds = new Set(
-        billsToConfirm.map((bill) => String(bill.bill_id)),
-      );
+
+      const confirmedBillIds = new Set([String(billId)]);
+      let nextState = null;
       setJsonData((prev) => {
         const updated = structuredClone(prev);
         for (const pdfEntry of Object.values(updated.data || {})) {
-          for (const [billId, billData] of Object.entries(pdfEntry?.bills || {})) {
+          for (const [billId, billData] of Object.entries(
+            pdfEntry?.bills || {},
+          )) {
             if (confirmedBillIds.has(String(billId))) {
               billData.status = "confirmed";
             }
           }
         }
+        nextState = updated;
         return updated;
       });
-      alert("Bills confirmed successfully!");
+
+      const allConfirmed =
+        nextState &&
+        Object.values(nextState.data || {}).length > 0 &&
+        Object.values(nextState.data || {}).every((pdfEntry) => {
+          const bills = Object.values(pdfEntry?.bills || {});
+          return (
+            bills.length > 0 && bills.every((b) => b?.status === "confirmed")
+          );
+        });
+
+      if (allConfirmed) {
+        // Close the verify modal so the job list/next UI isn't stuck behind it.
+        setPopUpView("");
+      }
+
+      alert(allConfirmed ? "All bills confirmed." : "Bill confirmed.");
     } catch (error) {
       console.error("Failed to confirm bills:", error);
       alert("Failed to confirm bills, check console for details.");
@@ -196,12 +271,29 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
     }
   }
 
-  function mergeRetryResponse(nextParsedData) {
+  async function updateBill(jobId, billId, billData) {
+    try {
+      setConfirmPending(true);
+      if (!billId) {
+        console.warn("No bill selected to update");
+        return;
+      }
+      await api.patch(`/jobs/${jobId}/bills/${billId}`, {
+        parsed_bill: billData?.parsed_bill || {},
+      });
+      alert("Bill updated.");
+    } catch (error) {
+      console.error("Failed to update bill:", error);
+      alert("Failed to update bill, check console for details.");
+    } finally {
+      setConfirmPending(false);
+    }
+  }
+
+  function mergePartialParseRetry(nextParsedData) {
     setJsonData((prev) => {
       const normalized = normalizeParsedResponsePayload(nextParsedData);
       const updated = structuredClone(prev);
-      // The retry endpoint returns only the retried bills, so merge them into the
-      // existing PDF/bill tree instead of replacing the whole review payload.
       for (const [imageId, pdfData] of Object.entries(normalized?.data || {})) {
         if (!updated.data[imageId]) {
           updated.data[imageId] = pdfData;
@@ -226,10 +318,17 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
 
     try {
       setRetryPending(true);
-      const retried = await api.post(`/jobs/${jsonData.job_id}/parse`, parseBody, {
+      const jobId = jsonData.job_id;
+      const enriched = parseBody.map((item) =>
+        withOptionalAdditionalContext(jobId, item.image_id, {
+          image_id: item.image_id,
+          bill_ids: item.bill_ids,
+        }),
+      );
+      const retried = await api.post(`/jobs/${jobId}/parse`, enriched, {
         "Idempotency-Key": buildIdempotencyKey(),
       });
-      mergeRetryResponse(retried);
+      mergePartialParseRetry(retried);
     } catch (error) {
       console.error("Failed to retry bill parsing:", error);
       alert("Failed to retry bill parsing, check console for details.");
@@ -256,8 +355,6 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   }
 
   async function retryAllFailedBills() {
-    // Group only failed bills by PDF/image so the backend can re-run parse on
-    // just the subset that needs another attempt.
     const parseBody = Object.entries(pdfEntries)
       .map(([imageId, pdfData]) => {
         const bill_ids = Object.entries(pdfData?.bills || {})
@@ -290,16 +387,88 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   const pdfIframeKey = `${pdfKeys[pdfIndex] ?? "pdf"}-${currentBillId ?? "overview"}-${currentBillData?.page_splits?.[0] ?? 0}`;
 
   const failedBillsPresent = hasFailedBills();
-  const currentPdfHasFailedBills = Object.values(currentPdf?.bills || {}).some((bill) =>
-    billHasParseError(bill),
+  const currentPdfPrefetchFailed = pdfHasPrefetchFailure(currentPdf);
+  const currentPdfHasFailedBills = Object.values(currentPdf?.bills || {}).some(
+    (bill) => billHasParseError(bill),
   );
   const canConfirmParsedBills =
     hasSelectedBill && hasAnyBills() && !currentBillConfirmed;
+  const allPdfsConfirmed =
+    pdfKeys.length > 0 && pdfKeys.every((pdfId) => isPdfComplete(pdfId));
 
   return (
     <HumanVerifyModalPortal>
       <div className={OVERLAY}>
         <div className={SHELL}>
+          <aside className={LEFT_COLUMN}>
+            <section
+              className={`${PANEL} flex min-h-0 flex-1 flex-col overflow-hidden`}
+            >
+              <h2 className={`${TITLE_PDFS} mb-3`}>PDFs & Bills</h2>
+              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                <LeftVerifySidebar
+                  pdfsOpen={pdfsOpen}
+                  setPdfsOpen={setPdfsOpen}
+                  billsOpen={billsOpen}
+                  setBillsOpen={setBillsOpen}
+                  pdfRows={pdfKeys.map((pdfId, index) => ({
+                    key: pdfId,
+                    name: jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
+                    complete: isPdfComplete(pdfId),
+                    failed:
+                      pdfHasFailedBills(pdfId) ||
+                      pdfHasPrefetchFailure(jsonData.data[pdfId]),
+                  }))}
+                  selectedPdfIndex={pdfIndex}
+                  onSelectPdfIndex={(idx) => handlePdfIndexChange(idx)}
+                  billsRows={Object.entries(
+                    Object.values(jsonData.data || {})[pdfIndex]?.bills || {},
+                  ).map(([billId, billData], index) => ({
+                    key: billId,
+                    label: `Bill ${index + 1}`,
+                    statusLabel: billHasParseError(billData)
+                      ? "failed"
+                      : (billData?.status ?? "—"),
+                    confirmed: billData?.status === "confirmed",
+                    failed: billHasParseError(billData),
+                    billId,
+                  }))}
+                  selectedBillIndex={billIndex}
+                  onSelectBillIndex={(idx) => setBillIndex(idx)}
+                  hasPdfFailures={failedBillsPresent}
+                  hasBillFailures={currentPdfHasFailedBills}
+                  onRetryAllFailedPdfs={() => {
+                    if (!retryPending) retryAllFailedBills();
+                  }}
+                  onRetryAllFailedBills={() => {
+                    if (!retryPending) retryFailedBillsForCurrentPdf();
+                  }}
+                  retryPending={retryPending}
+                  onRetryBill={(bill) => {
+                    if (!currentPdfId) return;
+                    const targetBillId = bill?.billId;
+                    if (!targetBillId) return;
+                    retryBills([
+                      { image_id: currentPdfId, bill_ids: [targetBillId] },
+                    ]);
+                  }}
+                  additionalSection={
+                    currentPdfId ? (
+                      <ParseAdditionalContextSection
+                        key={`${jsonData.job_id}:${currentPdfId}`}
+                        jobId={jsonData.job_id}
+                        imageId={currentPdfId}
+                        enabled={true}
+                        open={contextOpen}
+                        setOpen={setContextOpen}
+                      />
+                    ) : null
+                  }
+                />
+              </div>
+            </section>
+          </aside>
+
           <section className={`${PDF_COLUMN} ${PANEL}`}>
             {pdfIframeSrc ? (
               <iframe
@@ -313,31 +482,21 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
             )}
           </section>
 
-          <aside className={SIDE_COLUMN}>
-            <section className={`shrink-0 ${PANEL}`}>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className={`${TITLE_PDFS} mb-0`}>PDFs</h2>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
-                  {failedBillsPresent ? (
-                    <button
-                      type="button"
-                      disabled={retryPending}
-                      onClick={() => {
-                        if (!retryPending) retryAllFailedBills();
-                      }}
-                      className={`${CONFIRM_BTN} px-4 py-1.5 text-sm ${
-                        retryPending
-                          ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
-                          : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                      }`}
-                    >
-                      {retryPending ? "Retrying..." : "Retry All Failed"}
-                    </button>
-                  ) : null}
+          <aside className={RIGHT_COLUMN}>
+            <section
+              className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${PANEL}`}
+            >
+              <div className={VERIFY_HEADER}>
+                <h2 className={VERIFY_TITLE}>Human verification</h2>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     aria-label="Close"
-                    title={retryPending ? "Wait for parse retry to finish" : undefined}
+                    title={
+                      retryPending
+                        ? "Wait for parse retry to finish"
+                        : undefined
+                    }
                     disabled={retryPending}
                     onClick={() => setPopUpView("")}
                     className={`shrink-0 rounded-full p-1.5 sm:p-2 ${
@@ -353,112 +512,19 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                   </button>
                 </div>
               </div>
-              <div className={STRIP_PDFS}>
-                {pdfKeys.map((pdfId, index) => (
-                  <div key={pdfId} className="shrink-0">
-                    <PDFListItem
-                      item={{
-                        name:
-                          jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
-                      }}
-                      index={index}
-                      pdfindex={pdfIndex}
-                      setPDFindex={handlePdfIndexChange}
-                      isComplete={isPdfComplete(pdfId)}
-                      hasError={pdfHasFailedBills(pdfId)}
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className={`shrink-0 ${PANEL}`}>
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <h2 className={TITLE_BILLS}>Bills</h2>
-                {currentPdfHasFailedBills ? (
-                  <button
-                    type="button"
-                    disabled={retryPending}
-                    onClick={() => {
-                      if (!retryPending) {
-                        retryFailedBillsForCurrentPdf();
-                      }
-                    }}
-                    className={`${CONFIRM_BTN} px-4 py-1.5 text-sm ${
-                      retryPending
-                        ? "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50"
-                        : "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                    }`}
-                  >
-                    {retryPending ? "Retrying..." : "Retry All Failed"}
-                  </button>
-                ) : null}
-              </div>
-              <div className={STRIP_BILLS}>
-                {Object.entries(
-                  Object.values(jsonData.data || {})[pdfIndex]?.bills || {},
-                ).map(([billName, billData], index) => {
-                  const pdfName = pdfKeys[pdfIndex];
-                  return (
-                    <div key={billName} className="shrink-0">
-                      <PDFListItemWithPages
-                        item={{
-                          name: billName,
-                          data: billData,
-                          PDFName: pdfName,
-                        }}
-                        index={index}
-                        subPDFindex={billIndex}
-                        setSubPDFindex={(i) => {
-                          setBillIndex(i);
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section
-              className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${PANEL}`}
-            >
-              <div className={VERIFY_HEADER}>
-                <h2 className={VERIFY_TITLE}>Human verification</h2>
-                <button
-                  type="button"
-                  disabled={
-                    currentBillHasError
-                      ? !currentBillId || retryPending
-                      : !canConfirmParsedBills || confirmPending
-                  }
-                  onClick={() => {
-                    if (currentBillHasError) {
-                      retryCurrentBill();
-                      return;
-                    }
-                    if (canConfirmParsedBills) {
-                      confirmJob(jsonData.job_id, currentBillId, currentBillData);
-                    }
-                  }}
-                  className={`${CONFIRM_BTN} ${
-                    (currentBillHasError && currentBillId && !retryPending) ||
-                    (!currentBillHasError && canConfirmParsedBills && !confirmPending)
-                      ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                      : "cursor-not-allowed opacity-50"
-                  }`}
-                >
-                  {currentBillHasError
-                    ? retryPending
-                      ? "Retrying..."
-                      : "Retry"
-                    : confirmPending
-                      ? "Confirming..."
-                      : "Confirm"}
-                </button>
-              </div>
 
               <div className={FORM_SCROLL}>
-                {currentBill ? (
+                {currentPdfPrefetchFailed ? (
+                  <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <p className="font-semibold">
+                      Could not start parsing this PDF
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap">
+                      {currentPdf?.error_message ||
+                        "Something went wrong before bills could be loaded."}
+                    </p>
+                  </div>
+                ) : currentBill ? (
                   <>
                     {currentBillHasError && (
                       <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -470,6 +536,9 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                       subPDFindex={billIndex}
                       pdfindex={pdfIndex}
                       updateField={updateBillField}
+                      renameKey={(path, newKey) =>
+                        renameBillKey(pdfIndex, billIndex, path, newKey)
+                      }
                       name={currentBill[0]}
                       data={currentBill[1]}
                       json_data={jsonData}
@@ -481,10 +550,88 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                   </p>
                 )}
               </div>
+
+              {!currentPdfPrefetchFailed ? (
+                <div className="mt-3 flex shrink-0 flex-col gap-2">
+                  {currentBillHasError ? (
+                    <button
+                      type="button"
+                      disabled={!currentBillId || retryPending}
+                      onClick={() => {
+                        retryCurrentBill();
+                      }}
+                      className={[
+                        "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                        currentBillId && !retryPending
+                          ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                          : "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50",
+                      ].join(" ")}
+                    >
+                      {retryPending ? "Retrying..." : "Retry"}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={
+                          !currentBillId ||
+                          currentBillConfirmed ||
+                          confirmPending
+                        }
+                        onClick={() => {
+                          if (!currentBillId || currentBillConfirmed) return;
+                          updateBill(
+                            jsonData.job_id,
+                            currentBillId,
+                            currentBillData,
+                          );
+                        }}
+                        className={[
+                          "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                          currentBillId &&
+                          !currentBillConfirmed &&
+                          !confirmPending
+                            ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                            : "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50",
+                        ].join(" ")}
+                      >
+                        {confirmPending ? "Saving..." : "Update"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canConfirmParsedBills || confirmPending}
+                        onClick={() => {
+                          if (!canConfirmParsedBills) return;
+                          setConfirmPromptOpen(true);
+                        }}
+                        className={[
+                          "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                          canConfirmParsedBills && !confirmPending
+                            ? "cursor-pointer bg-background text-black hover:opacity-90"
+                            : "cursor-not-allowed bg-background/50 text-black/50",
+                        ].join(" ")}
+                      >
+                        {currentBillConfirmed ? "Confirmed" : "Confirm"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
             </section>
           </aside>
         </div>
       </div>
+
+      <ConfirmActionModal
+        open={confirmPromptOpen}
+        busy={confirmPending || retryPending}
+        onCancel={() => setConfirmPromptOpen(false)}
+        onConfirm={() => {
+          if (!canConfirmParsedBills) return;
+          setConfirmPromptOpen(false);
+          confirmJob(jsonData.job_id, currentBillId, currentBillData);
+        }}
+      />
     </HumanVerifyModalPortal>
   );
 }

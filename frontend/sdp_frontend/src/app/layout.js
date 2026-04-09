@@ -13,17 +13,13 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className="antialiased">
-
         <GlobalDataProvider>
           <AdminViewDataProvider>
             <BillUploadDataProvider>
-              <DashboardDataProvider>
-                {children}
-              </DashboardDataProvider>
+              <DashboardDataProvider>{children}</DashboardDataProvider>
             </BillUploadDataProvider>
           </AdminViewDataProvider>
         </GlobalDataProvider>
-
       </body>
     </html>
   );

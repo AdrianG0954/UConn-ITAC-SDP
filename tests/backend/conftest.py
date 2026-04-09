@@ -81,7 +81,6 @@ async def create_sample_job(db_engine, create_sample_user):
                 id=TEST_JOB,
                 name="test_job",
                 created_by=TEST_USER,
-                year=2024,
                 company_code="TEST",
                 status=JobStatusEnum.CLASSIFYING
             )

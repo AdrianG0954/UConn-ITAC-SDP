@@ -13,7 +13,7 @@ export const UploadIcon = ({ width = 24, height = 24, ...props }) => (
   </svg>
 );
 
-export default UploadIcon
+export default UploadIcon;
 
 export const PDFIcon = ({ width = 24, height = 24, ...props }) => (
   <svg
@@ -70,7 +70,12 @@ export const PDFIcon = ({ width = 24, height = 24, ...props }) => (
   </svg>
 );
 
-export const CloseIcon = ({ width = 36, height = 36, color = "#202327", ...props }) => {
+export const CloseIcon = ({
+  width = 36,
+  height = 36,
+  color = "#202327",
+  ...props
+}) => {
   return (
     <svg
       width={width}
@@ -91,61 +96,6 @@ export const CloseIcon = ({ width = 36, height = 36, color = "#202327", ...props
   );
 };
 
-export function ArrowDownIcon({ width = 24, height = 24, stroke = "#000" }) {
-  return (
-    <svg
-      width={width}
-      height={height}
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M7 10L12 15L17 10"
-        stroke={stroke}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-export function ArrowIcon(props) {
-  const {
-    size = 24,
-    fill = "currentColor",
-    className = "",
-    direction = "left", // "left" | "right"
-    ...rest
-  } = props;
-
-  const rotation = {
-    left: "rotate(0 8 8)",
-    right: "rotate(180 8 8)",
-  };
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      {...rest}
-    >
-      <g transform={rotation[direction]}>
-        <path
-          d="M8 10L8 14L6 14L0 8L6 2L8 2L8 6L16 6L16 10L8 10Z"
-          stroke={fill}
-        />
-      </g>
-    </svg>
-  );
-}
-
-
 export function LoadingCircle({ className = "" }) {
   return (
     <motion.svg
@@ -155,7 +105,7 @@ export function LoadingCircle({ className = "" }) {
       transition={{
         repeat: Infinity,
         duration: 1,
-        ease: "linear"
+        ease: "linear",
       }}
     >
       <circle
@@ -166,8 +116,7 @@ export function LoadingCircle({ className = "" }) {
         stroke="#000000"
         strokeWidth="2"
         strokeDasharray="3 3"
-      >
-      </circle>
+      ></circle>
     </motion.svg>
   );
 }

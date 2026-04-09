@@ -6,27 +6,27 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint src",
+    "format": "prettier --write \"src/**/*.{js,jsx,mjs}\" \"*.{mjs,json}\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,mjs}\" \"*.{mjs,json}\""
   },
   "dependencies": {
-    "@headlessui/react": "^2.2.9",
     "@heroicons/react": "^2.2.0",
-    "bootstrap": "^5.3.8",
     "framer-motion": "^12.23.26",
     "next": "^16.0.10",
     "pdf-lib": "^1.17.1",
     "react": "19.2.0",
-    "react-bootstrap": "^2.10.10",
     "react-dom": "19.2.0",
-    "react-dropzone": "^14.3.8",
-    "react-pdf": "^10.3.0",
-    "uuid": "^13.0.0"
+    "react-dropzone": "^14.3.8"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.0.3",
+    "eslint-config-prettier": "^10.1.1",
+    "postcss": "^8.5.6",
+    "prettier": "^3.6.2",
     "tailwindcss": "^4"
   }
 }

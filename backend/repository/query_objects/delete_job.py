@@ -8,14 +8,14 @@ from backend.config import get_async_s3_client
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 
-async def delete_job_query(db_session: AsyncSession, job_id: UUID) -> None:
+async def delete_job_query(db_session: AsyncSession, user_id: UUID, job_id: UUID) -> None:
     """
     Deletes a job and its associated data and images from S3.
     """
     image_repo = ImageObjectsRepository(db_session)
     job_repo = JobRepository(db_session)
 
-    images = await image_repo.get_images_from_job_id(job_id)
+    images = await image_repo.get_images_from_job_id(user_id, job_id)
 
     # we should never have a job with no images
     if not images:
@@ -26,7 +26,7 @@ async def delete_job_query(db_session: AsyncSession, job_id: UUID) -> None:
             # Concurrently delete images from S3
             async with TaskGroup() as tg:
                 for image in images:
-                    tg.create_task(delete_images(image.object_key, s3_client))
+                    tg.create_task(delete_images(s3_client, image.object_key))
     except Exception as e:
         raise Exception(f"Error occurred while deleting images from S3: {str(e)}")
 

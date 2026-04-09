@@ -69,7 +69,8 @@ export default function ForgotPasswordPage() {
         </div>
 
         <p className="mb-4 w-full text-sm text-black/70">
-          Enter the email tied to your account and we&apos;ll submit a reset request.
+          Enter the email tied to your account and we&apos;ll submit a reset
+          request.
         </p>
 
         <div className="w-full">
@@ -97,9 +98,7 @@ export default function ForgotPasswordPage() {
         </div>
 
         {error ? (
-          <p className="mt-4 text-sm text-center text-red-600">
-            {error}
-          </p>
+          <p className="mt-4 text-sm text-center text-red-600">{error}</p>
         ) : null}
 
         {success ? (

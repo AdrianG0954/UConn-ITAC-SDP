@@ -11,11 +11,11 @@ class JobRepository:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
+
     async def create_job(
             self, 
             name: str,
             created_by: UUID, 
-            year: int, 
             company_code: str, 
             status: JobStatusEnum = JobStatusEnum.CLASSIFYING
         ) -> UUID:
@@ -29,13 +29,13 @@ class JobRepository:
             id=job_id,
             name=name,
             created_by=created_by,
-            year=year,
             company_code=company_code,
             status=status
         )
         self.db_session.add(new_job)
 
         return job_id
+
     
     async def get_jobs(self, user_id: UUID, query_params: GetJobsQueryParams) -> List[Jobs]:
         """
@@ -67,16 +67,18 @@ class JobRepository:
         job_objects = list(result.scalars().all())
         return job_objects
 
-    async def get_job(self, job_id: UUID) -> Optional[Jobs]:
-        return await self.db_session.get(Jobs, job_id)
+
+    async def get_job(self, user_id: UUID, job_id: UUID) -> Optional[Jobs]:
+        stmt = select(Jobs).where(Jobs.id == job_id, Jobs.created_by == user_id)
+        result = await self.db_session.execute(stmt)
+        return result.scalar_one_or_none()
 
     async def update_job(
             self, 
+            user_id: UUID,
             job_id: UUID,
             name: Optional[str] = None,
             status: Optional[JobStatusEnum] = None,
-            year: Optional[int] = None,
-            company_code: Optional[str] = None
         ) -> Optional[UUID]:
         """
         Update job. Only non-None fields in 'updates' will be applied.
@@ -86,12 +88,8 @@ class JobRepository:
             updates["name"] = name
         if status is not None:
             updates["status"] = status
-        if year is not None:
-            updates["year"] = year
-        if company_code is not None:
-            updates["company_code"] = company_code
 
-        stmt = update(Jobs).where(Jobs.id == job_id).values(**updates).returning(Jobs.id)
+        stmt = update(Jobs).where(Jobs.id == job_id, Jobs.created_by == user_id).values(**updates).returning(Jobs.id)
         res = await self.db_session.execute(stmt)
         return res.scalar_one_or_none()
 

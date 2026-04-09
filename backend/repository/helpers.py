@@ -1,6 +1,6 @@
 from backend.config import get_bucket_name
 
-async def delete_images(object_key: str, s3_client) -> None:
+async def delete_images(s3_client, object_key: str) -> None:
     """ 
     Deletes an image from s3
     """
