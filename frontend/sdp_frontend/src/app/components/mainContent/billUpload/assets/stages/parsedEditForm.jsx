@@ -5,7 +5,7 @@
  * `updateField(..., undefined)` removes a key; `renameKey` renames the last segment of a path.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CollapsibleSection from "../CollapsibleSection";
 import ConfirmActionModal from "../ConfirmActionModal";
 
@@ -76,6 +76,45 @@ function getParentObject(root, pathToEntry) {
 
 function parsedFieldKeyLabel(key) {
   return String(key).replaceAll("_", " ");
+}
+
+/** Root of `parsed_bill` only: billing period first so UI matches prompts regardless of JSON key order. */
+const BILLING_PERIOD_KEYS_FIRST = [
+  "billing_period_start_date",
+  "billing_period_end_date",
+];
+
+const BILLING_PERIOD_DATE_KEYS = new Set(BILLING_PERIOD_KEYS_FIRST);
+
+function isBillingPeriodDateKey(key) {
+  return BILLING_PERIOD_DATE_KEYS.has(String(key));
+}
+
+function isBillingPeriodValueMissing(value) {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string" && value.trim() === "") return true;
+  return false;
+}
+
+/** Keep MM/DD/YYYY as text; do not use parseScalarFromInput (e.g. "0" → number breaks typing). */
+function billingPeriodDateFromInput(raw) {
+  const t = String(raw ?? "").trim();
+  if (t === "") return null;
+  return t;
+}
+
+const BILLING_DATE_MISSING_ROW =
+  `${PARSED_FIELD_ROW_OUTER} rounded-lg border border-red-300 bg-red-50/40`;
+const BILLING_DATE_MISSING_INPUT = `${PARSED_TEXT_INPUT} border-red-400 bg-red-50`;
+
+function orderedParsedBillRootEntries(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return Object.entries(obj || {});
+  }
+  const keys = Object.keys(obj);
+  const head = BILLING_PERIOD_KEYS_FIRST.filter((k) => keys.includes(k));
+  const tail = keys.filter((k) => !BILLING_PERIOD_KEYS_FIRST.includes(k));
+  return [...head, ...tail].map((k) => [k, obj[k]]);
 }
 
 function RemoveXButton({ path, ariaLabel = "Remove", size = "md", onRemove }) {
@@ -181,28 +220,30 @@ function KeyLabelRow({
   onOpenRename,
 }) {
   return (
-    <div
-      className={`flex min-w-0 items-center justify-between gap-2 ${rowClassName}`}
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <label
-          className={
-            raw
-              ? "block min-w-0 flex-1 break-words text-sm text-text_color/80"
-              : "block min-w-0 flex-1 break-words text-sm font-medium capitalize text-text_color/90"
-          }
-          title={String(displayKey)}
-        >
-          {raw ? displayKey : parsedFieldKeyLabel(displayKey)}
-        </label>
-        <RenameKeyButton
-          path={path}
-          canRename={canRename}
-          onOpenRename={onOpenRename}
-        />
+    <>
+      <div
+        className={`flex min-w-0 items-center justify-between gap-2 ${rowClassName}`}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <label
+            className={
+              raw
+                ? "block min-w-0 flex-1 break-words text-sm text-text_color/80"
+                : "block min-w-0 flex-1 break-words text-sm font-medium capitalize text-text_color/90"
+            }
+            title={String(displayKey)}
+          >
+            {raw ? displayKey : parsedFieldKeyLabel(displayKey)}
+          </label>
+          <RenameKeyButton
+            path={path}
+            canRename={canRename}
+            onOpenRename={onOpenRename}
+          />
+        </div>
+        {children}
       </div>
-      {children}
-    </div>
+    </>
   );
 }
 
@@ -233,11 +274,8 @@ export default function ParsedEditForm({
   const [renameDraft, setRenameDraft] = useState("");
   const [renameError, setRenameError] = useState("");
 
-  // With natural-height sections (no inner scroll), default to collapsed to avoid
-  // huge initial renders for deeply populated parsed bills.
   const defaultSectionOpen = false;
 
-  /** Collapsible open state keyed by dotted path; default follows nesting depth. */
   const setPathOpen = (pathKey, defaultOpen, updater) => {
     setOpenByPath((prev) => {
       const current = prev[pathKey] ?? defaultOpen;
@@ -246,6 +284,10 @@ export default function ParsedEditForm({
       return { ...prev, [pathKey]: next };
     });
   };
+
+  useEffect(() => {
+    setOpenByPath({});
+  }, [pdfindex, subPDFindex]);
 
   const bill = useMemo(() => {
     if (pdfindex == null || subPDFindex == null) return null;
@@ -380,13 +422,21 @@ export default function ParsedEditForm({
   };
 
   const renderObject = (obj, path = [], level = 1) => {
-    return Object.entries(obj).map(([key, value]) => {
+    const entries =
+      path.length === 0
+        ? orderedParsedBillRootEntries(obj)
+        : Object.entries(obj || {});
+    return entries.map(([key, value]) => {
       const currentPath = [...path, key];
       const pathKey = currentPath.join(".");
 
       if (value === null) {
+        const billingDateMissing = isBillingPeriodDateKey(key);
         return (
-          <div key={pathKey} className={PARSED_FIELD_ROW_OUTER}>
+          <div
+            key={pathKey}
+            className={billingDateMissing ? BILLING_DATE_MISSING_ROW : PARSED_FIELD_ROW_OUTER}
+          >
             <KeyLabelRow
               path={currentPath}
               displayKey={key}
@@ -401,11 +451,21 @@ export default function ParsedEditForm({
             </KeyLabelRow>
             <input
               type="text"
-              className={`${PARSED_TEXT_INPUT} placeholder:text-zinc-400`}
+              aria-invalid={billingDateMissing}
+              className={
+                billingDateMissing
+                  ? `${BILLING_DATE_MISSING_INPUT} placeholder:text-red-400`
+                  : `${PARSED_TEXT_INPUT} placeholder:text-zinc-400`
+              }
               value=""
               placeholder="null — type a value (clear to keep null)"
               onChange={(e) =>
-                handleChange(currentPath, parseScalarFromInput(e.target.value))
+                handleChange(
+                  currentPath,
+                  isBillingPeriodDateKey(key)
+                    ? billingPeriodDateFromInput(e.target.value)
+                    : parseScalarFromInput(e.target.value),
+                )
               }
             />
           </div>
@@ -417,8 +477,7 @@ export default function ParsedEditForm({
           return renderInlineObjectSection(currentPath, key, value, pathKey, level);
         }
         const entries = Object.entries(value);
-        const defaultOpen = defaultSectionOpen;
-        const isOpen = openByPath[pathKey] ?? defaultOpen;
+        const isOpen = openByPath[pathKey] ?? defaultSectionOpen;
         return (
           <div key={pathKey} className={PARSED_FIELD_ROW_OUTER}>
             <CollapsibleSection
@@ -428,7 +487,7 @@ export default function ParsedEditForm({
                 <FieldCountBadge>{entries.length} items</FieldCountBadge>
               }
               open={isOpen}
-              setOpen={(next) => setPathOpen(pathKey, defaultOpen, next)}
+              setOpen={(next) => setPathOpen(pathKey, defaultSectionOpen, next)}
               rightActions={
                 <ParsedCollapsibleToolbar
                   path={currentPath}
@@ -486,8 +545,7 @@ export default function ParsedEditForm({
           return renderInlineObjectSection(currentPath, key, value, pathKey, level);
         }
         const entriesCount = Object.keys(value || {}).length;
-        const defaultOpen = defaultSectionOpen;
-        const isOpen = openByPath[pathKey] ?? defaultOpen;
+        const isOpen = openByPath[pathKey] ?? defaultSectionOpen;
         return (
           <div key={pathKey} className={PARSED_FIELD_ROW_OUTER}>
             <CollapsibleSection
@@ -497,7 +555,7 @@ export default function ParsedEditForm({
                 <FieldCountBadge>{entriesCount} fields</FieldCountBadge>
               }
               open={isOpen}
-              setOpen={(next) => setPathOpen(pathKey, defaultOpen, next)}
+              setOpen={(next) => setPathOpen(pathKey, defaultSectionOpen, next)}
               rightActions={
                 <ParsedCollapsibleToolbar
                   path={currentPath}
@@ -518,6 +576,47 @@ export default function ParsedEditForm({
                 {renderObject(value, currentPath, level + 1)}
               </div>
             </CollapsibleSection>
+          </div>
+        );
+      }
+
+      if (isBillingPeriodDateKey(key)) {
+        const billingDateMissing = isBillingPeriodValueMissing(value);
+        const display =
+          value === null || value === undefined ? "" : String(value);
+        return (
+          <div
+            key={pathKey}
+            className={
+              billingDateMissing ? BILLING_DATE_MISSING_ROW : PARSED_FIELD_ROW_OUTER
+            }
+          >
+            <KeyLabelRow
+              path={currentPath}
+              displayKey={key}
+              canRename={canRename}
+              onOpenRename={openRenameModal}
+            >
+              <RemoveXButton
+                path={currentPath}
+                ariaLabel="Remove field"
+                onRemove={requestDelete}
+              />
+            </KeyLabelRow>
+            <input
+              type="text"
+              aria-invalid={billingDateMissing}
+              className={
+                billingDateMissing ? BILLING_DATE_MISSING_INPUT : PARSED_TEXT_INPUT
+              }
+              value={display}
+              onChange={(e) =>
+                handleChange(
+                  currentPath,
+                  billingPeriodDateFromInput(e.target.value),
+                )
+              }
+            />
           </div>
         );
       }

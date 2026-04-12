@@ -27,6 +27,7 @@ import {
   VERIFY_TITLE,
 } from "../humanVerifyModalTokens";
 import ParsedEditForm from "./parsedEditForm";
+import AnalysisModal from "./analysisModal";
 import {
   cloneJobPayload,
   normalizeParsedResponsePayload,
@@ -55,7 +56,21 @@ function pdfHasPrefetchFailure(pdfEntry) {
   return Object.keys(pdfEntry?.bills || {}).length === 0;
 }
 
-export default function ParsedHumanVerify({ data, setPopUpView, api }) {
+function billMatchesFilterSelection(filteredBillIds, billId) {
+  if (filteredBillIds === null) return true;
+  return filteredBillIds.has(String(billId));
+}
+
+/**
+ * Post-parse human verification. Same shell as classification; `jsonData` is source of truth.
+ */
+export default function ParsedHumanVerify({
+  data,
+  setPopUpView,
+  api,
+  openAnalysisOnLoad = false,
+  analysisFromStoredOnly = false,
+}) {
   const [jsonData, setJsonData] = useState(() =>
     normalizeParsedResponsePayload(data),
   );
@@ -63,6 +78,13 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   const [billIndex, setBillIndex] = useState(null);
   const [retryPending, setRetryPending] = useState(false);
   const [confirmPending, setConfirmPending] = useState(false);
+  const [filterPending, setFilterPending] = useState(false);
+  const [filteredBillIds, setFilteredBillIds] = useState(null);
+  const [analysisPending, setAnalysisPending] = useState(false);
+  const [analysisData, setAnalysisData] = useState(null);
+  const [analysisError, setAnalysisError] = useState("");
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [showFilterConfirmModal, setShowFilterConfirmModal] = useState(false);
   const [pdfsOpen, setPdfsOpen] = useState(true);
   const [billsOpen, setBillsOpen] = useState(true);
   const [contextOpen, setContextOpen] = useState(true);
@@ -76,6 +98,13 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
       revokeBlobUrlsInHumanVerifyPayload(prev);
       return normalizeParsedResponsePayload(cloneJobPayload(data));
     });
+    setFilteredBillIds(null);
+    setAnalysisOpen(false);
+    setAnalysisData(null);
+    setAnalysisError("");
+    setShowFilterConfirmModal(false);
+    setPdfIndex(0);
+    setBillIndex(null);
   }, [data]);
 
   useEffect(() => {
@@ -125,10 +154,13 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
   }
 
   function isPdfComplete(pdfName) {
-    const bills = Object.values(jsonData.data?.[pdfName]?.bills || {});
-    return (
-      bills.length > 0 && bills.every((bill) => bill?.status === "confirmed")
-    );
+    const bills = Object.entries(jsonData.data?.[pdfName]?.bills || {})
+      .filter(([billId]) =>
+        billMatchesFilterSelection(filteredBillIds, billId)
+      )
+      .map(([, bill]) => bill);
+  
+    return bills.length > 0 && bills.every((bill) => bill?.status === "confirmed");
   }
 
   function hasFailedBills(payload = jsonData) {
@@ -215,6 +247,8 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
       delete ref[oldKey];
       return updated;
     });
+
+    setFilteredBillIds(null);
   }
 
   async function confirmJob(jobId, billId, billData) {
@@ -339,15 +373,36 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
 
   const pdfEntries = jsonData.data || {};
   const pdfKeys = Object.keys(pdfEntries);
-  const currentPdfId = pdfKeys[pdfIndex];
-  const currentPdf = pdfKeys[pdfIndex] ? pdfEntries[pdfKeys[pdfIndex]] : {};
-  const billEntries = Object.entries(currentPdf.bills || {});
+  const visiblePdfKeys = filteredBillIds
+    ? pdfKeys.filter((pdfId) =>
+        Object.keys(pdfEntries[pdfId]?.bills || {}).some((billId) =>
+          filteredBillIds.has(String(billId)),
+        ),
+      )
+    : pdfKeys;
+  const currentPdfId = visiblePdfKeys[pdfIndex];
+  const currentPdf = currentPdfId ? pdfEntries[currentPdfId] : {};
+  const billEntries = Object.entries(currentPdf?.bills || {}).filter(
+    ([billId]) => billMatchesFilterSelection(filteredBillIds, billId),
+  );
   const currentBill = billIndex != null ? billEntries[billIndex] : null;
   const currentBillId = currentBill?.[0] ?? null;
   const currentBillData = currentBill?.[1] ?? null;
   const currentBillHasError = billHasParseError(currentBillData);
   const currentBillConfirmed = currentBillData?.status === "confirmed";
   const hasSelectedBill = currentBillId != null;
+  const reviewMode = filteredBillIds === null ? "all" : "filtered";
+
+  /** Index of the selected bill in the full (unfiltered) `bills` map — required for `updateBillField` / `renameBillKey`. */
+  const billSubIndexForApi =
+    currentPdfId && currentBillId != null
+      ? Object.keys(pdfEntries[currentPdfId]?.bills || {}).indexOf(
+          String(currentBillId),
+        )
+      : -1;
+
+  const pdfIndexForApi =
+    currentPdfId != null ? pdfKeys.indexOf(currentPdfId) : -1;
 
   async function retryCurrentBill() {
     if (!currentPdfId || !currentBillId) return;
@@ -384,7 +439,7 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
     currentPdf.pdfImage,
     currentBillData?.page_splits?.[0],
   );
-  const pdfIframeKey = `${pdfKeys[pdfIndex] ?? "pdf"}-${currentBillId ?? "overview"}-${currentBillData?.page_splits?.[0] ?? 0}`;
+  const pdfIframeKey = `${currentPdfId ?? "pdf"}-${currentBillId ?? "overview"}-${currentBillData?.page_splits?.[0] ?? 0}`;
 
   const failedBillsPresent = hasFailedBills();
   const currentPdfPrefetchFailed = pdfHasPrefetchFailure(currentPdf);
@@ -392,9 +447,102 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
     (bill) => billHasParseError(bill),
   );
   const canConfirmParsedBills =
-    hasSelectedBill && hasAnyBills() && !currentBillConfirmed;
-  const allPdfsConfirmed =
-    pdfKeys.length > 0 && pdfKeys.every((pdfId) => isPdfComplete(pdfId));
+    reviewMode === "filtered" &&
+    hasSelectedBill &&
+    hasAnyBills() &&
+    !currentBillConfirmed;
+  const reviewableBills = Object.entries(pdfEntries).flatMap(([, pdfEntry]) =>
+    Object.entries(pdfEntry?.bills || {}).filter(
+      ([, bill]) => !billHasParseError(bill),
+    ),
+  );
+  const filteredBillCount = filteredBillIds?.size ?? 0;
+  const confirmedFilteredBillCount =
+    filteredBillIds == null
+      ? 0
+      : reviewableBills.filter(
+          ([billId, bill]) =>
+            filteredBillIds.has(String(billId)) && bill?.status === "confirmed",
+        ).length;
+  const allFilteredBillsConfirmed =
+    reviewMode === "filtered" &&
+    filteredBillCount > 0 &&
+    confirmedFilteredBillCount === filteredBillCount;
+
+  useEffect(() => {
+    if (pdfIndex >= visiblePdfKeys.length) {
+      setPdfIndex(0);
+      setBillIndex(null);
+    }
+  }, [pdfIndex, visiblePdfKeys.length]);
+
+  useEffect(() => {
+    if (billIndex != null && billIndex >= billEntries.length) {
+      setBillIndex(billEntries.length > 0 ? 0 : null);
+    }
+  }, [billEntries.length, billIndex]);
+
+  async function filterBillsForConfirmation() {
+    try {
+      setFilterPending(true);
+      const response = await api.post(`/jobs/${jsonData.job_id}/bills/filter`, {});
+      const nextFilteredBillIds = new Set((response || []).map((billId) => String(billId)));
+      setFilteredBillIds(nextFilteredBillIds);
+      setPdfIndex(0);
+      setBillIndex(nextFilteredBillIds.size > 0 ? 0 : null);
+      if (nextFilteredBillIds.size === 0) {
+        alert("No bills were returned by the filter.");
+      }
+    } catch (error) {
+      console.error("Failed to filter bills:", error);
+      alert("Failed to filter bills, check console for details.");
+    } finally {
+      setFilterPending(false);
+    }
+  }
+
+  async function openAnalysisModal() {
+    try {
+      setAnalysisPending(true);
+      setAnalysisError("");
+      setAnalysisOpen(true);
+      const storedAnalysisResponse = await api.get(`/jobs/${jsonData.job_id}/analysis`);
+      const storedAnalysisData = storedAnalysisResponse?.data || {};
+
+      if (Object.keys(storedAnalysisData).length > 0) {
+        setAnalysisData(storedAnalysisData);
+        return;
+      }
+
+      if (analysisFromStoredOnly) {
+        setAnalysisData(null);
+        setAnalysisError("No saved analysis found for this job yet.");
+        return;
+      }
+
+      const billIdsForAnalysis = filteredBillIds == null ? [] : Array.from(filteredBillIds);
+      const runResponse = await api.post(
+        `/jobs/${jsonData.job_id}/analysis/run`,
+        billIdsForAnalysis,
+      );
+      setAnalysisData(runResponse?.data || {});
+    } catch (error) {
+      console.error("Failed to run analysis:", error);
+      setAnalysisData(null);
+      setAnalysisError("Failed to run analysis. Check console for details.");
+    } finally {
+      setAnalysisPending(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!openAnalysisOnLoad) {
+      return;
+    }
+    openAnalysisModal();
+    // Run once when loaded for analyzed job resume flow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAnalysisOnLoad]);
 
   return (
     <HumanVerifyModalPortal>
@@ -411,7 +559,7 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                   setPdfsOpen={setPdfsOpen}
                   billsOpen={billsOpen}
                   setBillsOpen={setBillsOpen}
-                  pdfRows={pdfKeys.map((pdfId, index) => ({
+                  pdfRows={visiblePdfKeys.map((pdfId, index) => ({
                     key: pdfId,
                     name: jsonData.data[pdfId].pdfName ?? `PDF ${index + 1}`,
                     complete: isPdfComplete(pdfId),
@@ -421,9 +569,7 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                   }))}
                   selectedPdfIndex={pdfIndex}
                   onSelectPdfIndex={(idx) => handlePdfIndexChange(idx)}
-                  billsRows={Object.entries(
-                    Object.values(jsonData.data || {})[pdfIndex]?.bills || {},
-                  ).map(([billId, billData], index) => ({
+                  billsRows={billEntries.map(([billId, billData], index) => ({
                     key: billId,
                     label: `Bill ${index + 1}`,
                     statusLabel: billHasParseError(billData)
@@ -466,6 +612,39 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                   }
                 />
               </div>
+
+              {reviewMode === "filtered" ? (
+                <button
+                  type="button"
+                  disabled={
+                    analysisPending ||
+                    filterPending ||
+                    confirmPending ||
+                    !allFilteredBillsConfirmed
+                  }
+                  onClick={() => {
+                    if (!analysisPending && allFilteredBillsConfirmed) {
+                      openAnalysisModal();
+                    }
+                  }}
+                  title={
+                    !allFilteredBillsConfirmed
+                      ? "Confirm all filtered bills before running analysis"
+                      : undefined
+                  }
+                  className={[
+                    "mt-3 w-full rounded-xl px-6 py-3 text-sm font-bold shadow-lg",
+                    analysisPending ||
+                    filterPending ||
+                    confirmPending ||
+                    !allFilteredBillsConfirmed
+                      ? "cursor-not-allowed bg-background/50 text-black/50"
+                      : "cursor-pointer bg-background text-black hover:opacity-90",
+                  ].join(" ")}
+                >
+                  {analysisPending ? "Running Analysis..." : "Analysis"}
+                </button>
+              ) : null}
             </section>
           </aside>
 
@@ -487,31 +666,74 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
               className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${PANEL}`}
             >
               <div className={VERIFY_HEADER}>
-                <h2 className={VERIFY_TITLE}>Human verification</h2>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    title={
-                      retryPending
-                        ? "Wait for parse retry to finish"
-                        : undefined
-                    }
-                    disabled={retryPending}
-                    onClick={() => setPopUpView("")}
-                    className={`shrink-0 rounded-full p-1.5 sm:p-2 ${
-                      retryPending
-                        ? "cursor-not-allowed opacity-40"
-                        : "hover:bg-white/10"
-                    }`}
-                  >
-                    <CloseIcon
-                      color="#FFFFFF"
-                      className="h-8 w-8 fill-white sm:h-9 sm:w-9"
-                    />
-                  </button>
+                <div className="min-w-0 flex-1">
+                  <h2 className={VERIFY_TITLE}>Human verification</h2>
                 </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  title={
+                    retryPending
+                      ? "Wait for parse retry to finish"
+                      : undefined
+                  }
+                  disabled={retryPending}
+                  onClick={() => setPopUpView("")}
+                  className={`shrink-0 rounded-full p-1.5 sm:p-2 ${
+                    retryPending
+                      ? "cursor-not-allowed opacity-40"
+                      : "hover:bg-white/10"
+                  }`}
+                >
+                  <CloseIcon
+                    color="#FFFFFF"
+                    className="h-8 w-8 fill-white sm:h-9 sm:w-9"
+                  />
+                </button>
               </div>
+
+              {reviewMode === "all" ? (
+                <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 rounded-xl border border-darker_foregrund/35 bg-foreground/30 px-3 py-2.5 sm:px-4">
+                    <p className="text-[13px] leading-relaxed text-text_color/90 sm:text-sm">
+                      <span className="font-semibold text-text_color">
+                        Billing dates
+                      </span>
+                      <span className="text-text_color/55"> · </span>
+                      <span className="text-text_color/80">
+                        Check each bill&apos;s start and end dates, check{" "}
+                        <span className="font-semibold text-text_color">
+                          Account Number
+                        </span>
+                        , then run{" "}
+                        <span className="font-semibold text-text_color">
+                          Filter Bills
+                        </span>{" "}
+                        and confirm the filtered set to finish this step.
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={failedBillsPresent || filterPending}
+                      onClick={() => {
+                        if (!failedBillsPresent) {
+                          setShowFilterConfirmModal(true);
+                        }
+                      }}
+                      className={[
+                        "rounded-xl px-4 py-2 text-sm font-semibold shadow-sm",
+                        !failedBillsPresent && !filterPending
+                          ? "cursor-pointer bg-background text-black hover:opacity-90"
+                          : "cursor-not-allowed bg-background/50 text-black/50",
+                      ].join(" ")}
+                    >
+                      {filterPending ? "Filtering..." : "Filter Bills"}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               <div className={FORM_SCROLL}>
                 {currentPdfPrefetchFailed ? (
@@ -532,17 +754,24 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                           "This bill failed to parse. Retry it to continue."}
                       </div>
                     )}
-                    <ParsedEditForm
-                      subPDFindex={billIndex}
-                      pdfindex={pdfIndex}
-                      updateField={updateBillField}
-                      renameKey={(path, newKey) =>
-                        renameBillKey(pdfIndex, billIndex, path, newKey)
-                      }
-                      name={currentBill[0]}
-                      data={currentBill[1]}
-                      json_data={jsonData}
-                    />
+                    {pdfIndexForApi >= 0 && billSubIndexForApi >= 0 ? (
+                      <ParsedEditForm
+                        subPDFindex={billSubIndexForApi}
+                        pdfindex={pdfIndexForApi}
+                        updateField={updateBillField}
+                        renameKey={(path, newKey) =>
+                          renameBillKey(
+                            pdfIndexForApi,
+                            billSubIndexForApi,
+                            path,
+                            newKey,
+                          )
+                        }
+                        name={currentBill[0]}
+                        data={currentBill[1]}
+                        json_data={jsonData}
+                      />
+                    ) : null}
                   </>
                 ) : (
                   <p className="text-base text-text_color/60">
@@ -600,6 +829,11 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
                       <button
                         type="button"
                         disabled={!canConfirmParsedBills || confirmPending}
+                        title={
+                          reviewMode === "all" && !currentBillHasError
+                            ? "Run Filter Bills first. Confirm is only available after filtering."
+                            : undefined
+                        }
                         onClick={() => {
                           if (!canConfirmParsedBills) return;
                           setConfirmPromptOpen(true);
@@ -621,7 +855,52 @@ export default function ParsedHumanVerify({ data, setPopUpView, api }) {
           </aside>
         </div>
       </div>
+      {analysisOpen ? (
+        <AnalysisModal
+          analysisData={analysisData}
+          analysisPending={analysisPending}
+          analysisError={analysisError}
+          onClose={() => {
+            if (!analysisPending) {
+              setPopUpView("");
+            }
+          }}
+        />
+      ) : null}
 
+      {showFilterConfirmModal ? (
+        <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/30 px-4">
+          <div className="w-full max-w-md rounded-2xl border-2 border-darker_foregrund bg-white p-6 text-black shadow-xl">
+            <h2 className="text-xl font-semibold">Filter Bills?</h2>
+            <p className="mt-3 text-sm text-black/70">
+              Filtering uses parsed billing dates. Please verify each bill&apos;s
+              dates and{" "}
+              <span className="font-semibold text-black">Account Number</span>{" "}
+              before continuing.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowFilterConfirmModal(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={filterPending}
+                onClick={() => {
+                  setShowFilterConfirmModal(false);
+                  filterBillsForConfirmation();
+                }}
+                className="rounded-lg border border-slate-400 px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:border-slate-600 hover:bg-slate-100 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <ConfirmActionModal
         open={confirmPromptOpen}
         busy={confirmPending || retryPending}

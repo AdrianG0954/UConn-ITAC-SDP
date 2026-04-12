@@ -10,11 +10,10 @@ export default function SideBarComponent() {
     useContext(GlobalDataContext);
   const tabPages = isAdmin
     ? [
-        MAIN_CONTENT_PAGE.DASHBOARD,
         MAIN_CONTENT_PAGE.BILL_UPLOAD,
         MAIN_CONTENT_PAGE.ADMIN_VIEW,
       ]
-    : [MAIN_CONTENT_PAGE.DASHBOARD, MAIN_CONTENT_PAGE.BILL_UPLOAD];
+    : [MAIN_CONTENT_PAGE.BILL_UPLOAD];
   return (
     <>
       <div className="bg-foreground h-full w-46 flex items-center flex-col border-r-2 border-darker_foregrund">

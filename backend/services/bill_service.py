@@ -1,3 +1,4 @@
+
 from uuid import UUID
 from typing import List, Dict
 
@@ -10,6 +11,7 @@ from backend.endpoints.schemas import (
     GetBillsResponse,
     UpdateBillRequest
 )
+from backend.core.parsed_bill_order import normalize_parsed_bill_key_order
 from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
@@ -65,11 +67,13 @@ class BillService:
             if bill_info is None:
                 raise ValueError(f"Bill ID {bill_id} not found")
             
+            pb = bill_info.parsed_bill or {}
+            ordered_pb = normalize_parsed_bill_key_order(pb) or {}
             return GetBillResponse(
                 page_start=bill_info.page_start, 
                 page_end=bill_info.page_end,
                 error_message=bill_info.error_message or "", 
-                parsed_bill=bill_info.parsed_bill or {},
+                parsed_bill=ordered_pb,
                 status=bill_info.status, 
                 bill_type=bill_info.bill_type_enum,
                 bill_type_confidence=bill_info.bill_type_confidence

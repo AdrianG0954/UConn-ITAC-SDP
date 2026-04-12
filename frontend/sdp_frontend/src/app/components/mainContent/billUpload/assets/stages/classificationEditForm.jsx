@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { classificationConfidenceBadgeClass } from "../humanVerifyJobHelpers";
 
-const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
+const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS", "FUEL"];
 
 function confidencePercentLabel(confidence) {
   if (typeof confidence !== "number" || !Number.isFinite(confidence)) {

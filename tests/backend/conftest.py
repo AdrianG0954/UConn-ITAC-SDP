@@ -12,6 +12,7 @@ from backend.db_models.jobs import Jobs, JobStatusEnum
 from backend.db_models.users import Users
 from backend.db_models.images import ImageObjects
 from backend.db_models.bills import Bills
+from backend.db_models.analysis import Analysis
 
 test_db = factories.postgresql_proc(port=None, dbname="test_db")
 TEST_JOB = UUID("00000000-0000-0000-0000-000000000001")
@@ -44,6 +45,7 @@ async def db_engine(test_db):
             await conn.run_sync(Jobs.metadata.create_all)
             await conn.run_sync(ImageObjects.metadata.create_all)
             await conn.run_sync(Bills.metadata.create_all)
+            await conn.run_sync(Analysis.metadata.create_all)
 
         yield engine
 
@@ -91,4 +93,3 @@ async def db_session(session_factory, create_sample_user, create_sample_job):
     """Provide a clean database session for each test"""
     async with session_factory() as session:
         yield session
-        

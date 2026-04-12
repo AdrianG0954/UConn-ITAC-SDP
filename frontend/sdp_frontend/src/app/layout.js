@@ -2,7 +2,6 @@ import "./globals.css";
 import GlobalDataProvider from "@/data/globalData";
 import AdminViewDataProvider from "@/data/adminViewData";
 import BillUploadDataProvider from "@/data/billUploadData";
-import DashboardDataProvider from "@/data/dashboardData";
 
 export const metadata = {
   title: "Itac SDP13",
@@ -16,7 +15,7 @@ export default function RootLayout({ children }) {
         <GlobalDataProvider>
           <AdminViewDataProvider>
             <BillUploadDataProvider>
-              <DashboardDataProvider>{children}</DashboardDataProvider>
+              {children}
             </BillUploadDataProvider>
           </AdminViewDataProvider>
         </GlobalDataProvider>

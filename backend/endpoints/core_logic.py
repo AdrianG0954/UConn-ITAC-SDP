@@ -18,13 +18,15 @@ from backend.services.job_service import JobService
 from backend.services.bill_service import BillService
 from backend.services.image_service import ImageService
 from backend.services.filter_service import FilterService
+from backend.services.analysis_service import AnalysisService
+from backend.repository.analysis_repository import AnalysisRepository
 from backend.exceptions import  NotVerifiedError, DuplicateEmailError
 from backend.endpoints.schemas import (
     TokenResponse, CreateUserRequest, LoginRequest, GetUsersResponse, GetUsersQueryParams, GetUserResponse, 
     UpdateUserProfileRequest, UpdateUserPasswordRequest, ForgotPasswordRequest, ResetPasswordRequest, 
-    JobResponse, RetryJobResponse, ParseBillsRequest, ParseBillsResponse, FilterBillRequest, 
-    FilterBillResponse, GetJobsQueryParams, GetJobsResponse, GetBillsResponse, GetBillResponse, 
-    AddBillRequest, UpdateBillRequest, UpdateJobRequest
+    JobResponse, RetryJobResponse, ParseBillsRequest, ParseBillsResponse, GetJobsQueryParams, GetJobsResponse, 
+    UpdateBillRequest, UpdateJobRequest, GetBillsResponse, GetBillResponse, AddBillRequest, JobAnalysisResponse, 
+    JobAnalysisResponseHelper
 )
 
 
@@ -438,14 +440,19 @@ async def parse_bills(
     finally:
         await endpoint_server.redis_client.delete(redis_key)
 
-
-@app.post("/filter", status_code=200, response_model=FilterBillResponse, response_model_exclude_none=True)
-def filter_bills(parsed_bills: FilterBillRequest) -> FilterBillResponse:
+@app.post("/jobs/{job_id}/bills/filter", status_code=200)
+async def filter_bills( 
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    user=Depends(get_current_user),
+) -> List[UUID]:
     """
     Filter the bills for a specific job.
     """
     try:
-        return FilterService().start_filtering(parsed_bills.model_dump())
+        return await FilterService(session).start_filtering(user.id, job_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -466,6 +473,41 @@ async def update_bill(
         await BillService(session).update_bill_service(user, job_id, bill_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/jobs/{job_id}/analysis", response_model=JobAnalysisResponse, status_code=200)
+async def get_job_analysis(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID
+) -> JobAnalysisResponse:
+    """
+    Return stored aggregated analysis (rates and totals) per utility type for confirmed bills.
+    """
+    try:
+        rows = await AnalysisRepository(session).get_analysis_by_job(job_id)
+        data = {
+            row.utility_type.value: JobAnalysisResponseHelper(**row.result)
+            for row in rows
+        }        
+        return JobAnalysisResponse(data=data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/jobs/{job_id}/analysis/run", response_model=JobAnalysisResponse, status_code=200)
+async def run_job_analysis(
+    session: Annotated[AsyncSession, Depends(request_db_session)],
+    job_id: UUID,
+    bill_ids: list[UUID],
+    user=Depends(get_current_user),
+) -> JobAnalysisResponse:
+    """
+    Recompute and persist utility analysis from all confirmed bills with parsed data.
+    """
+    try:
+        results = await AnalysisService(session).run(job_id, user.id, bill_ids)
+        return results
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -8,7 +8,11 @@ import pytest
 from backend.models.helpers import determine_bill_type, determine_bill_schema
 from backend.models.bill_keywords import UtilityType
 from backend.models.schemas import ElectricityBill, GasBill, WaterBill
-from backend.models.prompts import ELECTRIC_LLM_TEMPLATE, GAS_LLM_TEMPLATE, WATER_LLM_TEMPLATE
+from backend.models.prompts import (
+    ELECTRIC_LLM_TEMPLATE,
+    GAS_LLM_TEMPLATE,
+    WATER_LLM_TEMPLATE,
+)
 
 
 class TestDetermineBillSchema:
@@ -23,6 +27,10 @@ class TestDetermineBillSchema:
         assert template == WATER_LLM_TEMPLATE
 
         schema, template = determine_bill_schema(UtilityType.GAS)
+        assert schema == GasBill
+        assert template == GAS_LLM_TEMPLATE
+
+        schema, template = determine_bill_schema(UtilityType.FUEL)
         assert schema == GasBill
         assert template == GAS_LLM_TEMPLATE
     
@@ -99,6 +107,22 @@ class TestDetermineBillType:
         bill_type, confidence = determine_bill_type(text)
         assert bill_type == UtilityType.GAS
         assert confidence > 0.7
+
+    def test_fuel_bill_detection(self):
+        text = "monthly fuel charge for this period"
+        bill_type, confidence = determine_bill_type(text)
+        assert bill_type == UtilityType.FUEL
+        assert confidence > 0.0
+
+        text = "propane tank refill this period"
+        bill_type, confidence = determine_bill_type(text)
+        assert bill_type == UtilityType.FUEL
+        assert confidence > 0.0
+
+        text = "methane fuel propane usage statement"
+        bill_type, confidence = determine_bill_type(text)
+        assert bill_type == UtilityType.FUEL
+        assert confidence > 0.7
     
     def test_empty_text_returns_unknown(self):
         text = ""
@@ -149,6 +173,7 @@ class TestDetermineBillType:
             "kwh electric kilowatt",
             "water gallons",
             "gas therms",
+            "methane propane fuel delivery",
             "",
         ]
         for text in test_cases:

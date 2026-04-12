@@ -4,6 +4,7 @@ class UtilityType(StrEnum):
     ELECTRICITY = "electricity"
     WATER = 'water'
     GAS = 'gas'
+    FUEL = "fuel"
     UNKNOWN = 'unknown'
 
 # TODO: should we add an additional map for nomalizing keywords?
@@ -37,7 +38,6 @@ water_bill_keywords = {
     "water": 2,
 }
 
-# TODO: How to handle oil, propane, and fuel bills?
 gas_bill_keywords = {
     "therms": 5,
     "therm": 5,
@@ -45,4 +45,10 @@ gas_bill_keywords = {
     "mmbtu": 5,
     "mcf": 5,
     "gas": 2,
+}
+
+fuel_bill_keywords = {
+    "methane": 5,
+    "fuel": 5,
+    "propane": 5,
 }

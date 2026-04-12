@@ -23,7 +23,7 @@ const MAX_PDF_SIZE = 1024 * 1024 * 100;
 
 export default function GlobalDataProvider({ children }) {
   const [MainContentPage, setMainContentPage] = useState(
-    MAIN_CONTENT_PAGE.DASHBOARD,
+    MAIN_CONTENT_PAGE.BILL_UPLOAD,
   );
   const [baseURL, setBaseURL] = useState("http://127.0.0.1:8080");
   const [userFirstName, setUserFirstName] = useState("");
@@ -53,7 +53,7 @@ export default function GlobalDataProvider({ children }) {
     setIsAdmin(false);
     setAuthReady(true);
     setDefaultHeaders({ Authorization: "Bearer token_here" });
-    setMainContentPage(MAIN_CONTENT_PAGE.DASHBOARD);
+    setMainContentPage(MAIN_CONTENT_PAGE.BILL_UPLOAD);
   };
 
   // (1) Hydrate session from localStorage on first paint.

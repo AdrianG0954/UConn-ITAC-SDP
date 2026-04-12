@@ -50,7 +50,7 @@ import {
 import { GlobalDataContext } from "@/data/globalData";
 import { buildParseIdempotencyKey } from "@/data/idempotencyKeys";
 
-const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS"];
+const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS", "FUEL"];
 
 const SIDEBAR_ADD_BILL_ROW = 0;
 

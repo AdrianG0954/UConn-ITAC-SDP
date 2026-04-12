@@ -105,6 +105,12 @@ export default function JobCard({
         return;
       }
 
+      if (data.status === "analyzed") {
+        setSelectedJobId(data.job_id);
+        setPopUpView("analyzedResume");
+        return;
+      }
+
       if (data.status === "failed") {
         setSelectedJobId(data.job_id);
         setPopUpView("loading");

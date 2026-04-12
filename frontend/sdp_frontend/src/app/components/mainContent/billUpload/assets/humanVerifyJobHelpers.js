@@ -2,14 +2,7 @@
  * Shared helpers for classification/parsed human-verify flows and job resume.
  */
 
-function normalizeBillTypeName(name) {
-  return typeof name === "string" ? name.toUpperCase() : "ELECTRICITY";
-}
-
-/**
- * Highlight tier for classification confidence (0–1 scale):
- * red &lt;50%, yellow 50–79%, green ≥80%.
- */
+/** Tailwind classes for a small badge showing model confidence (0–1) in classification UI. */
 export function classificationConfidenceBadgeClass(confidence) {
   if (typeof confidence !== "number" || !Number.isFinite(confidence)) {
     return "";
@@ -23,6 +16,11 @@ export function classificationConfidenceBadgeClass(confidence) {
   }
   return "rounded-md bg-green-100 px-2 py-0.5 font-semibold text-green-900";
 }
+
+function normalizeBillTypeName(name) {
+  return typeof name === "string" ? name.toUpperCase() : "ELECTRICITY";
+}
+
 
 /** Normalize GET /bill/{id} JSON into the shape used by verify modals. */
 export function billRecordFromApiGet(raw) {
@@ -45,8 +43,10 @@ export function billRecordFromApiGet(raw) {
 }
 
 function parsedBillRecordFromApiGet(raw) {
+  const rest = { ...raw };
+  delete rest.parsed_bill_validation;
   return {
-    ...raw,
+    ...rest,
     page_splits: [Number(raw.page_start), Number(raw.page_end)],
     parsed_bill: raw.parsed_bill || {},
     error: raw.status === "failed" || Boolean(raw.error_message),
@@ -59,22 +59,26 @@ export function normalizeParsedResponsePayload(payload) {
   const data = Object.fromEntries(
     Object.entries(payload.data).map(([imageId, pdfEntry]) => {
       const bills = Object.fromEntries(
-        Object.entries(pdfEntry?.bills || {}).map(([billId, bill]) => [
-          billId,
-          {
-            ...bill,
-            status:
-              bill?.status ||
-              (bill?.error || bill?.error_message
-                ? "failed"
-                : "awaiting_confirmation"),
-            page_splits: bill?.page_splits || [0, 0],
-            parsed_bill: bill?.parsed_bill || {},
-            error: Boolean(
-              bill?.error || bill?.status === "failed" || bill?.error_message,
-            ),
-          },
-        ]),
+        Object.entries(pdfEntry?.bills || {}).map(([billId, bill]) => {
+          const billRest = { ...(bill || {}) };
+          delete billRest.parsed_bill_validation;
+          return [
+            billId,
+            {
+              ...billRest,
+              status:
+                bill?.status ||
+                (bill?.error || bill?.error_message
+                  ? "failed"
+                  : "awaiting_confirmation"),
+              page_splits: bill?.page_splits || [0, 0],
+              parsed_bill: bill?.parsed_bill || {},
+              error: Boolean(
+                bill?.error || bill?.status === "failed" || bill?.error_message,
+              ),
+            },
+          ];
+        }),
       );
 
       return [

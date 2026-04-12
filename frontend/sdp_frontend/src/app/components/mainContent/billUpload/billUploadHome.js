@@ -22,6 +22,7 @@ import HumanVerify2 from "./assets/stages/parsedHumanVerify";
 import ApiClient from "../../apiClient";
 import HumanVerify1Resume from "./assets/stages/classificationVerifyResume";
 import HumanVerify2Resume from "./assets/stages/parsedVerifyResume";
+import AnalyzedVerifyResume from "./assets/stages/analyzedVerifyResume";
 import { LoadingCircle } from "@/svg_icons";
 import { GlobalDataContext } from "@/data/globalData";
 import { buildCreateJobIdempotencyKey } from "@/data/idempotencyKeys";
@@ -30,7 +31,7 @@ const JOB_STATUS_FILTER_OPTIONS = [
   { value: "", label: "All" },
   { value: "classified", label: "Classified" },
   { value: "parsed", label: "Parsed" },
-  { value: "complete", label: "Complete" },
+  { value: "analyzed", label: "Analyzed" },
   { value: "failed", label: "Failed" },
 ];
 
@@ -481,21 +482,28 @@ export default function BillUploadHome() {
         />
       )}
 
-      {isBlockingJobAction && (
-        typeof document === "undefined"
-          ? null
-          : createPortal(
-              <div
-                className="fixed inset-0 z-[11000] flex items-center justify-center bg-black/50"
-                role="status"
-                aria-busy="true"
-                aria-label="Loading"
-              >
-                <LoadingCircle className="aspect-square w-32 stroke-background" />
-              </div>,
-              document.body,
-            )
-      )}
+      {popUpView === "analyzedResume" && (
+          <AnalyzedVerifyResume
+            setPopUpView={setPopUpView}
+            api={api}
+            jobId={selectedJobId}
+          />
+        )}
+        
+        {isBlockingJobAction &&
+          (typeof document === "undefined"
+            ? null
+            : createPortal(
+                <div
+                  className="fixed inset-0 z-[11000] flex items-center justify-center bg-black/50"
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading"
+                >
+                  <LoadingCircle className="aspect-square w-32 stroke-background" />
+                </div>,
+                document.body,
+              ))}
     </div>
   );
 }

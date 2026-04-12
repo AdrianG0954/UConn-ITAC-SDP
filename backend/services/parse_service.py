@@ -12,6 +12,7 @@ from backend.repository.bills_repository import BillsRepository
 from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, ParsePdfResult
 from backend.models.helpers import determine_bill_schema
 from backend.core.bill_parser import process_pdf
+from backend.core.parsed_bill_order import normalize_parsed_bill_key_order
 from backend.config import MODEL, get_openai_client
 from backend.repository.config import get_db_session
 from backend.db_models.bills import Bills, BillStatusEnum
@@ -113,6 +114,7 @@ class ParseService:
                     # to add when we have as-we-go updates
                     # await update_bill(session, bill_id, BillStatusEnum.PARSING)
                     res = await self.parse_bill(text, additional_context, bill_schema, bill_template)
+                    res = normalize_parsed_bill_key_order(res) or {}
                     await update_bill(
                         db_session=session,
                         user_id=user_id,

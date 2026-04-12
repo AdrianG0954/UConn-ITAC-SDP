@@ -1,65 +1,55 @@
-ELECTRIC_LLM_TEMPLATE = """
+ELECTRIC_LLM_TEMPLATE ="""
 You will receive an electric utility bill as text, read in natural reading order (left-to-right, top-to-bottom).
 
 Your task is to extract specific fields and return them in the required format.
 
 CRITICAL RULES:
-- Return None for any field you cannot confidently extract or that is not present on the bill
+- Return None for any field that is missing or uncertain.
 - Check all relevant lines for months and values, especially for usage fields.
 - Return 0 (zero) when a value is explicitly stated as zero on the bill
-- Do not include fixed charges in Supply or Delivery charge fields
 - Do not include Delivery or Supplier subtotals in charge fields
 - When a charge has an allocated date range, format it as: "Charge Name (MM/DD/YY-MM/DD/YY)": value
 - When a charge does not have a date range, format it as: "Charge Name": value
 - Include duplicate entries if the same charge appears multiple times with different values or dates
+- Exclude: fixed fees, customer charges, and demand charges. from supply and demand charges
 
 FIELD EXTRACTION GUIDE:
 
+account number:
+usually labeled account number.
+
 billing_period_start_date:
-Start date of the current billing cycle. Use format MM/DD/YYYY.
+Start date of the current billing cycle. (MM/DD/YYYY)
 
 billing_period_end_date:
-End date of the current billing cycle. Use format MM/DD/YYYY.
+End date of the current billing cycle. (MM/DD/YYYY)
 
-kwh_usage_on_peak:
-On-Peak electricity usage in kWh.
-Priority: Use value from 'Monthly kWh Use - On Peak' section closest to billing end date.
+monthly_kwh_usage:
+On-Peak and Off-Peak or total electricity usage in kWh.
+Priority: Use value from 'Monthly kWh Use - On Peak' and 'Monthly kWh Use - Off Peak' or 'Monthly kWh Use' section closest to billing end date.
 Fallback: Search for any value labeled as On-Peak usage.
 
-kwh_usage_off_peak:
-Off-Peak electricity usage in kWh.
-Priority: Use value from 'Monthly kWh Use - Off Peak' section closest to billing end date.
-Fallback: Search for any value labeled as Off-Peak usage.
-
-kwh_usage_total:
-Total electricity usage in kWh.
-Priority: Use value from 'Monthly kWh Use' section closest to billing end date.
-Fallback: Sum On-Peak and Off-Peak if both available, or search for any total usage value.
-
 total_demand_use_kw:
-Peak demand in kW (kilowatts) for the billing period.
+Peak demand in kW (kilowatts) for the billing period. usually under 'Demand Charge'.
 
-kva_usage:
-Peak demand in kVA (kilovolt-amperes) for the billing period.
+monthly_kva_usage:
+Peak demand in kVA (kilovolt-amperes) for the billing period. usually under 'Demand Charge'.
 
 power_factor:
 Power factor value, expressed as a percentage or decimal.
 
-supply_charges_kwh:
-All Supply/Supplier charges based on kWh consumption.
-Exclude: fixed fees, customer charges, and demand charges.
+supply_charges:
+All Supply/Supplier charges based on:
+    -kWh: all consumption charges based off kWh under supply/supplier
+    -kW: all demand charges based off kW under supply/supplier
+    -kVA: all demand charges based off kVA under supply/supplier
 
-supply_charges_kw_kva:
-All Supply/Supplier charges based on kW or kVA demand.
-Exclude: fixed fees and customer charges.
+delivery_charges:
+All Delivery/Distribution charges based on:
+    -kWh: all consumption charges based off kWh under delivery/distribution
+    -kW: all demand charges based off kW under delivery/distribution, can sometimes be under "demand"
+    -kVA: all demand charges based off kVA under delivery/distribution
 
-delivery_charges_kwh:
-All Delivery/Distribution charges based on kWh consumption.
-Exclude: fixed fees, customer charges, and demand charges.
-
-delivery_charges_kw_kva:
-All Delivery/Distribution charges based on kW or kVA demand.
-Exclude: fixed fees and customer charges.
 
 sales_tax:
 Any tax charges, typically labeled "Sales Tax" or "Tax".
@@ -73,7 +63,7 @@ Fixed recurring charges not based on usage or demand.
 Typically labeled as "Fixed", "Customer Charge", "Basic Service", or similar.
 May appear under 'Other Charges or Credits' or within Delivery charges.
 
-misc:
+other_charges:
 Any other charges under 'Other Charges or Credits' not classified above.
 Examples: adjustments, credits, meter charges, reconnection fees, etc.
 Exclude: sales tax, late fees, and fixed fees.
@@ -90,50 +80,51 @@ Your task is to extract specific fields and return them in the required format.
 CRITICAL RULES:
 - Return None for any field you cannot confidently extract or that is not present on the bill
 - Return 0 (zero) when a value is explicitly stated as zero on the bill
-- Return None for costs_supply if usage is 0 or None (no usage = no supply cost)
 - For other_charges, use format: {"Charge Name": amount, ...}
+- Format dates MM/DD/YYYY
 
 FIELD EXTRACTION GUIDE:
 
+account number:
+usually labeled account number.
+
 billing_period_start_date:
-Start date of the current billing cycle. Use format MM/DD/YYYY.
+Start date of the current billing cycle.
 
 billing_period_end_date:
-End date of the current billing cycle. Use format MM/DD/YYYY.
+End date of the current billing cycle.
 
 unit:
-The unit of measurement for water consumption in lowercase (default: "gallons").
+The unit of measurement for water consumption. (lowercase) (default: "gallons").
 
-usage:
-Total water consumption for this billing period.
+total_consumption:
+Total water consumption for this billing period. usually under "consumption".
 
-costs_supply:
-The charge specifically for water consumption (usage-based charge only).
-Exclude: fixed fees, service charges, taxes, and other charges.
-
-costs_sewer:
-The charge specifically for sewage/wastewater service (usage-based charge only).
-Exclude: fixed fees, service charges, taxes, and other charges.
+costs:
+The charges specifically for "Water Usage" and sewage/wastewater (usage-based charge only).
+Do not do any calculating on this field.
+Exclude any values used within other fields.
 
 sales_tax:
-Any tax charges, typically labeled "Sales Tax", "Tax", or similar.
+typically labeled "Sales Tax", "Tax", or similar.
 
 late_fees:
-Penalty charges for late payment, typically labeled with "Late" or "Penalty".
+typically labeled with "Late" or "Penalty" or "Accumulated Interest".
 Note: This is different from interest charges.
 
 other_charges:
 All other line-item charges NOT included in the fields above.
-Examples: "Daily Basic Service", "WICA", "Infrastructure Fee", "Accumulative Interest", etc.
-Exclude: water supply costs, sewer costs, sales tax, and late fees.
+Examples: "Daily Basic Service", "WICA", "Infrastructure Fee" etc.
+Exclude: water supply costs, sewer costs, sales tax, "Accumulated Interest" and late fees.
 
 total_current_charges:
 The total of all charges for the current billing period,
-sometimes labeled as ‘New Charges’ if ‘Current Charges’ is not explicitly listed.
+Look for ‘New Charges’ if ‘Current Charges’ is not explicitly listed "Amount Due" does not corresponds to total current charges.
 """
 
 GAS_LLM_TEMPLATE = """
-You will receive a gas utility bill as text, read in natural reading order (left-to-right, top-to-bottom).
+You will receive a fuel utility bill as text (propane, heating fuel, fuel oil delivery, methane, etc.),
+read in natural reading order (left-to-right, top-to-bottom). Use the same field schema as a natural gas bill.
 
 Your task is to extract specific fields and return them in the required format.
 
@@ -147,21 +138,24 @@ CRITICAL RULES:
 
 FIELD EXTRACTION GUIDE:
 
+account number:
+usually labeled account number.
+
 billing_period_start_date:
-Start date of the current billing cycle. Use format MM/DD/YYYY.
+Start date of the current billing cycle. Use invoice date or delivery period start if no explicit cycle. Use format MM/DD/YYYY.
 
 billing_period_end_date:
-End date of the current billing cycle. Use format MM/DD/YYYY.
+End date of the current billing cycle. use amount due by date if no end date is stated. Use format MM/DD/YYYY.
 
 unit:
-The unit of measurement the bill uses for gas in lowercase.
+The unit of measurement the bill uses for fuel in lowercase (e.g. gallons, therms, ccf, litres).
 
 monthly_usage:
-total units used.
-Priority: Use value from the main monthly usage or consumption section closest to billing end date.
+total units used. can be labeled as "quantity" 
+Priority: Use value from 'Monthly kWh Use' section closest to billing end date.
 
 total_usage_charges:
-Total usages charges typically found under 'Delivery Services', or 'Current Usage Charges'.
+Charges for the fuel itself and fuel-related delivery or usage (not taxes or unrelated fees).
 
 sales_tax:
 Typically labeled 'Sales Tax', 'Tax', or under a 'Taxes' section.
@@ -170,8 +164,8 @@ late_fees:
 Typically includes 'Late' and appears under 'Other Charges or Credits'.
 
 other_charges:
-All charges not related to gas, typically under 'Other Charges or Credits'.
-Exclude: any gas related charges, sales tax, late fees, fixed fees, or charges with a price of zero.
+Charges not tied to fuel quantity or standard fuel delivery, often under 'Other Charges or Credits'.
+Exclude: fuel usage charges, sales tax, late fees, and zero-amount lines.
 
 total_current_charges:
 Total amount of current charges as stated on the bill.

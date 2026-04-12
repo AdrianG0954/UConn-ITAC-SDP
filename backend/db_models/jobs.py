@@ -14,7 +14,7 @@ class JobStatusEnum(StrEnum):
     CLASSIFIED = 'classified'
     PARSING = 'parsing'
     PARSED = 'parsed'
-    COMPLETE = 'complete'
+    ANALYZED = 'analyzed'
     FAILED = 'failed'
 
 # TODO: updated is not correctly set (postgres doesnt support server_onupdate?)

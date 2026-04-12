@@ -81,7 +81,7 @@ class TestJobRepositoryUpdate:
             TEST_USER,
             job_id,
             name="test_job_updated",
-            status=JobStatusEnum.COMPLETE,
+            status=JobStatusEnum.ANALYZED,
         )
         assert updated is not None
 
@@ -91,7 +91,7 @@ class TestJobRepositoryUpdate:
         assert updated_job.name == "test_job_updated"
         assert updated_job.created_by == TEST_USER
         assert updated_job.company_code == "REPO_UPDATE"
-        assert updated_job.status == JobStatusEnum.COMPLETE
+        assert updated_job.status == JobStatusEnum.ANALYZED
 
     async def test_returns_none_for_missing_job_id(self, db_session):
         repo = JobRepository(db_session)
@@ -99,7 +99,7 @@ class TestJobRepositoryUpdate:
         updated = await repo.update_job(
             TEST_USER,
             NON_EXISTING_ID,
-            status=JobStatusEnum.COMPLETE,
+            status=JobStatusEnum.ANALYZED,
         )
         assert updated is None
 

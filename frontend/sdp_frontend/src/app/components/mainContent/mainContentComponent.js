@@ -11,12 +11,10 @@ import { GlobalDataContext } from "@/data/globalData";
 import { MAIN_CONTENT_PAGE } from "@/data/mainContentPages";
 
 import BillUploadHome from "./billUpload/billUploadHome";
-import DashboardHome from "./dashboard/dashboardHome";
 import AdminViewHome from "./adminView/adminViewHome";
 import AccountSettingsHome from "./accountSettings/accountSettingsHome";
 
 const MAIN_VIEWS = {
-  [MAIN_CONTENT_PAGE.DASHBOARD]: DashboardHome,
   [MAIN_CONTENT_PAGE.BILL_UPLOAD]: BillUploadHome,
   [MAIN_CONTENT_PAGE.ACCOUNT_SETTINGS]: AccountSettingsHome,
   [MAIN_CONTENT_PAGE.ADMIN_VIEW]: AdminViewHome,

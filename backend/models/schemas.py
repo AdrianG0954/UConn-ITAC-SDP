@@ -14,6 +14,7 @@ class ElectricityUsage(BaseModel):
     total: Optional[float] = None
 
 class ElectricityBill(BaseModel):
+    account_number: Optional[str] = None
     billing_period_start_date: Optional[str] = None
     billing_period_end_date: Optional[str] = None
     monthly_usage: Optional[ElectricityUsage] = None

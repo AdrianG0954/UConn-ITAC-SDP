@@ -4,6 +4,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.bill_keywords import UtilityType
+from backend.core.parsed_bill_order import normalize_parsed_bill_key_order
 from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
@@ -59,7 +60,7 @@ async def update_bill(
     ):
     """Helper function that calls update bill in repo layer"""
     if parsed_bill is not None:
-        parsed_bill = dict(sorted(parsed_bill.items()))
+        parsed_bill = normalize_parsed_bill_key_order(parsed_bill)
 
     # Builds update dict based on provided parameters
     update_data = {

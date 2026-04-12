@@ -1,7 +1,7 @@
 from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel, Field, RootModel, model_validator, field_validator
-from typing import Dict, Any, Optional, Tuple, List
+from typing import Dict, Any, Optional, Tuple, List, Literal
 from enum import StrEnum
 
 from backend.db_models.jobs import JobStatusEnum
@@ -219,25 +219,6 @@ class UpdateBillRequest(BaseModel):
     parsed_bill: Optional[Dict[str, Any]] = Field(default=None, description="Updated parsed bill data")
 
 
-# Filtering schemas
-
-class FilterBillRequest(RootModel[Dict[UUID, ParsePdfResult]]):
-    """Allows no key to be present in the request"""
-    pass
-
-
-class FinalParsedBillData(BaseModel):
-    """ Contain only important details from bill """
-    bill_type: str = Field(description="e.g. 'electric', 'water', etc.")
-    page_splits: Optional[Tuple[int, int]] = Field(default=None, description="Page splits for the bill, as a tuple of (start_page, end_page)")
-    parsed_bill: Dict[str, Any] = Field(default_factory=dict)
-
-
-class FilterBillResponse(BaseModel):
-    """ Response containing filtered parsed bill data"""
-    data: Dict[UUID, Dict[UUID, FinalParsedBillData]] = Field(default_factory=dict, description="Map of Image_ID -> Bill_ID ->FinalParsedBillData")
-
-
 class GetJobsSortByOptions(StrEnum):
     """ Possible values for GetJobsSortByOptions query parameter"""
     job_name = "name"
@@ -275,7 +256,20 @@ class GetBillsResponse(BaseModel):
     """ Response containing mapping of bill_ids to image_id """
     data: Dict[UUID, List[UUID]] = Field(default_factory=dict, description="image_ID->[bill-ID]")
 
+# Aggregated utility analysis (rates / totals across confirmed bills) and monthly analysis
+class JobAnalysisResponseHelper(BaseModel):
+    summary: Dict[str, float] = Field(default_factory=dict, description="Holds Aggregated values")
+    monthly_rows: List[Dict[str, Any]] = Field(default_factory=list, description="Holds monthly analysis rows")
 
+
+class JobAnalysisResponse(BaseModel):
+    """Per-utility summary figures produced by utility_analysis.*.summary."""
+    data: dict[str, JobAnalysisResponseHelper] = Field(
+        default_factory=dict,
+        description="Map of utility type (e.g. electricity) -> aggregated metrics dict",
+    )
+
+# get_bill response schema
 class GetBillResponse(BaseModel):
     """Bill row as returned by GET /bill; mirrors nullable columns on Bills."""
     page_start: Optional[int] = Field(default=None, description="Bill start page, if set")

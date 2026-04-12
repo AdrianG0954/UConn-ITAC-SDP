@@ -16,8 +16,7 @@ from fastapi.testclient import TestClient
 from backend.endpoints.core_logic import app
 from backend.endpoints.schemas import (
     ClassifyPdfResponse, ParseBillsResponse, ParsedBillData, JobResponse,
-    FilterBillResponse, GetJobsQueryParams,
-    GetJobsSortByOptions, GetUsersQueryParams, GetUsersSortByOptions,
+    GetJobsQueryParams, GetJobsSortByOptions, GetUsersQueryParams, GetUsersSortByOptions,
     SortDirection, GetJobsResponse, GetBillResponse,
     GetBillsResponse, RetryJobResponse, TokenResponse, GetUsersResponse,
     GetUserResponse)
@@ -72,74 +71,6 @@ def redis_client(mock_redis):
 @pytest.fixture
 def mock_pdf_content():
     return b"%PDF-1.4\ntest content\n%%EOF"
-
-@pytest.fixture
-def filter_request_data():
-    return  {
-        "55201c2e-32eb-4866-9d0d-c45e0c2d9137": {
-            "error": False,
-            "error_message": "",
-            "retryable": False,
-            "bills": {
-                "e7d66fe0-49f5-4fc4-9fe6-20cb1810529a": {
-                    "error": False,
-                    "error_message": "",
-                    "retryable": False,
-                    "bill_type": "electricity",
-                    "page_splits": [
-                        0,
-                        2
-                    ],
-                    "parsed_bill": {
-                        "billing_period_start_date": "01/03/2024",
-                        "billing_period_end_date": "02/01/2024",
-                        "monthly_usage": {
-                            "on_peak": None,
-                            "off_peak": None,
-                            "total": 9450
-                        },
-                        "total_demand_use_kw": None,
-                        "total_demand_use_kva": None,
-                        "power_factor": None,
-                        "supply_charges": {
-                            "kwh": {
-                                "Supply": 1316.39
-                            },
-                            "kw": None,
-                            "kva": None
-                        },
-                        "delivery_charges": {
-                            "kwh": {
-                                "Local Delivery": 174.16,
-                                "Revenue Decoupling": 7.56,
-                                "FMCC Charge": 27.22,
-                                "Comb Public Benefit Chrg": 71.82
-                            },
-                            "kw": {
-                                "Transmission Demand Chrg": 604.59,
-                                "Local Delivery Demand Chrg": 529.45,
-                                "Local Delivery Improvements": 131.21,
-                                "CTA Demand Chrg": -7.51
-                            },
-                            "kva": None
-                        },
-                        "kw": {
-                            "Prod/Trans Dmd Chrg (12/01/23-01/03/24)": 1218.89,
-                            "Local Delivery Demand Chrg (12/01/23-01/03/24)": 1927.44,
-                            "Local Delivery Improvements (12/01/23-01/03/24)": 294.99,
-                            "Prod/Trans CTA Dmd Chrg (12/01/23-01/03/24)": -32.83
-                        },
-                        "kva": None
-                        },
-                        "sales_tax": 1547.79,
-                        "late_fees": 1344.34,
-                        "fixed_fees": 270,
-                        "other_charges": None,
-                        "total_current_charges": 27416.73
-                        }
-                    }       
-            }
-        }
 
 @pytest.fixture
 def admin_user_id():
@@ -684,23 +615,34 @@ class TestParseBillRequestValidation:
         assert "detail" in error_detail
 
 class TestFilterEndpointHTTP:    
-    def test_returns_200(self, client, filter_request_data):
+    def test_returns_200(self, client, job_id):
+        """ Tests filtering endpoint on success """
         with patch('backend.services.filter_service.FilterService.start_filtering') as mock_start_filtering:
-            mock_start_filtering.return_value = FilterBillResponse(data={})
-            
+            mock_start_filtering.return_value = [str(uuid4()), str(uuid4())]
+
             response = client.post(
-                "/filter",
-                json=filter_request_data
+                f"/jobs/{job_id}/bills/filter"
             )
             assert response.status_code == 200
-    
-    def test_returns_500_with_detail(self, client, filter_request_data):
+
+    def test_returns_404(self, client):
+        """ Tests filtering endpoint on invalid job_id """
         with patch('backend.services.filter_service.FilterService.start_filtering') as mock_start_filtering:
-            mock_start_filtering.side_effect = Exception("Test error")
-            
+            invalid_job_id = uuid4()
+            mock_start_filtering.side_effect = ValueError("Job ID doesn't exist")
+
             response = client.post(
-                "/filter",
-                json=filter_request_data
+                f"/jobs/{invalid_job_id}/bills/filter"
+            )
+            assert response.status_code == 404
+
+    def test_returns_500_with_detail(self, client, job_id):
+        with patch('backend.services.filter_service.FilterService.start_filtering') as mock_start_filtering:
+            """ Tests filtering endpoint on failure """
+            mock_start_filtering.side_effect = Exception("Test error")
+
+            response = client.post(
+                f"/jobs/{job_id}/bills/filter"
             )
             assert response.status_code == 500
             assert "detail" in response.json()
@@ -757,19 +699,19 @@ class TestGetJobs:
                     job_id=job_id,
                     name = "Test",
                     company_code="CMP",
-                    status=JobStatusEnum.COMPLETE,
+                    status=JobStatusEnum.CLASSIFIED,
                     created_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
                     updated_at=datetime.fromisoformat("2026-02-13T19:41:10.674771+00:00"),
                 )
             ]
 
-            response = client.get(f"/jobs/?filter_status=complete")
+            response = client.get(f"/jobs/?filter_status=classified")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
                 ANY,
                 GetJobsQueryParams(
-                    filter_status=JobStatusEnum.COMPLETE,
+                    filter_status=JobStatusEnum.CLASSIFIED,
                     sort_by=None,
                     sort_direction=None
                 )
@@ -831,14 +773,14 @@ class TestGetJobs:
                 )
             ]
 
-            response = client.get(f"/jobs?filter_status=complete&sort_by=name&sort_direction=ASC")
+            response = client.get(f"/jobs?filter_status=classifying&sort_by=created_at&sort_direction=ASC")
 
             # Verify the service was called with the correct parameters
             mock_getJobs.assert_called_once_with(
                 ANY,
                 GetJobsQueryParams(
-                    filter_status=JobStatusEnum.COMPLETE,
-                    sort_by=GetJobsSortByOptions.job_name,
+                    filter_status=JobStatusEnum.CLASSIFYING,
+                    sort_by=GetJobsSortByOptions.created_at,
                     sort_direction=SortDirection.ASC
                 )
             )
