@@ -62,11 +62,21 @@ async def update_bill(
     if parsed_bill is not None:
         parsed_bill = normalize_parsed_bill_key_order(parsed_bill)
 
-    # Builds update dict based on provided parameters
-    update_data = {
-        k: v for k, v in locals().items()
-        if v is not None and k not in ('db_session', 'user_id', 'job_id', 'bill_id')
-    }
+    update_data = {}
+    if status is not None:
+        update_data["status"] = status
+    if bill_type_enum is not None:
+        update_data["bill_type_enum"] = bill_type_enum
+    if bill_type_confidence is not None:
+        update_data["bill_type_confidence"] = bill_type_confidence
+    if page_start is not None:
+        update_data["page_start"] = page_start
+    if page_end is not None:
+        update_data["page_end"] = page_end
+    if error_message is not None:
+        update_data["error_message"] = error_message
+    if parsed_bill is not None:
+        update_data["parsed_bill"] = parsed_bill
     if not update_data:
         return
     try: 

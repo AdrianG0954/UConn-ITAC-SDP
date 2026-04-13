@@ -15,21 +15,17 @@ import {
 import { CloseIcon } from "@/svg_icons";
 import { ExclamationTriangleIcon, TrashIcon } from "@heroicons/react/24/solid";
 import HumanVerifyModalPortal from "../humanVerifyModalPortal";
+import HumanVerifyThreeColumnLayout from "../humanVerifyThreeColumnLayout";
 import LeftVerifySidebar from "../LeftVerifySidebar";
 import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
 import ConfirmActionModal from "../ConfirmActionModal";
 import ParseAdditionalContextSection, {
+  recordParseRequestContextSnapshots,
   withOptionalAdditionalContext,
 } from "../ParseAdditionalContextSection";
 import {
   FORM_SCROLL,
   LOAD_BLOCK,
-  OVERLAY,
-  PANEL,
-  LEFT_COLUMN,
-  PDF_COLUMN,
-  SHELL,
-  RIGHT_COLUMN,
   TITLE_PDFS,
   VERIFY_HEADER,
   VERIFY_TITLE,
@@ -296,7 +292,7 @@ export default function ClassificationHumanVerify({
   function handlePdfIndexChange(nextIndex) {
     setPdfIndex(nextIndex);
     if (nextIndex === pdfIndex) return;
-    setBillIndex(null);
+    setBillIndex(0);
     setIsAddingBill(false);
     setDeleteTarget(null);
   }
@@ -316,6 +312,7 @@ export default function ClassificationHumanVerify({
       const parsed = await api.post(`/jobs/${jobId}/parse`, parseBody, {
         "Idempotency-Key": buildParseIdempotencyKey(jobId, userEmail),
       });
+      recordParseRequestContextSnapshots(jobId, parseBody);
       setParsedResponse(parsed);
       setPopUpView("humanVerify2");
     } catch (error) {
@@ -562,6 +559,13 @@ export default function ClassificationHumanVerify({
   const billEntries = Object.entries(currentPdf.info || {});
   const currentBill = billIndex != null ? billEntries[billIndex] : null;
 
+  // Auto-select first bill when opening the modal (or when bills appear).
+  useEffect(() => {
+    if (billIndex == null && billEntries.length > 0) {
+      setBillIndex(0);
+    }
+  }, [billEntries.length, billIndex]);
+
   const pdfIframeSrc = buildPdfIframeSrc(
     currentPdf.pdfImage,
     currentBill?.[1]?.pages?.[0],
@@ -587,12 +591,9 @@ export default function ClassificationHumanVerify({
   // Layout: left sidebar (PDFs/bills + Parse) | PDF iframe | right (form + Update/Confirm). Overlays below.
   return (
     <HumanVerifyModalPortal>
-      <div className={OVERLAY}>
-        <div className={SHELL}>
-          <aside className={LEFT_COLUMN}>
-            <section
-              className={`${PANEL} flex min-h-0 flex-1 flex-col overflow-hidden`}
-            >
+      <HumanVerifyThreeColumnLayout
+        sidebar={
+          <>
               <h2 className={`${TITLE_PDFS} mb-3`}>PDFs & Bills</h2>
               <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                 {retryJobErrorMessage ? (
@@ -716,10 +717,10 @@ export default function ClassificationHumanVerify({
               >
                 Parse
               </button>
-            </section>
-          </aside>
-
-          <section className={`${PDF_COLUMN} ${PANEL}`}>
+          </>
+        }
+        pdf={
+          <>
             {pdfIframeSrc ? (
               <iframe
                 key={pdfIframeKey}
@@ -730,12 +731,10 @@ export default function ClassificationHumanVerify({
             ) : (
               <div className={LOAD_BLOCK}>Loading PDF…</div>
             )}
-          </section>
-
-          <aside className={RIGHT_COLUMN}>
-            <section
-              className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL}`}
-            >
+          </>
+        }
+        rightPanel={
+          <>
               <div className={VERIFY_HEADER}>
                 <h2 className={VERIFY_TITLE}>Human verification</h2>
                 <div className="flex items-center gap-2">
@@ -840,10 +839,10 @@ export default function ClassificationHumanVerify({
                   {selectedBillConfirmed ? "Confirmed" : "Confirm"}
                 </button>
               </div>
-            </section>
-          </aside>
-        </div>
-
+          </>
+        }
+        belowShell={
+          <>
         {/* Stacked overlays (higher z than shell): delete bill, add-bill form, confirm/discard */}
         {deleteTarget && (
           <div className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4">
@@ -959,7 +958,9 @@ export default function ClassificationHumanVerify({
             );
           }}
         />
-      </div>
+          </>
+        }
+      />
     </HumanVerifyModalPortal>
   );
 }

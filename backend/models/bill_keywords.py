@@ -22,7 +22,6 @@ electricity_bill_keywords = {
     "tou": 5,
     "energy usage": 4,
     "energy charge": 4,
-    "demand charge": 3,
     "electric": 2,
     "electricity": 2, 
 }

@@ -14,6 +14,16 @@ function safeStorageGet(key) {
   }
 }
 
+/** `null` when the key is absent (distinct from stored empty string). */
+function safeStorageGetRaw(key) {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function safeStorageSet(key, value) {
   if (typeof window === "undefined") return;
   try {
@@ -23,17 +33,74 @@ function safeStorageSet(key, value) {
   }
 }
 
+function normalizeParseContextText(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.slice(0, MAX_PARSE_CONTEXT_CHARS).trim();
+}
+
 /** Same key scheme as the textarea in this module — use when building POST /jobs/:id/parse bodies. */
 function parseContextStorageKey(jobId, imageId) {
   if (!jobId || !imageId) return null;
   return `sdp:parse_context:${jobId}:${imageId}`;
 }
 
+/** Last `additional_context` sent with POST /jobs/:id/parse for this PDF (normalized). */
+function lastSentParseContextStorageKey(jobId, imageId) {
+  if (!jobId || !imageId) return null;
+  return `sdp:parse_last_sent_context:${jobId}:${imageId}`;
+}
+
 /** Latest saved additional context for this PDF (may be empty). */
-function getStoredParseAdditionalContext(jobId, imageId) {
+export function getStoredParseAdditionalContext(jobId, imageId) {
   const key = parseContextStorageKey(jobId, imageId);
   if (!key) return "";
   return safeStorageGet(key);
+}
+
+/**
+ * If we have not recorded a “last sent” snapshot yet for this PDF, seed it from the
+ * textarea so non-failed bills cannot be re-parsed until the user edits context.
+ */
+export function ensureParseAdditionalContextBaseline(jobId, imageId) {
+  const key = lastSentParseContextStorageKey(jobId, imageId);
+  if (!key) return;
+  if (safeStorageGetRaw(key) !== null) return;
+  const baseline = normalizeParseContextText(
+    getStoredParseAdditionalContext(jobId, imageId),
+  );
+  safeStorageSet(key, baseline);
+}
+
+export function getLastSentParseAdditionalContext(jobId, imageId) {
+  const key = lastSentParseContextStorageKey(jobId, imageId);
+  if (!key) return null;
+  if (safeStorageGetRaw(key) === null) return null;
+  return normalizeParseContextText(safeStorageGet(key));
+}
+
+/** True when the textarea differs from the last context included in a successful parse request. */
+export function parseAdditionalContextChangedSinceLastParse(jobId, imageId) {
+  ensureParseAdditionalContextBaseline(jobId, imageId);
+  const current = normalizeParseContextText(
+    getStoredParseAdditionalContext(jobId, imageId),
+  );
+  const last = getLastSentParseAdditionalContext(jobId, imageId);
+  return current !== (last ?? "");
+}
+
+/**
+ * After a successful POST /jobs/:id/parse, persist the exact `additional_context`
+ * (or empty) that was sent per image so we can gate redundant retries.
+ */
+export function recordParseRequestContextSnapshots(jobId, items) {
+  if (!jobId || !Array.isArray(items)) return;
+  for (const item of items) {
+    const imageId = item?.image_id;
+    if (!imageId) continue;
+    const sent = normalizeParseContextText(item?.additional_context ?? "");
+    const key = lastSentParseContextStorageKey(jobId, imageId);
+    if (key) safeStorageSet(key, sent);
+  }
 }
 
 /**
@@ -43,9 +110,9 @@ function getStoredParseAdditionalContext(jobId, imageId) {
  * @param {{ image_id: string, bill_ids: string[] }} base
  */
 export function withOptionalAdditionalContext(jobId, imageId, base) {
-  const raw = getStoredParseAdditionalContext(jobId, imageId);
-  const trimmed =
-    typeof raw === "string" ? raw.slice(0, MAX_PARSE_CONTEXT_CHARS).trim() : "";
+  const trimmed = normalizeParseContextText(
+    getStoredParseAdditionalContext(jobId, imageId),
+  );
   if (!trimmed) return base;
   return { ...base, additional_context: trimmed };
 }
@@ -56,6 +123,7 @@ export default function ParseAdditionalContextSection({
   enabled,
   open,
   setOpen,
+  onContextChange,
 }) {
   const storageKey = useMemo(() => {
     if (!jobId || !imageId) return null;
@@ -92,9 +160,12 @@ export default function ParseAdditionalContextSection({
         <textarea
           value={text}
           maxLength={MAX_PARSE_CONTEXT_CHARS}
-          onChange={(e) =>
-            setText(e.target.value.slice(0, MAX_PARSE_CONTEXT_CHARS))
-          }
+          onChange={(e) => {
+            const next = e.target.value.slice(0, MAX_PARSE_CONTEXT_CHARS);
+            setText(next);
+            if (storageKey) safeStorageSet(storageKey, next);
+            onContextChange?.();
+          }}
           rows={5}
           placeholder="Add any extra context you want the parser to consider…"
           className="w-full resize-y rounded-lg border border-darker_foregrund bg-background/50 px-3 py-2 text-sm text-text_color outline-none focus:border-background"

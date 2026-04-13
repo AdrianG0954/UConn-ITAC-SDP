@@ -4,11 +4,21 @@
  * Parse-verify modal: PDF + sidebar bill list + `ParsedEditForm`. Local `jsonData` is the source of truth until Update/Confirm PATCHes the API.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { CloseIcon } from "@/svg_icons";
 import HumanVerifyModalPortal from "../humanVerifyModalPortal";
+import HumanVerifyThreeColumnLayout from "../humanVerifyThreeColumnLayout";
 import LeftVerifySidebar from "../LeftVerifySidebar";
 import ParseAdditionalContextSection, {
+  ensureParseAdditionalContextBaseline,
+  parseAdditionalContextChangedSinceLastParse,
+  recordParseRequestContextSnapshots,
   withOptionalAdditionalContext,
 } from "../ParseAdditionalContextSection";
 import ConfirmActionModal from "../ConfirmActionModal";
@@ -16,12 +26,6 @@ import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
 import {
   FORM_SCROLL,
   LOAD_BLOCK,
-  OVERLAY,
-  PANEL,
-  LEFT_COLUMN,
-  PDF_COLUMN,
-  SHELL,
-  RIGHT_COLUMN,
   TITLE_PDFS,
   VERIFY_HEADER,
   VERIFY_TITLE,
@@ -64,6 +68,12 @@ function billMatchesFilterSelection(filteredBillIds, billId) {
   return filteredBillIds.has(String(billId));
 }
 
+function canRetryParseForBill(jobId, imageId, bill) {
+  if (!bill) return false;
+  if (billHasParseError(bill)) return true;
+  return parseAdditionalContextChangedSinceLastParse(jobId, imageId);
+}
+
 /**
  * Post-parse human verification. Same shell as classification; `jsonData` is source of truth.
  */
@@ -92,15 +102,22 @@ export default function ParsedHumanVerify({
   const [billsOpen, setBillsOpen] = useState(true);
   const [contextOpen, setContextOpen] = useState(true);
   const [confirmPromptOpen, setConfirmPromptOpen] = useState(false);
+  /** Re-render when “Additional context” text changes so retry affordances update. */
+  const [, bumpParseContextFromEditor] = useReducer((n) => n + 1, 0);
 
   const jsonDataRef = useRef(jsonData);
   jsonDataRef.current = jsonData;
 
   useLayoutEffect(() => {
+    const normalized = normalizeParsedResponsePayload(cloneJobPayload(data));
     setJsonData((prev) => {
       revokeBlobUrlsInHumanVerifyPayload(prev);
-      return normalizeParsedResponsePayload(cloneJobPayload(data));
+      return normalized;
     });
+    const jobId = normalized.job_id;
+    for (const imageId of Object.keys(normalized.data || {})) {
+      ensureParseAdditionalContextBaseline(jobId, imageId);
+    }
     setFilteredBillIds(null);
     setAnalysisOpen(false);
     setAnalysisData(null);
@@ -159,7 +176,9 @@ export default function ParsedHumanVerify({
   }, []);
 
   function handlePdfIndexChange(nextIndex) {
+    if (retryPending) return;
     setPdfIndex(nextIndex);
+    setBillIndex(0);
   }
 
   function isPdfComplete(pdfName) {
@@ -353,10 +372,29 @@ export default function ParsedHumanVerify({
   async function retryBills(parseBody) {
     if (!parseBody.length) return;
 
+    const jobId = jsonDataRef.current.job_id;
+    const payload = jsonDataRef.current;
+    const filtered = parseBody
+      .map((item) => {
+        const pdf = payload?.data?.[item.image_id];
+        const bill_ids = (item.bill_ids || []).filter((billId) =>
+          canRetryParseForBill(jobId, item.image_id, pdf?.bills?.[billId]),
+        );
+        if (!bill_ids.length) return null;
+        return { ...item, bill_ids };
+      })
+      .filter(Boolean);
+
+    if (!filtered.length) {
+      alert(
+        "Parse retry is only available for failed bills, or after you change additional context for that PDF.",
+      );
+      return;
+    }
+
     try {
       setRetryPending(true);
-      const jobId = jsonData.job_id;
-      const enrichedBody = parseBody.map((item) =>
+      const enrichedBody = filtered.map((item) =>
         withOptionalAdditionalContext(jobId, item.image_id, {
           image_id: item.image_id,
           bill_ids: item.bill_ids,
@@ -372,6 +410,7 @@ export default function ParsedHumanVerify({
         { skipIfHasValidation: false },
       );
       setJsonData((prev) => mergeParseResponseIntoJobState(prev, withValidation));
+      recordParseRequestContextSnapshots(jobId, enrichedBody);
     } catch (error) {
       console.error("Failed to retry bill parsing:", error);
       alert("Failed to retry bill parsing, check console for details.");
@@ -491,6 +530,14 @@ export default function ParsedHumanVerify({
     }
   }, [billEntries.length, billIndex]);
 
+  // Auto-select first bill when opening the modal / switching PDFs.
+  useEffect(() => {
+    if (retryPending) return;
+    if (billIndex == null && billEntries.length > 0) {
+      setBillIndex(0);
+    }
+  }, [billEntries.length, billIndex, retryPending]);
+
   async function filterBillsForConfirmation() {
     try {
       setFilterPending(true);
@@ -555,12 +602,9 @@ export default function ParsedHumanVerify({
 
   return (
     <HumanVerifyModalPortal>
-      <div className={OVERLAY}>
-        <div className={SHELL}>
-          <aside className={LEFT_COLUMN}>
-            <section
-              className={`${PANEL} flex min-h-0 flex-1 flex-col overflow-hidden`}
-            >
+      <HumanVerifyThreeColumnLayout
+        sidebar={
+          <>
               <h2 className={`${TITLE_PDFS} mb-3`}>PDFs & Bills</h2>
               <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                 <LeftVerifySidebar
@@ -587,9 +631,18 @@ export default function ParsedHumanVerify({
                     confirmed: billData?.status === "confirmed",
                     failed: billHasParseError(billData),
                     billId,
+                    retryDisabled:
+                      !billHasParseError(billData) &&
+                      !parseAdditionalContextChangedSinceLastParse(
+                        jsonData.job_id,
+                        currentPdfId,
+                      ),
                   }))}
                   selectedBillIndex={billIndex}
-                  onSelectBillIndex={(idx) => setBillIndex(idx)}
+                  onSelectBillIndex={(idx) => {
+                    if (retryPending) return;
+                    setBillIndex(idx);
+                  }}
                   hasPdfFailures={failedBillsPresent}
                   hasBillFailures={currentPdfHasFailedBills}
                   onRetryAllFailedPdfs={() => {
@@ -616,6 +669,7 @@ export default function ParsedHumanVerify({
                         enabled={true}
                         open={contextOpen}
                         setOpen={setContextOpen}
+                        onContextChange={bumpParseContextFromEditor}
                       />
                     ) : null
                   }
@@ -654,10 +708,10 @@ export default function ParsedHumanVerify({
                   {analysisPending ? "Running Analysis..." : "Analysis"}
                 </button>
               ) : null}
-            </section>
-          </aside>
-
-          <section className={`${PDF_COLUMN} ${PANEL}`}>
+          </>
+        }
+        pdf={
+          <>
             {pdfIframeSrc ? (
               <iframe
                 key={pdfIframeKey}
@@ -668,12 +722,10 @@ export default function ParsedHumanVerify({
             ) : (
               <div className={LOAD_BLOCK}>Loading PDF…</div>
             )}
-          </section>
-
-          <aside className={RIGHT_COLUMN}>
-            <section
-              className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${PANEL}`}
-            >
+          </>
+        }
+        rightPanel={
+          <>
               <div className={VERIFY_HEADER}>
                 <div className="min-w-0 flex-1">
                   <h2 className={VERIFY_TITLE}>Human verification</h2>
@@ -788,9 +840,11 @@ export default function ParsedHumanVerify({
                     )}
                     {pdfIndexForApi >= 0 && billSubIndexForApi >= 0 ? (
                       <ParsedEditForm
+                        key={`${currentPdfId}-${currentBillId}`}
                         subPDFindex={billSubIndexForApi}
                         pdfindex={pdfIndexForApi}
                         updateField={updateBillField}
+                        disabled={retryPending}
                         renameKey={(path, newKey) =>
                           renameBillKey(
                             pdfIndexForApi,
@@ -837,10 +891,11 @@ export default function ParsedHumanVerify({
                         disabled={
                           !currentBillId ||
                           currentBillConfirmed ||
-                          confirmPending
+                          confirmPending ||
+                          retryPending
                         }
                         onClick={() => {
-                          if (!currentBillId || currentBillConfirmed) return;
+                          if (!currentBillId || currentBillConfirmed || retryPending) return;
                           updateBill(
                             jsonData.job_id,
                             currentBillId,
@@ -860,14 +915,14 @@ export default function ParsedHumanVerify({
                       </button>
                       <button
                         type="button"
-                        disabled={!canConfirmParsedBills || confirmPending}
+                        disabled={!canConfirmParsedBills || confirmPending || retryPending}
                         title={
                           reviewMode === "all" && !currentBillHasError
                             ? "Run Filter Bills first. Confirm is only available after filtering."
                             : undefined
                         }
                         onClick={() => {
-                          if (!canConfirmParsedBills) return;
+                          if (!canConfirmParsedBills || retryPending) return;
                           setConfirmPromptOpen(true);
                         }}
                         className={[
@@ -883,10 +938,9 @@ export default function ParsedHumanVerify({
                   )}
                 </div>
               ) : null}
-            </section>
-          </aside>
-        </div>
-      </div>
+          </>
+        }
+      />
       {analysisOpen ? (
         <AnalysisModal
           analysisData={analysisData}

@@ -67,7 +67,7 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 200) -> Dict[str, Jo
 
         page_text += " ".join(ocr_result) + "\n"
 
-        split_info, curr_amount_due, curr_account_number, curr_page_numbers, curr_statement_date = determine_bill_split(page_text.lower(), start_page, curr_page,
+        split_info, curr_amount_due, curr_account_number, curr_page_numbers, curr_statement_date = determine_bill_split(page_text, start_page, curr_page,
                                           prev_account_number,
                                           prev_amount_due, prev_page_numbers, prev_statement_date)
         if split_info:
@@ -165,6 +165,7 @@ def determine_bill_split(
     Returns:
     - tuple containing split info, and found data to update prev variables
     """
+    page_text = page_text.lower()
     page_numbers = find_page_numbers(page_text)
     amount_due = find_amount_due(page_text)
     account_number = find_account_number(page_text)

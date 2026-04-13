@@ -13,7 +13,7 @@ export default function SelectorButton({
       onClick={() => setMainContentPage(tab)}
       className={`smallCardShadow h-14 w-34 rounded-md border-4 border-darker_foregrund bg-white text-black flex items-center justify-center cursor-pointer ${MainContentPage === tab ? "invert" : ""} `}
     >
-      <h2 className="text-md font-mono text-text_color">{tab}</h2>
+      <h2 className="text-md text-text_color">{tab}</h2>
     </motion.button>
   );
 }

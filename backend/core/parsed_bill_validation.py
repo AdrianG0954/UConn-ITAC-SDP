@@ -129,9 +129,21 @@ def _electricity_sections(parsed_bill: dict[str, Any], thresholds: _Thresholds) 
     ):
         other_actual = None  # nothing to compare for "other"
 
-    supply = _build_section(parsed_bill.get("sub_total_supply_charges"), supply_actual, thresholds)
-    delivery = _build_section(parsed_bill.get("sub_total_delivery_charges"), delivery_actual, thresholds)
-    other = _build_section(parsed_bill.get("sub_total_other_charges"), other_actual, thresholds)
+    # If a subtotal is explicitly null, treat it as 0.0 so the UI shows $0.00 instead of "—"
+    # and the section gets a real mismatch status/confidence.
+    supply_expected = parsed_bill.get("sub_total_supply_charges")
+    if supply_expected is None:
+        supply_expected = 0.0
+    delivery_expected = parsed_bill.get("sub_total_delivery_charges")
+    if delivery_expected is None:
+        delivery_expected = 0.0
+    other_expected = parsed_bill.get("sub_total_other_charges")
+    if other_expected is None:
+        other_expected = 0.0
+
+    supply = _build_section(supply_expected, supply_actual, thresholds)
+    delivery = _build_section(delivery_expected, delivery_actual, thresholds)
+    other = _build_section(other_expected, other_actual, thresholds)
 
     # Grand total: supply + delivery + other bucket (tax/late inside other_actual). Subtotals are
     # expected to align with schema (fixed fees handled in prompts / subtotals, not added here).

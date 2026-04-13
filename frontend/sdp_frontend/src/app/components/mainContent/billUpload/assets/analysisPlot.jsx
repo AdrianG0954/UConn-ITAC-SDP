@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const PLOTLY_CDN_SRC = "https://cdn.plot.ly/plotly-2.35.2.min.js";
 
@@ -33,7 +33,7 @@ function loadPlotlyScript() {
   });
 }
 
-export default function AnalysisPlot({
+function AnalysisPlotCore({
   data,
   layout,
   config,
@@ -47,7 +47,7 @@ export default function AnalysisPlot({
 
   useEffect(() => {
     let cancelled = false;
-    setStatus("loading");
+    const el = plotRef.current;
 
     async function renderPlot() {
       try {
@@ -110,8 +110,8 @@ export default function AnalysisPlot({
 
     return () => {
       cancelled = true;
-      if (window.Plotly && plotRef.current) {
-        window.Plotly.purge(plotRef.current);
+      if (window.Plotly && el) {
+        window.Plotly.purge(el);
       }
     };
   }, [config, data, layout]);
@@ -170,4 +170,17 @@ export default function AnalysisPlot({
       ) : null}
     </div>
   );
+}
+
+export default function AnalysisPlot(props) {
+  const { data, layout, config } = props;
+  const resetKey = useMemo(() => {
+    try {
+      return JSON.stringify({ data, layout, config });
+    } catch {
+      return "plot-config-unserializable";
+    }
+  }, [data, layout, config]);
+
+  return <AnalysisPlotCore key={resetKey} {...props} />;
 }

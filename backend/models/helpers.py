@@ -47,20 +47,19 @@ def determine_bill_type(page_text: str) -> tuple[UtilityType, float]:
     gas_score = 0
     fuel_score = 0
 
-    # Text is already lowercase, so no need for re.IGNORECASE
-    elec_matches = re.findall(elec_regex, cleaned_text)
+    elec_matches = re.findall(elec_regex, cleaned_text, re.IGNORECASE)
     for match in elec_matches:
         elec_score += electricity_bill_keywords.get(match, 0)
 
-    water_matches = re.findall(water_regex, cleaned_text)
+    water_matches = re.findall(water_regex, cleaned_text, re.IGNORECASE)
     for match in water_matches:
         water_score += water_bill_keywords.get(match, 0)
 
-    gas_matches = re.findall(gas_regex, cleaned_text)
+    gas_matches = re.findall(gas_regex, cleaned_text, re.IGNORECASE)
     for match in gas_matches:
         gas_score += gas_bill_keywords.get(match, 0)
 
-    fuel_matches = re.findall(fuel_regex, cleaned_text)
+    fuel_matches = re.findall(fuel_regex, cleaned_text, re.IGNORECASE)
     for match in fuel_matches:
         fuel_score += fuel_bill_keywords.get(match, 0)
 

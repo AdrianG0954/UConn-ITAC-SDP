@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import ClassificationHumanVerify from "./classificationHumanVerify";
 import HumanVerifyResumeLoading from "../humanVerifyResumeLoading";
-import { fetchResumeHumanVerifyPayload } from "../humanVerifyJobHelpers";
+import { useResumeHumanVerifyPayload } from "../useResumeHumanVerifyPayload";
 
 export default function ClassificationVerifyResume({
   jobId,
@@ -11,22 +10,7 @@ export default function ClassificationVerifyResume({
   setPopUpView,
   setParsedResponse,
 }) {
-  const [data, setData] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const payload = await fetchResumeHumanVerifyPayload(api, jobId, "info");
-        if (!cancelled) setData(payload);
-      } catch (e) {
-        console.error("Failed to load job for classification resume:", e);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [api, jobId]);
+  const data = useResumeHumanVerifyPayload(api, jobId, "info");
 
   if (data === null) {
     return <HumanVerifyResumeLoading />;

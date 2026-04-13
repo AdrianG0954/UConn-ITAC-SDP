@@ -123,7 +123,7 @@ export function LoadingCircle2({ className = "" }) {
 
 export function LoadingCircle({ className = "" }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-6 text-center px-8 py-10 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 shadow-xl max-w-sm w-full font-[Arial]">
+    <div className="flex flex-col items-center justify-center gap-6 text-center px-8 py-10 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 shadow-xl max-w-sm w-full">
       {/* Spinner */}
       <div className="relative flex items-center justify-center">
         <motion.svg
@@ -175,7 +175,7 @@ export function LoadingCircle({ className = "" }) {
         </p>
 
         <p className="text-white/40 text-xs mt-1">
-          Please keep this tab open and don't close the window.
+          Please keep this tab open and do not close the window.
         </p>
       </div>
     </div>

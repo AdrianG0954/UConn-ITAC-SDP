@@ -1,12 +1,12 @@
-from pydantic import BaseModel
-from typing import Optional, Literal, Type
+from pydantic import BaseModel, create_model
+from typing import Optional, Literal, Type, Dict
 from functools import lru_cache
 
 # Schemas
 class ElectricityCharges(BaseModel):
-    kwh: Optional[dict[str, float]] = None
-    kw: Optional[dict[str, float]] = None
-    kva: Optional[dict[str, float]] = None
+    kwh: Optional[Dict[str, float]] = {}
+    kw: Optional[Dict[str, float]] = {}
+    kva: Optional[Dict[str, float]] = {}
 
 class ElectricityUsage(BaseModel):
     on_peak: Optional[float] = None
@@ -28,7 +28,7 @@ class ElectricityBill(BaseModel):
     sales_tax: Optional[float] = None
     late_fees: Optional[float] = None
     fixed_fees: Optional[float] = None
-    other_charges: Optional[dict[str, float]] = None
+    other_charges: Optional[Dict[str, float]] = {}
     sub_total_other_charges: Optional[float] = None
     total_current_charges: Optional[float] = None
 
@@ -45,7 +45,7 @@ class WaterBill(BaseModel):
     costs: Optional[Costs] = None
     sales_tax: Optional[float] = None
     late_fees: Optional[float] = None
-    other_charges: Optional[dict[str, float]] = None
+    other_charges: Optional[Dict[str, float]] = {}
     total_current_charges: Optional[float] = None
 
 class GasBill(BaseModel):
@@ -57,26 +57,21 @@ class GasBill(BaseModel):
     total_usage_charges: Optional[float] = None
     sales_tax: Optional[float] = None
     late_fees: Optional[float] = None
-    other_charges: Optional[dict[str, float]] = None
+    other_charges: Optional[Dict[str, float]] = {}
     total_current_charges: Optional[float] = None
 
 # Result schema
 @lru_cache()
 def make_result_schema(data_model: Type[BaseModel]):
+    """
+    Wrap bill schema for OpenAI `responses.parse`.
+    """
     name = f"{data_model.__name__}Result"
-    return type(
+    return create_model(
         name,
-        (BaseModel,),
-        {
-            "__annotations__": {
-                "status": Literal["success", "error"],
-                "error": Optional[str],
-                "data": Optional[data_model],
-            },
-            "status": "success",
-            "error": None,
-            "data": None
-        }
+        status=(Literal["success", "error"], "success"),
+        error=(Optional[str], None),
+        data=(Optional[data_model], None),
     )
 
 # Batch schemas

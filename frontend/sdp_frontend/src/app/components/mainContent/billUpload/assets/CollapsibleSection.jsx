@@ -75,9 +75,6 @@ export default function CollapsibleSection({
               >
                 {title}
               </span>
-              {titleBadge ? (
-                <span className="flex shrink-0 items-center">{titleBadge}</span>
-              ) : null}
             </div>
           </button>
           {titleAddon ? (
@@ -85,7 +82,10 @@ export default function CollapsibleSection({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">{rightActions}</div>
+        <div className="flex shrink-0 items-center gap-2">
+          {titleBadge}
+          {rightActions}
+        </div>
       </div>
 
       {open ? (

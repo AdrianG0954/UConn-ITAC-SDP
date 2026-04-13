@@ -310,7 +310,9 @@ export default function LeftVerifySidebar({
                   onSelectBillIndex(idx);
                 }}
                 onRetry={onRetryBill ? () => onRetryBill(bill, idx) : undefined}
-                retryDisabled={retryPending || retryBillDisabled}
+                retryDisabled={
+                  retryPending || retryBillDisabled || Boolean(bill.retryDisabled)
+                }
                 onDelete={
                   bill.isAddRow || !onDeleteBill
                     ? undefined
