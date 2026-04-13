@@ -13,9 +13,6 @@ import ConfirmActionModal from "../ConfirmActionModal";
 const PARSED_FIELD_ROW_OUTER =
   "min-w-0 border-b border-darker_foregrund/25 py-2.5 last:border-b-0";
 
-const PARSED_COUNT_BADGE =
-  "inline-flex h-6 items-center rounded-full bg-white/5 px-2 text-[11px] font-semibold leading-none text-text_color/70";
-
 const PARSED_MODAL_OVERLAY =
   "fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4";
 
@@ -154,8 +151,6 @@ function formatMismatchAmount(n) {
 
 /** Appended to total-section mismatch lines (all bill kinds). */
 const MISMATCH_TOTAL_CURRENT_NOTE = " NOTE: total_current_charges may be wrong.";
-/** Appended to electricity supply/delivery/other subtotal mismatch lines. */
-const MISMATCH_ELECTRIC_SUBTOTAL_NOTE = " NOTE: Extracted subtotals may be wrong.";
 
 function mismatchMessageForSection(sectionKey, section, validationKind) {
   if (!section) return "";
@@ -172,21 +167,12 @@ function mismatchMessageForSection(sectionKey, section, validationKind) {
     return `Calculated total (${sumLabel}) does not match total current charges (${subtotalLabel}).${MISMATCH_TOTAL_CURRENT_NOTE}`;
   }
   if (sectionKey === "supply") {
-    if (vk === "electricity") {
-      return `Total of supply items (${sumLabel}) does not match the supply subtotal (${subtotalLabel}).${MISMATCH_ELECTRIC_SUBTOTAL_NOTE}`;
-    }
     return `Total of supply items (${sumLabel}) does not match the supply subtotal (${subtotalLabel}).`;
   }
   if (sectionKey === "delivery") {
-    if (vk === "electricity") {
-      return `Total of delivery items (${sumLabel}) does not match the delivery subtotal (${subtotalLabel}).${MISMATCH_ELECTRIC_SUBTOTAL_NOTE}`;
-    }
     return `Total of delivery items (${sumLabel}) does not match the delivery subtotal (${subtotalLabel}).`;
   }
   if (sectionKey === "other") {
-    if (vk === "electricity") {
-      return `Total of other line items, sales tax, and late fees (${sumLabel}) does not match the other subtotal (${subtotalLabel}).${MISMATCH_ELECTRIC_SUBTOTAL_NOTE}`;
-    }
     return `Total of other charges (${sumLabel}) does not match the other subtotal (${subtotalLabel}).`;
   }
   return `Total (${sumLabel}) does not match subtotal (${subtotalLabel}).`;
@@ -659,7 +645,7 @@ function ParsedConfidenceInfoModalBody({ utilityKind }) {
         <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
           fixed_fees
         </code>{" "}
-        for the total check. NOTE: Extracted subtotals may be wrong. NOTE:{" "}
+        for the total check. NOTE:{" "}
         <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
           total_current_charges
         </code>{" "}
@@ -965,10 +951,6 @@ function KeyLabelRow({
       </div>
     </>
   );
-}
-
-function FieldCountBadge({ children }) {
-  return <span className={PARSED_COUNT_BADGE}>{children}</span>;
 }
 
 export default function ParsedEditForm({
@@ -1331,14 +1313,9 @@ export default function ParsedEditForm({
               title={parsedFieldKeyLabel(key)}
               titleTooltip={String(key)}
               titleBadge={
-                <span className="flex flex-wrap items-center gap-2">
-                  <FieldCountBadge>{entries.length} items</FieldCountBadge>
-                  {rootSectionKey != null ? (
-                    <ParsedFieldConfidenceBadge
-                      confidence={rootSectionConfidence}
-                    />
-                  ) : null}
-                </span>
+                rootSectionKey != null ? (
+                  <ParsedFieldConfidenceBadge confidence={rootSectionConfidence} />
+                ) : null
               }
               open={isOpen}
               setOpen={(next) =>
@@ -1449,14 +1426,9 @@ export default function ParsedEditForm({
               title={parsedFieldKeyLabel(key)}
               titleTooltip={String(key)}
               titleBadge={
-                <span className="flex flex-wrap items-center gap-2">
-                  <FieldCountBadge>{entriesCount} fields</FieldCountBadge>
-                  {rootSectionKey != null ? (
-                    <ParsedFieldConfidenceBadge
-                      confidence={rootSectionConfidence}
-                    />
-                  ) : null}
-                </span>
+                rootSectionKey != null ? (
+                  <ParsedFieldConfidenceBadge confidence={rootSectionConfidence} />
+                ) : null
               }
               open={isOpen}
               setOpen={(next) =>
