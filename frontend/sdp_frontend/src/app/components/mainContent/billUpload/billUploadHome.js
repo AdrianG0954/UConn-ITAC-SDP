@@ -24,6 +24,9 @@ import HumanVerify1Resume from "./assets/stages/classificationVerifyResume";
 import HumanVerify2Resume from "./assets/stages/parsedVerifyResume";
 import AnalyzedVerifyResume from "./assets/stages/analyzedVerifyResume";
 import { LoadingCircle } from "@/svg_icons";
+import { LoadingCircle2 } from "@/svg_icons";
+
+
 import { GlobalDataContext } from "@/data/globalData";
 import { buildCreateJobIdempotencyKey } from "@/data/idempotencyKeys";
 
@@ -431,7 +434,7 @@ export default function BillUploadHome() {
               ))
             ) : (
               <div className="relative flex h-11/12 w-full flex-row items-center justify-center space-x-12">
-                <LoadingCircle className="aspect-square w-32 stroke-background" />
+                <LoadingCircle2 className="aspect-square w-32 stroke-background" />
               </div>
             )}
           </div>

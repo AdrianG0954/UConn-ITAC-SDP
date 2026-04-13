@@ -96,7 +96,7 @@ export const CloseIcon = ({
   );
 };
 
-export function LoadingCircle({ className = "" }) {
+export function LoadingCircle2({ className = "" }) {
   return (
     <motion.svg
       viewBox="0 0 16 16"
@@ -118,5 +118,66 @@ export function LoadingCircle({ className = "" }) {
         strokeDasharray="3 3"
       ></circle>
     </motion.svg>
+  );
+}
+
+export function LoadingCircle({ className = "" }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-6 text-center px-8 py-10 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 shadow-xl max-w-sm w-full font-[Arial]">
+      {/* Spinner */}
+      <div className="relative flex items-center justify-center">
+        <motion.svg
+          viewBox="0 0 36 36"
+          className={`${className} absolute opacity-20`}
+          animate={{ rotate: 360 }}
+          transition={{ repeat: Infinity, duration: 2.4, ease: "linear" }}
+        >
+          <circle
+            cx="18" cy="18" r="16"
+            fill="none" stroke="#ffffff"
+            strokeWidth="2"
+            strokeDasharray="60 40"
+            strokeLinecap="round"
+          />
+        </motion.svg>
+
+        <motion.svg
+          viewBox="0 0 36 36"
+          className={className}
+          animate={{ rotate: -360 }}
+          transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
+        >
+          <circle
+            cx="18" cy="18" r="16"
+            fill="none" stroke="#ffffff"
+            strokeWidth="2.5"
+            strokeDasharray="25 75"
+            strokeLinecap="round"
+          />
+        </motion.svg>
+      </div>
+
+      {/* Text */}
+      <div className="flex flex-col gap-2">
+        <motion.h1
+          className="text-white text-xl font-semibold tracking-wide"
+          animate={{ opacity: [0.6, 1, 0.6] }}
+          transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
+        >
+          Processing your files…
+        </motion.h1>
+
+        <p className="text-white/70 text-sm leading-relaxed">
+          This may take anywhere from a{" "}
+          <span className="text-white font-medium">minute</span> to over an{" "}
+          <span className="text-white font-medium">hour</span> depending on the
+          number and size of uploaded files.
+        </p>
+
+        <p className="text-white/40 text-xs mt-1">
+          Please keep this tab open and don't close the window.
+        </p>
+      </div>
+    </div>
   );
 }
