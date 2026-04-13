@@ -30,7 +30,10 @@ import ParsedEditForm from "./parsedEditForm";
 import AnalysisModal from "./analysisModal";
 import {
   cloneJobPayload,
+  enrichJobPayloadWithParsedBillValidation,
+  mergeParseResponseIntoJobState,
   normalizeParsedResponsePayload,
+  parsedBillRecordFromApiGet,
 } from "../humanVerifyJobHelpers";
 import {
   fetchParsedPdfRow,
@@ -132,7 +135,13 @@ export default function ParsedHumanVerify({
         urlsCreatedHere.forEach((u) => URL.revokeObjectURL(u));
         return;
       }
-      setJsonData(next);
+      const enriched = await enrichJobPayloadWithParsedBillValidation(api, next, {
+        skipIfHasValidation: true,
+      });
+      if (cancelled) {
+        return;
+      }
+      setJsonData(enriched);
     }
 
     attachAllPdfBlobs();
@@ -315,6 +324,23 @@ export default function ParsedHumanVerify({
       await api.patch(`/jobs/${jobId}/bills/${billId}`, {
         parsed_bill: billData?.parsed_bill || {},
       });
+      const fresh = parsedBillRecordFromApiGet(await api.get(`/bill/${billId}`));
+      setJsonData((prev) => {
+        const updated = structuredClone(prev);
+        for (const pdfEntry of Object.values(updated.data || {})) {
+          const bills = pdfEntry?.bills;
+          if (bills && Object.prototype.hasOwnProperty.call(bills, billId)) {
+            bills[billId] = {
+              ...bills[billId],
+              parsed_bill: fresh.parsed_bill,
+              parsed_bill_validation: fresh.parsed_bill_validation,
+              page_splits: fresh.page_splits,
+            };
+            break;
+          }
+        }
+        return updated;
+      });
       alert("Bill updated.");
     } catch (error) {
       console.error("Failed to update bill:", error);
@@ -324,45 +350,28 @@ export default function ParsedHumanVerify({
     }
   }
 
-  function mergePartialParseRetry(nextParsedData) {
-    setJsonData((prev) => {
-      const normalized = normalizeParsedResponsePayload(nextParsedData);
-      const updated = structuredClone(prev);
-      for (const [imageId, pdfData] of Object.entries(normalized?.data || {})) {
-        if (!updated.data[imageId]) {
-          updated.data[imageId] = pdfData;
-          continue;
-        }
-
-        updated.data[imageId] = {
-          ...updated.data[imageId],
-          ...pdfData,
-          bills: {
-            ...(updated.data[imageId].bills || {}),
-            ...(pdfData.bills || {}),
-          },
-        };
-      }
-      return updated;
-    });
-  }
-
   async function retryBills(parseBody) {
     if (!parseBody.length) return;
 
     try {
       setRetryPending(true);
       const jobId = jsonData.job_id;
-      const enriched = parseBody.map((item) =>
+      const enrichedBody = parseBody.map((item) =>
         withOptionalAdditionalContext(jobId, item.image_id, {
           image_id: item.image_id,
           bill_ids: item.bill_ids,
         }),
       );
-      const retried = await api.post(`/jobs/${jobId}/parse`, enriched, {
+      const retried = await api.post(`/jobs/${jobId}/parse`, enrichedBody, {
         "Idempotency-Key": buildIdempotencyKey(),
       });
-      mergePartialParseRetry(retried);
+      const normalized = normalizeParsedResponsePayload(retried);
+      const withValidation = await enrichJobPayloadWithParsedBillValidation(
+        api,
+        normalized,
+        { skipIfHasValidation: false },
+      );
+      setJsonData((prev) => mergeParseResponseIntoJobState(prev, withValidation));
     } catch (error) {
       console.error("Failed to retry bill parsing:", error);
       alert("Failed to retry bill parsing, check console for details.");
@@ -692,8 +701,8 @@ export default function ParsedHumanVerify({
                 </button>
               </div>
 
-              {reviewMode === "all" ? (
-                <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
+              <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
+                {reviewMode === "all" ? (
                   <div className="min-w-0 flex-1 rounded-xl border border-darker_foregrund/35 bg-foreground/30 px-3 py-2.5 sm:px-4">
                     <p className="text-[13px] leading-relaxed text-text_color/90 sm:text-sm">
                       <span className="font-semibold text-text_color">
@@ -701,7 +710,7 @@ export default function ParsedHumanVerify({
                       </span>
                       <span className="text-text_color/55"> · </span>
                       <span className="text-text_color/80">
-                        Check each bill&apos;s start and end dates, check{" "}
+                        Check each bill&apos;s start and end dates and{" "}
                         <span className="font-semibold text-text_color">
                           Account Number
                         </span>
@@ -713,7 +722,30 @@ export default function ParsedHumanVerify({
                       </span>
                     </p>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                ) : (
+                  <div className="min-w-0 flex-1 rounded-xl border border-darker_foregrund/35 bg-foreground/30 px-3 py-2.5 sm:px-4">
+                    <p className="text-[13px] leading-relaxed text-text_color/90 sm:text-sm">
+                      <span className="font-semibold text-text_color">
+                        After filtering
+                      </span>
+                      <span className="text-text_color/55"> · </span>
+                      <span className="text-text_color/80">
+                        If you change a parsed field, click{" "}
+                        <span className="font-semibold text-text_color">
+                          Update
+                        </span>{" "}
+                        on that bill to save it, then confirm all filtered bills
+                        before running{" "}
+                        <span className="font-semibold text-text_color">
+                          Analysis
+                        </span>
+                        .
+                      </span>
+                    </p>
+                  </div>
+                )}
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {reviewMode === "all" ? (
                     <button
                       type="button"
                       disabled={failedBillsPresent || filterPending}
@@ -731,9 +763,9 @@ export default function ParsedHumanVerify({
                     >
                       {filterPending ? "Filtering..." : "Filter Bills"}
                     </button>
-                  </div>
+                  ) : null}
                 </div>
-              ) : null}
+              </div>
 
               <div className={FORM_SCROLL}>
                 {currentPdfPrefetchFailed ? (

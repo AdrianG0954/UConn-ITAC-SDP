@@ -42,9 +42,9 @@ export function billRecordFromApiGet(raw) {
   };
 }
 
-function parsedBillRecordFromApiGet(raw) {
+/** Normalized GET /bill row for parse-verify job state (includes `parsed_bill_validation`). */
+export function parsedBillRecordFromApiGet(raw) {
   const rest = { ...raw };
-  delete rest.parsed_bill_validation;
   return {
     ...rest,
     page_splits: [Number(raw.page_start), Number(raw.page_end)],
@@ -61,7 +61,6 @@ export function normalizeParsedResponsePayload(payload) {
       const bills = Object.fromEntries(
         Object.entries(pdfEntry?.bills || {}).map(([billId, bill]) => {
           const billRest = { ...(bill || {}) };
-          delete billRest.parsed_bill_validation;
           return [
             billId,
             {
@@ -95,6 +94,103 @@ export function normalizeParsedResponsePayload(payload) {
     ...payload,
     data,
   };
+}
+
+/**
+ * True when we can ask GET /bill for derived `parsed_bill_validation` (same rules as backend).
+ */
+function billCanLoadValidationFromApi(bill) {
+  if (!bill) return false;
+  if (
+    bill.error ||
+    bill.status === "failed" ||
+    Boolean(bill.error_message)
+  ) {
+    return false;
+  }
+  if (!bill.parsed_bill || typeof bill.parsed_bill !== "object") return false;
+  return true;
+}
+
+/**
+ * Fetches GET /bill for each bill in the job payload that needs validation and merges
+ * `parsed_bill`, `parsed_bill_validation`, and `page_splits` (same as after PATCH Update).
+ *
+ * POST /jobs/.../parse does not include `parsed_bill_validation`; this applies it as soon
+ * as parse returns. Skips bills that already have `parsed_bill_validation` when
+ * `skipIfHasValidation` is true (e.g. resume payloads already built from GET /bill).
+ */
+export async function enrichJobPayloadWithParsedBillValidation(
+  api,
+  payload,
+  options = {},
+) {
+  const { skipIfHasValidation = true } = options;
+  if (!payload?.data) return payload;
+
+  const next = structuredClone(payload);
+  const tasks = [];
+
+  for (const [imageId, pdfEntry] of Object.entries(next.data)) {
+    for (const [billId, bill] of Object.entries(pdfEntry?.bills || {})) {
+      if (!billCanLoadValidationFromApi(bill)) continue;
+      if (skipIfHasValidation && bill.parsed_bill_validation != null) continue;
+
+      tasks.push(
+        (async () => {
+          try {
+            const raw = await api.get(`/bill/${billId}`);
+            const fresh = parsedBillRecordFromApiGet(raw);
+            return { imageId, billId, fresh };
+          } catch (e) {
+            console.warn(
+              `enrichJobPayloadWithParsedBillValidation: GET /bill/${billId} failed`,
+              e,
+            );
+            return null;
+          }
+        })(),
+      );
+    }
+  }
+
+  if (tasks.length === 0) return next;
+
+  const results = await Promise.all(tasks);
+  for (const r of results) {
+    if (!r) continue;
+    const { imageId, billId, fresh } = r;
+    const b = next.data[imageId]?.bills?.[billId];
+    if (!b) continue;
+    next.data[imageId].bills[billId] = {
+      ...b,
+      parsed_bill: fresh.parsed_bill,
+      parsed_bill_validation: fresh.parsed_bill_validation,
+      page_splits: fresh.page_splits,
+    };
+  }
+  return next;
+}
+
+/** Deep-merge a parse API response fragment into the existing verify-modal job state. */
+export function mergeParseResponseIntoJobState(prev, parsePayload) {
+  if (!parsePayload?.data) return prev;
+  const updated = structuredClone(prev);
+  for (const [imageId, pdfData] of Object.entries(parsePayload.data)) {
+    if (!updated.data[imageId]) {
+      updated.data[imageId] = pdfData;
+      continue;
+    }
+    updated.data[imageId] = {
+      ...updated.data[imageId],
+      ...pdfData,
+      bills: {
+        ...(updated.data[imageId].bills || {}),
+        ...(pdfData.bills || {}),
+      },
+    };
+  }
+  return updated;
 }
 
 /**

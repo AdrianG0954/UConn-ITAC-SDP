@@ -343,7 +343,7 @@ function buildMonthlyCsvRows(monthlyRows, hasKwh, hasKw, hasGas, hasFuel, hasWat
   if (hasKwh) header.push("Electricity Consumption (kWh)", "Electricity Consumption Charges ($)");
   if (hasKw) header.push("Electricity Demand (kW)", "Demand Charges ($)");
   if (hasGas) header.push("Natural Gas Consumption (MMBtu)", "Natural Gas Charges ($)");
-  if (hasFuel) header.push("Fuel Usage(MMBtu)", "Fuel Charges ($)");
+  if (hasFuel) header.push("Fuel Consumption (MMBtu)", "Fuel Charges ($)");
   if (hasWater) header.push("Water Consumption (kGAL)", "Water Charges ($)");
   if (hasFees) header.push("Electricity Fees ($)");
 
@@ -727,7 +727,7 @@ export default function AnalysisModal({
                             ) : null}
                             {hasFuelColumns ? (
                               <>
-                                <th className="px-4 py-3 font-semibold">Fuel Usage(MMBtu)</th>
+                                <th className="px-4 py-3 font-semibold">Fuel Consumption (MMBtu)</th>
                                 <th className="px-4 py-3 font-semibold">Fuel Charges ($)</th>
                               </>
                             ) : null}

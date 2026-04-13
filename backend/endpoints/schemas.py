@@ -174,6 +174,44 @@ class ParseBillsRequest(BaseModel):
     additional_context: Optional[str] = Field(default=None, description="Additional context to provide to the LLM call")
 
 
+class ParsedBillValidationSection(BaseModel):
+    """Comparison of computed vs expected totals for a section."""
+    status: Literal["ok", "warn", "fail", "missing"] = Field(
+        description="Whether this section matches the expected value within tolerance.",
+    )
+    expected: Optional[float] = Field(
+        default=None,
+        description="Expected subtotal/total extracted from the parsed bill (if present).",
+    )
+    actual: Optional[float] = Field(
+        default=None,
+        description="Computed total from summing parsed line items (if possible).",
+    )
+    confidence: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Per-section confidence score between 0 and 1 (if computable).",
+    )
+
+
+class ParsedBillValidation(BaseModel):
+    """Derived validation/confidence based on subtotal/total consistency checks."""
+    kind: Literal["electricity", "gas", "water", "fuel", "unknown"] = Field(
+        description="Utility kind used for the validation rules.",
+    )
+    overall_confidence: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Overall confidence score between 0 and 1 (if computable).",
+    )
+    sections: Dict[str, ParsedBillValidationSection] = Field(
+        default_factory=dict,
+        description="Map of section key (e.g. supply/delivery/other/total) to comparison data.",
+    )
+
+
 class ParsedBillData(BaseModel):
     """Parsed data from a single bill"""
     error: bool = Field(default=False)
@@ -284,3 +322,7 @@ class GetBillResponse(BaseModel):
         description="Classification confidence when bill_type is set",
     )
     parsed_bill: Dict = Field(default_factory=dict, description="Dictionary containing parsed bill info")
+    parsed_bill_validation: Optional[ParsedBillValidation] = Field(
+        default=None,
+        description="Derived subtotal/total consistency check for parsed_bill (same rules as after parse).",
+    )

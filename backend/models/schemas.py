@@ -22,11 +22,14 @@ class ElectricityBill(BaseModel):
     total_demand_use_kva: Optional[float] = None
     power_factor: Optional[float] = None
     supply_charges: Optional[ElectricityCharges] = None
+    sub_total_supply_charges: Optional[float] = None
     delivery_charges: Optional[ElectricityCharges] = None
+    sub_total_delivery_charges: Optional[float] = None
     sales_tax: Optional[float] = None
     late_fees: Optional[float] = None
     fixed_fees: Optional[float] = None
     other_charges: Optional[dict[str, float]] = None
+    sub_total_other_charges: Optional[float] = None
     total_current_charges: Optional[float] = None
 
 class Costs(BaseModel):

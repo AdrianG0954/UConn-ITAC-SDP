@@ -50,6 +50,24 @@ All Delivery/Distribution charges based on:
     -kW: all demand charges based off kW under delivery/distribution, can sometimes be under "demand"
     -kVA: all demand charges based off kVA under delivery/distribution
 
+sub_total_supply_charges:
+The subtotal of all supply charges. 
+Do NOT include:
+    - fixed fees
+    - delivery charges
+    - taxes
+If these are included in the input total, subtract them
+
+sub_total_delivery_charges:
+The subtotal of all delivery charges.
+Do NOT include:
+    - fixed fees
+    - supply charges
+    - taxes
+If these are included in the input total, subtract them
+
+sub_total_other_charges:
+The subtotal of all other charges. Sometimes caled Subtotal Other Charges or Credits
 
 sales_tax:
 Any tax charges, typically labeled "Sales Tax" or "Tax".
