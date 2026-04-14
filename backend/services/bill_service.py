@@ -12,7 +12,6 @@ from backend.endpoints.schemas import (
     ParsedBillValidation,
     UpdateBillRequest,
 )
-from backend.core.parsed_bill_order import normalize_parsed_bill_key_order
 from backend.core.parsed_bill_validation import compute_parsed_bill_validation
 from backend.repository.bills_repository import BillsRepository
 from backend.repository.image_repository import ImageObjectsRepository
@@ -70,10 +69,9 @@ class BillService:
                 raise ValueError(f"Bill ID {bill_id} not found")
             
             pb = bill_info.parsed_bill or {}
-            ordered_pb = normalize_parsed_bill_key_order(pb) or {}
             validation = ParsedBillValidation.model_validate(
                 compute_parsed_bill_validation(
-                    ordered_pb,
+                    pb,
                     bill_info.bill_type_enum,
                 )
             )
@@ -81,7 +79,7 @@ class BillService:
                 page_start=bill_info.page_start,
                 page_end=bill_info.page_end,
                 error_message=bill_info.error_message or "",
-                parsed_bill=ordered_pb,
+                parsed_bill=pb,
                 status=bill_info.status,
                 bill_type=bill_info.bill_type_enum,
                 bill_type_confidence=bill_info.bill_type_confidence,

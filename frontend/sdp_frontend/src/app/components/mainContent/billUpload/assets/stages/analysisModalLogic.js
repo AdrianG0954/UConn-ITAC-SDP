@@ -70,13 +70,15 @@ export function downloadCsv(filename, rows) {
 }
 
 export function buildSummaryLineItems(data) {
+  const hasUtility = (key) =>
+    Object.prototype.hasOwnProperty.call(data || {}, key);
   const electricity = getUtilitySummary(data, "electricity");
   const gas = getUtilitySummary(data, "gas");
   const fuel = getUtilitySummary(data, "fuel");
   const water = getUtilitySummary(data, "water");
   const rows = [];
 
-  if ((electricity?.Total_Consumption_Charges ?? 0) > 0) {
+  if (hasUtility("electricity")) {
     rows.push({
       source: "Electricity consumption",
       usage: `${formatNumber(electricity.Total_kWh ?? 0, 0)} kWh`,
@@ -89,7 +91,7 @@ export function buildSummaryLineItems(data) {
     });
   }
 
-  if ((electricity?.Total_Demand_Charges ?? 0) > 0) {
+  if (hasUtility("electricity")) {
     rows.push({
       source: "Electricity demand",
       usage: `${formatNumber(electricity.Total_kW ?? 0, 2)} kW`,
@@ -102,7 +104,7 @@ export function buildSummaryLineItems(data) {
     });
   }
 
-  if ((gas?.Total_Supply_Charges ?? 0) > 0) {
+  if (hasUtility("gas")) {
     rows.push({
       source: "Natural Gas Consumption",
       usage: `${formatNumber(gas.Total_MMBtu ?? 0, 2)} MMBtu`,
@@ -115,7 +117,7 @@ export function buildSummaryLineItems(data) {
     });
   }
 
-  if ((fuel?.Total_Supply_Charges ?? 0) > 0) {
+  if (hasUtility("fuel")) {
     rows.push({
       source: "Fuel Consumption",
       usage: `${formatNumber(fuel.Total_MMBtu ?? 0, 2)} MMBtu`,
@@ -128,7 +130,7 @@ export function buildSummaryLineItems(data) {
     });
   }
 
-  if ((water?.Total_Water_Charges ?? 0) > 0) {
+  if (hasUtility("water")) {
     rows.push({
       source: "Water Consumption",
       usage: `${formatNumber(water.Total_kGAL ?? 0, 2)} kGAL`,
@@ -225,10 +227,12 @@ export function buildCostBreakdownRows(data) {
 
 export function buildSummaryRows(data) {
   const rows = buildSummaryLineItems(data);
+  const hasUtility = (key) =>
+    Object.prototype.hasOwnProperty.call(data || {}, key);
   const electricity = getUtilitySummary(data, "electricity");
   const totalFees = Number(electricity.Total_Fee_Charges ?? 0);
 
-  if (totalFees > 0) {
+  if (hasUtility("electricity")) {
     rows.push({
       source: "Electricity Fees",
       usage: "—",

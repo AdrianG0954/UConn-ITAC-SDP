@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchResumeHumanVerifyPayload } from "./humanVerifyJobHelpers";
+import { fetchResumeHumanVerifyPayload } from "../utils/humanVerifyJobHelpers";
 
 const RESUME_FETCH_ERROR = {
   bills: "Failed to load job for parse resume:",

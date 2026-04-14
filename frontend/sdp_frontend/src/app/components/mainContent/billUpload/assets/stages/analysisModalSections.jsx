@@ -1,7 +1,7 @@
 "use client";
 
 import AnalysisPlot from "../analysisPlot";
-import { PANEL } from "../humanVerifyModalTokens";
+import { PANEL } from "../utils/humanVerifyModalTokens";
 import {
   NAVY,
   PIE_COLORS,
@@ -76,7 +76,6 @@ export function AnalysisModalTabPanels({
                         <AnalysisPlot
                           data={(() => {
                             const values = costRows.map((row) => row[1]);
-                            const total = values.reduce((sum, value) => sum + Number(value || 0), 0);
                             const text = values.map((value) => {
                               return `$${Number(value || 0).toLocaleString(undefined, {
                                 minimumFractionDigits: 0,

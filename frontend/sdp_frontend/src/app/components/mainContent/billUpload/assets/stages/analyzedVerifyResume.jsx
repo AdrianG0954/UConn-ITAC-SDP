@@ -1,8 +1,8 @@
 "use client";
 
 import ParsedHumanVerify from "./parsedHumanVerify";
-import HumanVerifyResumeLoading from "../humanVerifyResumeLoading";
-import { useResumeHumanVerifyPayload } from "../useResumeHumanVerifyPayload";
+import HumanVerifyResumeLoading from "../verify/HumanVerifyResumeLoading";
+import { useResumeHumanVerifyPayload } from "../hooks/useResumeHumanVerifyPayload";
 
 export default function AnalyzedVerifyResume({ jobId, api, setPopUpView }) {
   const data = useResumeHumanVerifyPayload(

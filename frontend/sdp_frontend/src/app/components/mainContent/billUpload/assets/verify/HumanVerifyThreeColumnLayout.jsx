@@ -7,7 +7,7 @@ import {
   PDF_COLUMN,
   RIGHT_COLUMN,
   SHELL,
-} from "./humanVerifyModalTokens";
+} from "../utils/humanVerifyModalTokens";
 
 /**
  * Shared three-column shell for human-verify modals (classification + parse).

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useContext, useEffect, useState } from "react";
+import { useContext } from "react";
 import { GlobalDataContext } from "@/data/globalData";
 import { MAIN_CONTENT_PAGE } from "@/data/mainContentPages";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { classificationConfidenceBadgeClass } from "../humanVerifyJobHelpers";
+import { classificationConfidenceBadgeClass } from "../utils/humanVerifyJobHelpers";
 
 const BILL_TYPES = ["ELECTRICITY", "WATER", "GAS", "FUEL"];
 

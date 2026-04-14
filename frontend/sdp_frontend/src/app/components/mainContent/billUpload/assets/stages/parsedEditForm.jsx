@@ -8,13 +8,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import CollapsibleSection from "../CollapsibleSection";
-import ConfirmActionModal from "../ConfirmActionModal";
+import ConfirmActionModal from "../modals/ConfirmActionModal";
 
 import {
   ADD_MODAL_CONTROL,
   BILLING_DATE_MISSING_INPUT,
   BILLING_DATE_MISSING_ROW,
-  PARSED_CONFIDENCE_SUMMARY_STRIP,
   PARSED_FIELD_ROW_OUTER,
   PARSED_MISMATCH_HIGHLIGHT_RED,
   PARSED_MODAL_OVERLAY,
@@ -54,7 +53,7 @@ import {
   RemoveXButton,
   RenameKeyButton,
 } from "./parsedEditForm/ParsedEditFormParts.jsx";
-import { billHasParseError } from "../humanVerifyJobHelpers";
+import { billHasParseError } from "../utils/humanVerifyJobHelpers";
 
 export default function ParsedEditForm({
   json_data,
@@ -156,10 +155,24 @@ export default function ParsedEditForm({
       ),
     [parsedBillValidationForUi, bill?.bill_type?.name],
   );
+  const hasParseConfidenceSections = useMemo(
+    () =>
+      Boolean(
+        parsedBillValidationForUi &&
+          Object.keys(parsedBillValidationForUi.sections || {}).length > 0,
+      ),
+    [parsedBillValidationForUi],
+  );
 
   useEffect(() => {
     if (parseFailed) setParsedBillInfoOpen(false);
   }, [parseFailed]);
+
+  useEffect(() => {
+    if (!hasParseConfidenceSections) {
+      setParsedBillInfoOpen(false);
+    }
+  }, [hasParseConfidenceSections]);
 
   /** Electricity / gas / water / fuel: total mismatch is shown in the top banner only. */
   const singleTotalValidationMismatchAnchorKey = "total_current_charges";
@@ -666,25 +679,26 @@ export default function ParsedEditForm({
       ) : null}
       {parsedBillRoot ? (
         <div className="min-w-0 space-y-0">
-          {topValidationAlert ? (
-            <div
-              className={`mb-3 ${PARSED_MISMATCH_HIGHLIGHT_RED.sectionBanner}`}
-              role="alert"
-            >
-              {topValidationAlert}
-            </div>
-          ) : null}
-          {parsedBillValidationForUi &&
-          Object.keys(parsedBillValidationForUi.sections || {}).length > 0 ? (
-            <div className={PARSED_CONFIDENCE_SUMMARY_STRIP}>
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="text-base font-extrabold tracking-tight text-text_color underline decoration-2 decoration-black underline-offset-4">
-                  Parse Confidence Info
-                </span>
-                <ParsedConfidenceInfoIconButton
-                  onClick={() => setParsedBillInfoOpen(true)}
-                />
+          {hasParseConfidenceSections ? (
+            <div className="mb-2">
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 px-0 py-0 text-xs text-text_color/85">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="text-xs font-semibold tracking-tight text-text_color">
+                    Parse Confidence Info
+                  </span>
+                  <ParsedConfidenceInfoIconButton
+                    onClick={() => setParsedBillInfoOpen(true)}
+                  />
+                </div>
               </div>
+              {topValidationAlert ? (
+                <div
+                  className={`mb-3 ${PARSED_MISMATCH_HIGHLIGHT_RED.sectionBanner}`}
+                  role="alert"
+                >
+                  {topValidationAlert}
+                </div>
+              ) : null}
             </div>
           ) : null}
           {renderObject(parsedBillRoot)}

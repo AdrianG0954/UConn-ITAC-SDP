@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GlobalDataContext } from "@/data/globalData";
-import { MAIN_CONTENT_PAGE } from "@/data/mainContentPages";
 
 export default function LoginPage() {
   const router = useRouter();

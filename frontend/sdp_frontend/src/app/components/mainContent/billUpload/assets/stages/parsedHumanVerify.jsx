@@ -12,24 +12,24 @@ import {
   useState,
 } from "react";
 import { CloseIcon } from "@/svg_icons";
-import HumanVerifyModalPortal from "../humanVerifyModalPortal";
-import HumanVerifyThreeColumnLayout from "../humanVerifyThreeColumnLayout";
-import LeftVerifySidebar from "../LeftVerifySidebar";
+import HumanVerifyModalPortal from "../modals/HumanVerifyModalPortal";
+import HumanVerifyThreeColumnLayout from "../verify/HumanVerifyThreeColumnLayout";
+import LeftVerifySidebar from "../verify/LeftVerifySidebar";
 import ParseAdditionalContextSection, {
   ensureParseAdditionalContextBaseline,
   parseAdditionalContextChangedSinceLastParse,
   recordParseRequestContextSnapshots,
   withOptionalAdditionalContext,
 } from "../ParseAdditionalContextSection";
-import ConfirmActionModal from "../ConfirmActionModal";
-import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
+import ConfirmActionModal from "../modals/ConfirmActionModal";
+import { buildPdfIframeSrc } from "../utils/humanVerifyPdfIframeSrc";
 import {
   FORM_SCROLL,
   LOAD_BLOCK,
   TITLE_PDFS,
   VERIFY_HEADER,
   VERIFY_TITLE,
-} from "../humanVerifyModalTokens";
+} from "../utils/humanVerifyModalTokens";
 import ParsedEditForm from "./parsedEditForm";
 import AnalysisModal from "./analysisModal";
 import {
@@ -39,11 +39,11 @@ import {
   mergeParseResponseIntoJobState,
   normalizeParsedResponsePayload,
   parsedBillRecordFromApiGet,
-} from "../humanVerifyJobHelpers";
+} from "../utils/humanVerifyJobHelpers";
 import {
   fetchParsedPdfRow,
   revokeBlobUrlsInHumanVerifyPayload,
-} from "../humanVerifyPdfAttachment";
+} from "../utils/humanVerifyPdfAttachment";
 
 function buildIdempotencyKey() {
   return (
@@ -530,13 +530,18 @@ export default function ParsedHumanVerify({
         return;
       }
 
-      const filterIds = await api.post(`/jobs/${jsonData.job_id}/bills/filter`, {});
-      const billIdsForAnalysis = Array.isArray(filterIds) ? filterIds : [];
+      const filterPayload = await api.post(
+        `/jobs/${jsonData.job_id}/bills/filter`,
+      );
+      // ApiClient returns the JSON body as-is; this endpoint is a UUID[], not { data: ... }.
+      const billIdsForAnalysis = Array.isArray(filterPayload)
+        ? filterPayload
+        : Array.isArray(filterPayload?.data)
+          ? filterPayload.data
+          : [];
       if (billIdsForAnalysis.length === 0) {
         setAnalysisData(null);
-        setAnalysisError(
-          "No bills matched the filter. Check billing dates and account numbers on your bills.",
-        );
+        setAnalysisError("No bills are available for analysis in this job.");
         return;
       }
 
@@ -704,8 +709,8 @@ export default function ParsedHumanVerify({
                   }`}
                 >
                   <CloseIcon
-                    color="#FFFFFF"
-                    className="h-8 w-8 fill-white sm:h-9 sm:w-9"
+                    color="#000000"
+                    className="h-8 w-8 fill-black sm:h-9 sm:w-9"
                   />
                 </button>
               </div>

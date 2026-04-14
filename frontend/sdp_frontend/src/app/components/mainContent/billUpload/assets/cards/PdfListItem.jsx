@@ -2,7 +2,7 @@
 
 import { PDFIcon } from "@/svg_icons";
 
-export default function PDFListItem({
+export default function PdfListItem({
   item,
   index,
   setPDFindex,

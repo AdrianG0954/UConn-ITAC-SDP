@@ -14,11 +14,11 @@ import {
 } from "react";
 import { CloseIcon } from "@/svg_icons";
 import { ExclamationTriangleIcon, TrashIcon } from "@heroicons/react/24/solid";
-import HumanVerifyModalPortal from "../humanVerifyModalPortal";
-import HumanVerifyThreeColumnLayout from "../humanVerifyThreeColumnLayout";
-import LeftVerifySidebar from "../LeftVerifySidebar";
-import { buildPdfIframeSrc } from "../humanVerifyPdfIframeSrc";
-import ConfirmActionModal from "../ConfirmActionModal";
+import HumanVerifyModalPortal from "../modals/HumanVerifyModalPortal";
+import HumanVerifyThreeColumnLayout from "../verify/HumanVerifyThreeColumnLayout";
+import LeftVerifySidebar from "../verify/LeftVerifySidebar";
+import { buildPdfIframeSrc } from "../utils/humanVerifyPdfIframeSrc";
+import ConfirmActionModal from "../modals/ConfirmActionModal";
 import ParseAdditionalContextSection, {
   recordParseRequestContextSnapshots,
   withOptionalAdditionalContext,
@@ -29,7 +29,7 @@ import {
   TITLE_PDFS,
   VERIFY_HEADER,
   VERIFY_TITLE,
-} from "../humanVerifyModalTokens";
+} from "../utils/humanVerifyModalTokens";
 import ClassificationEditForm from "./classificationEditForm";
 import {
   billRecordFromApiGet,
@@ -38,11 +38,11 @@ import {
   everyClassificationBillConfirmed,
   hasAnyClassificationFailure,
   mergeRetryClassificationIntoJobPayload,
-} from "../humanVerifyJobHelpers";
+} from "../utils/humanVerifyJobHelpers";
 import {
   fetchClassificationPdfRow,
   revokeBlobUrlsInHumanVerifyPayload,
-} from "../humanVerifyPdfAttachment";
+} from "../utils/humanVerifyPdfAttachment";
 import { GlobalDataContext } from "@/data/globalData";
 import { buildParseIdempotencyKey } from "@/data/idempotencyKeys";
 
@@ -755,8 +755,8 @@ export default function ClassificationHumanVerify({
                     }`}
                   >
                     <CloseIcon
-                      color="#FFFFFF"
-                      className="h-8 w-8 fill-white sm:h-9 sm:w-9"
+                      color="#000000"
+                      className="h-8 w-8 fill-black sm:h-9 sm:w-9"
                     />
                   </button>
                 </div>

@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { CloseIcon } from "@/svg_icons";
-import HumanVerifyModalPortal from "../humanVerifyModalPortal";
+import HumanVerifyModalPortal from "../modals/HumanVerifyModalPortal";
 import {
   LOAD_BLOCK,
   OVERLAY,
   PANEL,
-} from "../humanVerifyModalTokens";
+} from "../utils/humanVerifyModalTokens";
 import {
   buildCostBreakdownRows,
   buildMergedMonthlyRows,
@@ -41,24 +41,22 @@ export default function AnalysisModal({
   const costRows = buildCostBreakdownRows(analysisData);
   const summaryRows = buildSummaryRows(analysisData);
   const monthlyRows = buildMergedMonthlyRows(analysisData);
+  const hasUtilityMonthly = (utilityKey) => {
+    const rows = analysisData?.[utilityKey]?.monthly_rows;
+    return Array.isArray(rows) && rows.length > 0;
+  };
 
-  const hasElectricityMonthly = monthlyRows.some(
-    (row) => row.kwh_usage > 0 || row.kw_demand > 0,
-  );
-  const hasGasMonthly = monthlyRows.some((row) => row.gas_mmbtu > 0);
-  const hasFuelMonthly = monthlyRows.some((row) => row.fuel_mmbtu > 0);
-  const hasWaterMonthly = monthlyRows.some(
-    (row) => row.water_kgal > 0 || row.water_cost > 0,
-  );
+  const hasElectricityMonthly = hasUtilityMonthly("electricity");
+  const hasGasMonthly = hasUtilityMonthly("gas");
+  const hasFuelMonthly = hasUtilityMonthly("fuel");
+  const hasWaterMonthly = hasUtilityMonthly("water");
 
-  const hasKwhColumns = monthlyRows.some((row) => row.kwh_usage > 0 || row.kwh_cost > 0);
-  const hasKwColumns = monthlyRows.some((row) => row.kw_demand > 0 || row.kw_cost > 0);
-  const hasGasColumns = monthlyRows.some((row) => row.gas_mmbtu > 0 || row.gas_cost > 0);
-  const hasFuelColumns = monthlyRows.some((row) => row.fuel_mmbtu > 0 || row.fuel_cost > 0);
-  const hasWaterColumns = monthlyRows.some(
-    (row) => row.water_kgal > 0 || row.water_cost > 0,
-  );
-  const hasFeeColumn = monthlyRows.some((row) => row.fee_cost > 0);
+  const hasKwhColumns = hasElectricityMonthly;
+  const hasKwColumns = hasElectricityMonthly;
+  const hasGasColumns = hasGasMonthly;
+  const hasFuelColumns = hasFuelMonthly;
+  const hasWaterColumns = hasWaterMonthly;
+  const hasFeeColumn = hasElectricityMonthly;
   const hasAnyCharts =
     hasElectricityMonthly || hasGasMonthly || hasFuelMonthly || hasWaterMonthly;
 

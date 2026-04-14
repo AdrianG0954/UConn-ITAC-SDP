@@ -1,5 +1,5 @@
 "use client";
-import PDFListItem from "../pdfListItem";
+import PdfListItem from "../cards/PdfListItem";
 import { useState } from "react";
 import { CloseIcon } from "@/svg_icons";
 
@@ -14,7 +14,7 @@ const randomPdfUrls = [
   },
 ];
 
-export default function ViewJobPDF({ uploadedPDFFiles, setPopUpView }) {
+export default function ViewJobPDF({ setPopUpView }) {
   const [pdfindex, setPDFindex] = useState(0);
 
   return (
@@ -23,13 +23,13 @@ export default function ViewJobPDF({ uploadedPDFFiles, setPopUpView }) {
         <div className="h-full w-1/6 bg-foreground border-4 rounded-lg border-darker_foregrund p-2 ">
           <h1 className="text-text_color text-start text-2xl mb-2">Preview</h1>
           {randomPdfUrls.map((item, index) => (
-            <PDFListItem
+            <PdfListItem
               key={index}
               item={item}
               index={index}
               pdfindex={pdfindex}
               setPDFindex={setPDFindex}
-            ></PDFListItem>
+            ></PdfListItem>
           ))}
         </div>
 

@@ -40,8 +40,6 @@ export function gasWaterFuelWaterSingleTotalMismatchActive(validation, billTypeN
 export function showFieldLevelMismatchExplainer(
   mismatchEntry,
   consolidateSingleTotalSection,
-  pathSegments,
-  singleTotalMessageAnchorKey,
 ) {
   if (!mismatchEntry) return false;
   if (!consolidateSingleTotalSection) return true;
@@ -391,13 +389,6 @@ export const BILLING_PERIOD_ROOT_KEYS = [
 /** Root of `parsed_bill` only: preferred key order regardless of JSON key order. */
 export const ROOT_KEYS = [...BILLING_PERIOD_ROOT_KEYS, "unit"];
 
-/** Shown only in grouped sections / validation; keep in JSON but omit from root field list. */
-export const PARSED_VERIFY_HIDDEN_ROOT_KEYS = new Set([
-  "sub_total_supply_charges",
-  "sub_total_delivery_charges",
-  "sub_total_other_charges",
-]);
-
 export const BILLING_PERIOD_DATE_KEYS = new Set(BILLING_PERIOD_ROOT_KEYS);
 
 export function isBillingPeriodDateKey(key) {
@@ -475,11 +466,7 @@ export function orderedParsedBillRootEntries(obj) {
   }
   const keys = Object.keys(obj);
   const head = ROOT_KEYS.filter((k) => keys.includes(k));
-  const tail = keys.filter(
-    (k) =>
-      !ROOT_KEYS.includes(k) &&
-      !PARSED_VERIFY_HIDDEN_ROOT_KEYS.has(k),
-  );
+  const tail = keys.filter((k) => !ROOT_KEYS.includes(k));
   return [...head, ...tail].map((k) => [k, obj[k]]);
 }
 

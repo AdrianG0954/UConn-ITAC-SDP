@@ -8,9 +8,7 @@ from backend.models.bill_keywords import UtilityType
 
 @dataclass(frozen=True)
 class _Thresholds:
-    ok: float = 0.01
-    warn: float = 0.05
-    # Full match (100% confidence) when |actual − expected| ≤ this many dollars.
+    # Flag as mismatch when |actual − expected| is >= this many dollars.
     abs_match_dollars: float = 5.0
 
 
@@ -67,8 +65,10 @@ def _build_section(expected: Any, actual: Any, thresholds: _Thresholds) -> dict[
             "confidence": None,
         }
 
-    # Within a few dollars counts as a full match (avoids nitpicking OCR/rounding).
-    if abs(act - exp) <= thresholds.abs_match_dollars:
+    abs_delta = abs(act - exp)
+
+    # Good only when strictly below the threshold.
+    if abs_delta < thresholds.abs_match_dollars:
         return {
             "status": "ok",
             "expected": exp,
@@ -76,27 +76,12 @@ def _build_section(expected: Any, actual: Any, thresholds: _Thresholds) -> dict[
             "confidence": 1.0,
         }
 
-    delta = act - exp
-    denom = max(abs(exp), 1.0)
-    delta_percent = abs(delta) / denom
-
-    if delta_percent <= thresholds.ok:
-        status = "ok"
-    elif delta_percent <= thresholds.warn:
-        status = "warn"
-    else:
-        status = "fail"
-
-    # Map delta_percent to a 0–1 confidence where 0 at warn threshold*2 (simple, monotonic).
-    # This keeps the UI stable without overfitting exact math.
-    scale = max(thresholds.warn, 1e-9)
-    confidence = max(0.0, min(1.0, 1.0 - (delta_percent / (2.0 * scale))))
-
+    # Threshold reached/exceeded => mismatch.
     return {
-        "status": status,
+        "status": "fail",
         "expected": exp,
         "actual": act,
-        "confidence": confidence,
+        "confidence": 0.0,
     }
 
 

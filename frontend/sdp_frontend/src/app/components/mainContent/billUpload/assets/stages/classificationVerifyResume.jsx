@@ -1,8 +1,8 @@
 "use client";
 
 import ClassificationHumanVerify from "./classificationHumanVerify";
-import HumanVerifyResumeLoading from "../humanVerifyResumeLoading";
-import { useResumeHumanVerifyPayload } from "../useResumeHumanVerifyPayload";
+import HumanVerifyResumeLoading from "../verify/HumanVerifyResumeLoading";
+import { useResumeHumanVerifyPayload } from "../hooks/useResumeHumanVerifyPayload";
 
 export default function ClassificationVerifyResume({
   jobId,

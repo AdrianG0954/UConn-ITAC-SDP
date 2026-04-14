@@ -15,7 +15,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import JobCard from "./assets/jobCard";
+import JobCard from "./assets/cards/JobCard";
 import UploadFilesStageOne from "./assets/stages/uploadFilesStageOne";
 import ViewJobPDF from "./assets/stages/viewJobPDF";
 import HumanVerify2 from "./assets/stages/parsedHumanVerify";
@@ -226,7 +226,7 @@ export default function BillUploadHome() {
       raw.filter_status = null;
     }
     const paramsObj = Object.entries(raw)
-      .filter(([_, v]) => v != null)
+      .filter(([, v]) => v != null)
       .reduce((acc, [k, v]) => ({ ...acc, [k]: v }), {});
     if (paramsObj.sort_direction && !paramsObj.sort_by) {
       delete paramsObj.sort_direction;

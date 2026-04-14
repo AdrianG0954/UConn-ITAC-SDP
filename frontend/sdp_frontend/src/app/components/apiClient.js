@@ -2,6 +2,10 @@
  * Thin `fetch` wrapper for JSON APIs: resolves `baseUrl`, merges auth headers, parses JSON.
  * On **401**, dispatches `auth-expired` on `window` so `GlobalDataProvider` can clear the session
  * (`suppressAuthExpired` skips this for endpoints that should not trigger a global logout).
+ *
+ * **Not axios:** `get` / `post` / etc. resolve to the **parsed response body** (`response.json()`),
+ * not `{ data: body }`. Use `.data` only when the API schema actually has a `data` field
+ * (e.g. `GetBillsResponse`, `JobAnalysisResponse`). Arrays and flat objects are returned as-is.
  */
 export default class ApiClient {
   constructor({ baseUrl, defaultHeaders = {} }) {

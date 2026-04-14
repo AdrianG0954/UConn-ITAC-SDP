@@ -1,5 +1,5 @@
 "use client";
-import PDFListItem from "../pdfListItem";
+import PdfListItem from "../cards/PdfListItem";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { CloseIcon } from "@/svg_icons";
 import ClassificationHumanVerify from "./classificationHumanVerify";
@@ -113,7 +113,7 @@ export default function UploadFilesStageOne({
                     <div className="flex flex-row gap-2 md:flex-col md:gap-0">
                       {localFiles.map((item, index) => (
                         <div key={index} className="group relative">
-                          <PDFListItem
+                          <PdfListItem
                             item={item}
                             index={index}
                             pdfindex={pdfindex}

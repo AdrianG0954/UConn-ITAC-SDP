@@ -30,7 +30,6 @@ function normalizeBillTypeName(name) {
   return typeof name === "string" ? name.toUpperCase() : "ELECTRICITY";
 }
 
-
 /** Normalize GET /bill/{id} JSON into the shape used by verify modals. */
 export function billRecordFromApiGet(raw) {
   const typeName =

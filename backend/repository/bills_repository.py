@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import update, select, delete
 
-from backend.core.parsed_bill_order import normalize_parsed_bill_key_order
 from backend.db_models.bills import Bills, BillStatusEnum
 from backend.db_models.jobs import Jobs
 from backend.db_models.images import ImageObjects
@@ -41,9 +40,6 @@ class BillsRepository:
         image_res = await self.db_session.execute(image_stmt)
         if image_res.scalar_one_or_none() is None:
             raise ValueError("Image not found")
-
-        if parsed_bill is not None:
-            parsed_bill = normalize_parsed_bill_key_order(parsed_bill)
 
         bill_id = uuid4()
         to_add = Bills(
