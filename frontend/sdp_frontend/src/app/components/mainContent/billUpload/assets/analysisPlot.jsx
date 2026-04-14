@@ -4,6 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 const PLOTLY_CDN_SRC = "https://cdn.plot.ly/plotly-2.35.2.min.js";
 
+/** Exported PNG size (Plotly uses width×scale by height×scale). */
+const EXPORT_WIDTH = 2400;
+const EXPORT_HEIGHT = 1600;
+const EXPORT_SCALE = 1;
+
 function loadPlotlyScript() {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("Plotly can only load in the browser."));
@@ -126,9 +131,9 @@ function AnalysisPlotCore({
       await window.Plotly.downloadImage(plotRef.current, {
         format: "png",
         filename: exportFileName,
-        width: 1400,
-        height: 900,
-        scale: 2,
+        width: EXPORT_WIDTH,
+        height: EXPORT_HEIGHT,
+        scale: EXPORT_SCALE,
       });
       await window.Plotly.relayout(plotRef.current, {
         paper_bgcolor: "rgba(0,0,0,0)",

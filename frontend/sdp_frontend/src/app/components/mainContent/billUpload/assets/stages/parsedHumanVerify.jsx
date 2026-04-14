@@ -34,6 +34,7 @@ import ParsedEditForm from "./parsedEditForm";
 import AnalysisModal from "./analysisModal";
 import {
   cloneJobPayload,
+  billHasParseError,
   enrichJobPayloadWithParsedBillValidation,
   mergeParseResponseIntoJobState,
   normalizeParsedResponsePayload,
@@ -51,21 +52,10 @@ function buildIdempotencyKey() {
   );
 }
 
-function billHasParseError(bill) {
-  return (
-    bill?.error || bill?.status === "failed" || Boolean(bill?.error_message)
-  );
-}
-
 /** Backend could not load this PDF for parsing (no bill rows yet). */
 function pdfHasPrefetchFailure(pdfEntry) {
   if (!pdfEntry?.error) return false;
   return Object.keys(pdfEntry?.bills || {}).length === 0;
-}
-
-function billMatchesFilterSelection(filteredBillIds, billId) {
-  if (filteredBillIds === null) return true;
-  return filteredBillIds.has(String(billId));
 }
 
 function canRetryParseForBill(jobId, imageId, bill) {
@@ -91,13 +81,10 @@ export default function ParsedHumanVerify({
   const [billIndex, setBillIndex] = useState(null);
   const [retryPending, setRetryPending] = useState(false);
   const [confirmPending, setConfirmPending] = useState(false);
-  const [filterPending, setFilterPending] = useState(false);
-  const [filteredBillIds, setFilteredBillIds] = useState(null);
   const [analysisPending, setAnalysisPending] = useState(false);
   const [analysisData, setAnalysisData] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
   const [analysisOpen, setAnalysisOpen] = useState(false);
-  const [showFilterConfirmModal, setShowFilterConfirmModal] = useState(false);
   const [pdfsOpen, setPdfsOpen] = useState(true);
   const [billsOpen, setBillsOpen] = useState(true);
   const [contextOpen, setContextOpen] = useState(true);
@@ -118,11 +105,9 @@ export default function ParsedHumanVerify({
     for (const imageId of Object.keys(normalized.data || {})) {
       ensureParseAdditionalContextBaseline(jobId, imageId);
     }
-    setFilteredBillIds(null);
     setAnalysisOpen(false);
     setAnalysisData(null);
     setAnalysisError("");
-    setShowFilterConfirmModal(false);
     setPdfIndex(0);
     setBillIndex(null);
   }, [data]);
@@ -182,12 +167,7 @@ export default function ParsedHumanVerify({
   }
 
   function isPdfComplete(pdfName) {
-    const bills = Object.entries(jsonData.data?.[pdfName]?.bills || {})
-      .filter(([billId]) =>
-        billMatchesFilterSelection(filteredBillIds, billId)
-      )
-      .map(([, bill]) => bill);
-  
+    const bills = Object.values(jsonData.data?.[pdfName]?.bills || {});
     return bills.length > 0 && bills.every((bill) => bill?.status === "confirmed");
   }
 
@@ -276,7 +256,6 @@ export default function ParsedHumanVerify({
       return updated;
     });
 
-    setFilteredBillIds(null);
   }
 
   async function confirmJob(jobId, billId, billData) {
@@ -421,27 +400,18 @@ export default function ParsedHumanVerify({
 
   const pdfEntries = jsonData.data || {};
   const pdfKeys = Object.keys(pdfEntries);
-  const visiblePdfKeys = filteredBillIds
-    ? pdfKeys.filter((pdfId) =>
-        Object.keys(pdfEntries[pdfId]?.bills || {}).some((billId) =>
-          filteredBillIds.has(String(billId)),
-        ),
-      )
-    : pdfKeys;
+  const visiblePdfKeys = pdfKeys;
   const currentPdfId = visiblePdfKeys[pdfIndex];
   const currentPdf = currentPdfId ? pdfEntries[currentPdfId] : {};
-  const billEntries = Object.entries(currentPdf?.bills || {}).filter(
-    ([billId]) => billMatchesFilterSelection(filteredBillIds, billId),
-  );
+  const billEntries = Object.entries(currentPdf?.bills || {});
   const currentBill = billIndex != null ? billEntries[billIndex] : null;
   const currentBillId = currentBill?.[0] ?? null;
   const currentBillData = currentBill?.[1] ?? null;
   const currentBillHasError = billHasParseError(currentBillData);
   const currentBillConfirmed = currentBillData?.status === "confirmed";
   const hasSelectedBill = currentBillId != null;
-  const reviewMode = filteredBillIds === null ? "all" : "filtered";
 
-  /** Index of the selected bill in the full (unfiltered) `bills` map — required for `updateBillField` / `renameBillKey`. */
+  /** Index of the selected bill in the full `bills` map — required for `updateBillField` / `renameBillKey`. */
   const billSubIndexForApi =
     currentPdfId && currentBillId != null
       ? Object.keys(pdfEntries[currentPdfId]?.bills || {}).indexOf(
@@ -451,11 +421,6 @@ export default function ParsedHumanVerify({
 
   const pdfIndexForApi =
     currentPdfId != null ? pdfKeys.indexOf(currentPdfId) : -1;
-
-  async function retryCurrentBill() {
-    if (!currentPdfId || !currentBillId) return;
-    await retryBills([{ image_id: currentPdfId, bill_ids: [currentBillId] }]);
-  }
 
   async function retryAllFailedBills() {
     const parseBody = Object.entries(pdfEntries)
@@ -495,27 +460,35 @@ export default function ParsedHumanVerify({
     (bill) => billHasParseError(bill),
   );
   const canConfirmParsedBills =
-    reviewMode === "filtered" &&
-    hasSelectedBill &&
-    hasAnyBills() &&
-    !currentBillConfirmed;
+    hasSelectedBill && hasAnyBills() && !currentBillConfirmed;
+
+  /** Match classification footer: Update/Confirm always visible; disabled when bill failed to parse. */
+  const canUpdateSelectedParsedBill =
+    Boolean(currentBillId) &&
+    !currentBillConfirmed &&
+    !confirmPending &&
+    !retryPending &&
+    !currentBillHasError;
+
+  const canConfirmSelectedParsedBill =
+    canConfirmParsedBills &&
+    !confirmPending &&
+    !retryPending &&
+    !currentBillHasError;
+
   const reviewableBills = Object.entries(pdfEntries).flatMap(([, pdfEntry]) =>
     Object.entries(pdfEntry?.bills || {}).filter(
       ([, bill]) => !billHasParseError(bill),
     ),
   );
-  const filteredBillCount = filteredBillIds?.size ?? 0;
-  const confirmedFilteredBillCount =
-    filteredBillIds == null
-      ? 0
-      : reviewableBills.filter(
-          ([billId, bill]) =>
-            filteredBillIds.has(String(billId)) && bill?.status === "confirmed",
-        ).length;
-  const allFilteredBillsConfirmed =
-    reviewMode === "filtered" &&
-    filteredBillCount > 0 &&
-    confirmedFilteredBillCount === filteredBillCount;
+  const allReviewableBillsConfirmed =
+    reviewableBills.length > 0 &&
+    reviewableBills.every(([, bill]) => bill?.status === "confirmed");
+  const analysisDisabled =
+    analysisPending ||
+    confirmPending ||
+    !allReviewableBillsConfirmed ||
+    failedBillsPresent;
 
   useEffect(() => {
     if (pdfIndex >= visiblePdfKeys.length) {
@@ -538,25 +511,6 @@ export default function ParsedHumanVerify({
     }
   }, [billEntries.length, billIndex, retryPending]);
 
-  async function filterBillsForConfirmation() {
-    try {
-      setFilterPending(true);
-      const response = await api.post(`/jobs/${jsonData.job_id}/bills/filter`, {});
-      const nextFilteredBillIds = new Set((response || []).map((billId) => String(billId)));
-      setFilteredBillIds(nextFilteredBillIds);
-      setPdfIndex(0);
-      setBillIndex(nextFilteredBillIds.size > 0 ? 0 : null);
-      if (nextFilteredBillIds.size === 0) {
-        alert("No bills were returned by the filter.");
-      }
-    } catch (error) {
-      console.error("Failed to filter bills:", error);
-      alert("Failed to filter bills, check console for details.");
-    } finally {
-      setFilterPending(false);
-    }
-  }
-
   async function openAnalysisModal() {
     try {
       setAnalysisPending(true);
@@ -576,7 +530,16 @@ export default function ParsedHumanVerify({
         return;
       }
 
-      const billIdsForAnalysis = filteredBillIds == null ? [] : Array.from(filteredBillIds);
+      const filterIds = await api.post(`/jobs/${jsonData.job_id}/bills/filter`, {});
+      const billIdsForAnalysis = Array.isArray(filterIds) ? filterIds : [];
+      if (billIdsForAnalysis.length === 0) {
+        setAnalysisData(null);
+        setAnalysisError(
+          "No bills matched the filter. Check billing dates and account numbers on your bills.",
+        );
+        return;
+      }
+
       const runResponse = await api.post(
         `/jobs/${jsonData.job_id}/analysis/run`,
         billIdsForAnalysis,
@@ -676,38 +639,32 @@ export default function ParsedHumanVerify({
                 />
               </div>
 
-              {reviewMode === "filtered" ? (
-                <button
-                  type="button"
-                  disabled={
-                    analysisPending ||
-                    filterPending ||
-                    confirmPending ||
-                    !allFilteredBillsConfirmed
+              <button
+                type="button"
+                disabled={analysisDisabled}
+                onClick={() => {
+                  if (!analysisDisabled) {
+                    openAnalysisModal();
                   }
-                  onClick={() => {
-                    if (!analysisPending && allFilteredBillsConfirmed) {
-                      openAnalysisModal();
-                    }
-                  }}
-                  title={
-                    !allFilteredBillsConfirmed
-                      ? "Confirm all filtered bills before running analysis"
-                      : undefined
-                  }
-                  className={[
-                    "mt-3 w-full rounded-xl px-6 py-3 text-sm font-bold shadow-lg",
-                    analysisPending ||
-                    filterPending ||
-                    confirmPending ||
-                    !allFilteredBillsConfirmed
-                      ? "cursor-not-allowed bg-background/50 text-black/50"
-                      : "cursor-pointer bg-background text-black hover:opacity-90",
-                  ].join(" ")}
-                >
-                  {analysisPending ? "Running Analysis..." : "Analysis"}
-                </button>
-              ) : null}
+                }}
+                title={
+                  analysisDisabled && !analysisPending && !confirmPending
+                    ? failedBillsPresent
+                      ? "Resolve failed bills before running analysis"
+                      : !allReviewableBillsConfirmed
+                        ? "Cannot perform analysis until all bills are confirmed"
+                        : undefined
+                    : undefined
+                }
+                className={[
+                  "mt-3 w-full rounded-xl px-6 py-3 text-sm font-bold shadow-lg",
+                  analysisDisabled
+                    ? "cursor-not-allowed bg-background/50 text-black/50"
+                    : "cursor-pointer bg-background text-black hover:opacity-90",
+                ].join(" ")}
+              >
+                {analysisPending ? "Running Analysis..." : "Analysis"}
+              </button>
           </>
         }
         pdf={
@@ -751,72 +708,6 @@ export default function ParsedHumanVerify({
                     className="h-8 w-8 fill-white sm:h-9 sm:w-9"
                   />
                 </button>
-              </div>
-
-              <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
-                {reviewMode === "all" ? (
-                  <div className="min-w-0 flex-1 rounded-xl border border-darker_foregrund/35 bg-foreground/30 px-3 py-2.5 sm:px-4">
-                    <p className="text-[13px] leading-relaxed text-text_color/90 sm:text-sm">
-                      <span className="font-semibold text-text_color">
-                        Billing dates
-                      </span>
-                      <span className="text-text_color/55"> · </span>
-                      <span className="text-text_color/80">
-                        Check each bill&apos;s start and end dates and{" "}
-                        <span className="font-semibold text-text_color">
-                          Account Number
-                        </span>
-                        , then run{" "}
-                        <span className="font-semibold text-text_color">
-                          Filter Bills
-                        </span>{" "}
-                        and confirm the filtered set to finish this step.
-                      </span>
-                    </p>
-                  </div>
-                ) : (
-                  <div className="min-w-0 flex-1 rounded-xl border border-darker_foregrund/35 bg-foreground/30 px-3 py-2.5 sm:px-4">
-                    <p className="text-[13px] leading-relaxed text-text_color/90 sm:text-sm">
-                      <span className="font-semibold text-text_color">
-                        After filtering
-                      </span>
-                      <span className="text-text_color/55"> · </span>
-                      <span className="text-text_color/80">
-                        If you change a parsed field, click{" "}
-                        <span className="font-semibold text-text_color">
-                          Update
-                        </span>{" "}
-                        on that bill to save it, then confirm all filtered bills
-                        before running{" "}
-                        <span className="font-semibold text-text_color">
-                          Analysis
-                        </span>
-                        .
-                      </span>
-                    </p>
-                  </div>
-                )}
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {reviewMode === "all" ? (
-                    <button
-                      type="button"
-                      disabled={failedBillsPresent || filterPending}
-                      onClick={() => {
-                        if (!failedBillsPresent) {
-                          setShowFilterConfirmModal(true);
-                        }
-                      }}
-                      className={[
-                        "rounded-xl px-4 py-2 text-sm font-semibold shadow-sm",
-                        !failedBillsPresent && !filterPending
-                          ? "cursor-pointer bg-background text-black hover:opacity-90"
-                          : "cursor-not-allowed bg-background/50 text-black/50",
-                      ].join(" ")}
-                    >
-                      {filterPending ? "Filtering..." : "Filter Bills"}
-                    </button>
-                  ) : null}
-                </div>
               </div>
 
               <div className={FORM_SCROLL}>
@@ -868,74 +759,42 @@ export default function ParsedHumanVerify({
 
               {!currentPdfPrefetchFailed ? (
                 <div className="mt-3 flex shrink-0 flex-col gap-2">
-                  {currentBillHasError ? (
-                    <button
-                      type="button"
-                      disabled={!currentBillId || retryPending}
-                      onClick={() => {
-                        retryCurrentBill();
-                      }}
-                      className={[
-                        "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
-                        currentBillId && !retryPending
-                          ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                          : "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50",
-                      ].join(" ")}
-                    >
-                      {retryPending ? "Retrying..." : "Retry"}
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={
-                          !currentBillId ||
-                          currentBillConfirmed ||
-                          confirmPending ||
-                          retryPending
-                        }
-                        onClick={() => {
-                          if (!currentBillId || currentBillConfirmed || retryPending) return;
-                          updateBill(
-                            jsonData.job_id,
-                            currentBillId,
-                            currentBillData,
-                          );
-                        }}
-                        className={[
-                          "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
-                          currentBillId &&
-                          !currentBillConfirmed &&
-                          !confirmPending
-                            ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
-                            : "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50",
-                        ].join(" ")}
-                      >
-                        {confirmPending ? "Saving..." : "Update"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canConfirmParsedBills || confirmPending || retryPending}
-                        title={
-                          reviewMode === "all" && !currentBillHasError
-                            ? "Run Filter Bills first. Confirm is only available after filtering."
-                            : undefined
-                        }
-                        onClick={() => {
-                          if (!canConfirmParsedBills || retryPending) return;
-                          setConfirmPromptOpen(true);
-                        }}
-                        className={[
-                          "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
-                          canConfirmParsedBills && !confirmPending
-                            ? "cursor-pointer bg-background text-black hover:opacity-90"
-                            : "cursor-not-allowed bg-background/50 text-black/50",
-                        ].join(" ")}
-                      >
-                        {currentBillConfirmed ? "Confirmed" : "Confirm"}
-                      </button>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    disabled={!canUpdateSelectedParsedBill}
+                    onClick={() => {
+                      if (!canUpdateSelectedParsedBill || !currentBillId) return;
+                      updateBill(
+                        jsonData.job_id,
+                        currentBillId,
+                        currentBillData,
+                      );
+                    }}
+                    className={[
+                      "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                      canUpdateSelectedParsedBill
+                        ? "cursor-pointer bg-darker_foregrund text-text_color hover:opacity-90"
+                        : "cursor-not-allowed bg-darker_foregrund/40 text-text_color/50",
+                    ].join(" ")}
+                  >
+                    {confirmPending ? "Saving..." : "Update"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canConfirmSelectedParsedBill}
+                    onClick={() => {
+                      if (!canConfirmSelectedParsedBill) return;
+                      setConfirmPromptOpen(true);
+                    }}
+                    className={[
+                      "w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm",
+                      canConfirmSelectedParsedBill
+                        ? "cursor-pointer bg-background text-black hover:opacity-90"
+                        : "cursor-not-allowed bg-background/50 text-black/50",
+                    ].join(" ")}
+                  >
+                    {currentBillConfirmed ? "Confirmed" : "Confirm"}
+                  </button>
                 </div>
               ) : null}
           </>
@@ -954,45 +813,12 @@ export default function ParsedHumanVerify({
         />
       ) : null}
 
-      {showFilterConfirmModal ? (
-        <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/30 px-4">
-          <div className="w-full max-w-md rounded-2xl border-2 border-darker_foregrund bg-white p-6 text-black shadow-xl">
-            <h2 className="text-xl font-semibold">Filter Bills?</h2>
-            <p className="mt-3 text-sm text-black/70">
-              Filtering uses parsed billing dates. Please verify each bill&apos;s
-              dates and{" "}
-              <span className="font-semibold text-black">Account Number</span>{" "}
-              before continuing.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setShowFilterConfirmModal(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={filterPending}
-                onClick={() => {
-                  setShowFilterConfirmModal(false);
-                  filterBillsForConfirmation();
-                }}
-                className="rounded-lg border border-slate-400 px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:border-slate-600 hover:bg-slate-100 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
       <ConfirmActionModal
         open={confirmPromptOpen}
         busy={confirmPending || retryPending}
         onCancel={() => setConfirmPromptOpen(false)}
         onConfirm={() => {
-          if (!canConfirmParsedBills) return;
+          if (!canConfirmSelectedParsedBill) return;
           setConfirmPromptOpen(false);
           confirmJob(jsonData.job_id, currentBillId, currentBillData);
         }}

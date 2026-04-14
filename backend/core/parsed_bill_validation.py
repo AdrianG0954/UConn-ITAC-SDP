@@ -10,6 +10,8 @@ from backend.models.bill_keywords import UtilityType
 class _Thresholds:
     ok: float = 0.01
     warn: float = 0.05
+    # Full match (100% confidence) when |actual − expected| ≤ this many dollars.
+    abs_match_dollars: float = 5.0
 
 
 DEFAULT_THRESHOLDS = _Thresholds()
@@ -65,9 +67,8 @@ def _build_section(expected: Any, actual: Any, thresholds: _Thresholds) -> dict[
             "confidence": None,
         }
 
-    # Compare at cent precision first so float accumulation noise does not flag
-    # matching currency totals (e.g. gas bill sum vs total_current_charges).
-    if round(exp * 100) == round(act * 100):
+    # Within a few dollars counts as a full match (avoids nitpicking OCR/rounding).
+    if abs(act - exp) <= thresholds.abs_match_dollars:
         return {
             "status": "ok",
             "expected": exp,
@@ -112,6 +113,7 @@ def _overall_confidence(sections: dict[str, dict[str, Any]]) -> Optional[float]:
 
 
 def _electricity_sections(parsed_bill: dict[str, Any], thresholds: _Thresholds) -> dict[str, dict[str, Any]]:
+    """One check vs total_current_charges (same idea as gas/water/fuel): sum all charge parts."""
     supply_actual = _sum_numeric_leaves(parsed_bill.get("supply_charges"))
     delivery_actual = _sum_numeric_leaves(parsed_bill.get("delivery_charges"))
     other_lines = _sum_numeric_leaves(parsed_bill.get("other_charges"))
@@ -119,42 +121,21 @@ def _electricity_sections(parsed_bill: dict[str, Any], thresholds: _Thresholds) 
     late_fees = _as_number(parsed_bill.get("late_fees"))
     fixed_fees = _as_number(parsed_bill.get("fixed_fees"))
 
-    # "Other" section: line items in other_charges plus sales tax and late fees, so we can
-    # compare to sub_total_other_charges when the bill groups those there.
     other_actual = (other_lines or 0.0) + (sales_tax or 0.0) + (late_fees or 0.0)
     if not (
         other_lines is not None
         or sales_tax is not None
         or late_fees is not None
     ):
-        other_actual = None  # nothing to compare for "other"
+        other_actual = None
 
-    # If a subtotal is explicitly null, treat it as 0.0 so the UI shows $0.00 instead of "—"
-    # and the section gets a real mismatch status/confidence.
-    supply_expected = parsed_bill.get("sub_total_supply_charges")
-    if supply_expected is None:
-        supply_expected = 0.0
-    delivery_expected = parsed_bill.get("sub_total_delivery_charges")
-    if delivery_expected is None:
-        delivery_expected = 0.0
-    other_expected = parsed_bill.get("sub_total_other_charges")
-    if other_expected is None:
-        other_expected = 0.0
-
-    supply = _build_section(supply_expected, supply_actual, thresholds)
-    delivery = _build_section(delivery_expected, delivery_actual, thresholds)
-    other = _build_section(other_expected, other_actual, thresholds)
-
-    # Grand total: supply + delivery + other bucket (tax/late inside other_actual). Subtotals are
-    # expected to align with schema (fixed fees handled in prompts / subtotals, not added here).
     total_actual = sum(
         v
         for v in (supply_actual, delivery_actual, other_actual, fixed_fees)
         if v is not None
     )
     total = _build_section(parsed_bill.get("total_current_charges"), total_actual, thresholds)
-
-    return {"supply": supply, "delivery": delivery, "other": other, "total": total}
+    return {"total": total}
 
 
 def _gas_sections(parsed_bill: dict[str, Any], thresholds: _Thresholds) -> dict[str, dict[str, Any]]:

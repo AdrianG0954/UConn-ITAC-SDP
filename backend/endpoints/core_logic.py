@@ -21,6 +21,7 @@ from backend.services.filter_service import FilterService
 from backend.services.analysis_service import AnalysisService
 from backend.repository.analysis_repository import AnalysisRepository
 from backend.exceptions import  NotVerifiedError, DuplicateEmailError
+import backend.config as app_config
 from backend.endpoints.schemas import (
     TokenResponse, CreateUserRequest, LoginRequest, GetUsersResponse, GetUsersQueryParams, GetUserResponse, 
     UpdateUserProfileRequest, UpdateUserPasswordRequest, ForgotPasswordRequest, ResetPasswordRequest, 
@@ -90,6 +91,21 @@ async def login(
         raise HTTPException(status_code=401, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/admin/ocr/configure", status_code=200, dependencies=[Depends(get_admin_user)])
+def configure_global_ocr(enable: Annotated[bool, Query(description="When false, all PDFs use embedded text only (no PaddleOCR)")]) -> JSONResponse:
+    """
+    Admin-only: set global OCR on/off for this API process. Affects all users' classify and parse jobs.
+    """
+    app_config.OCR_ENABLED = enable
+    return JSONResponse(content={"ocr_enabled": enable}, status_code=200)
+
+
+@app.get("/admin/ocr/status", status_code=200, dependencies=[Depends(get_admin_user)])
+def get_global_ocr_status() -> JSONResponse:
+    """Admin-only: current global OCR flag for this API process."""
+    return JSONResponse(content={"ocr_enabled": bool(app_config.OCR_ENABLED)}, status_code=200)
 
 
 @app.patch("/admin/user/{user_id}/verify", status_code=204, dependencies=[Depends(get_admin_user)])

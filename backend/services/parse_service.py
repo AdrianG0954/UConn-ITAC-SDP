@@ -7,7 +7,7 @@ from typing import Dict, List, Tuple, Type, Optional, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from backend.config import _process_pool_executor, get_bucket_name, get_sync_s3_client
+from backend.config import _process_pool_executor, get_bucket_name, get_sync_s3_client, get_ocr_enabled_for_job
 from backend.repository.bills_repository import BillsRepository
 from backend.endpoints.schemas import ParseBillsRequest, ParseBillsResponse, ParsedBillData, ParsePdfResult
 from backend.models.helpers import determine_bill_schema
@@ -72,9 +72,15 @@ class ParseService:
                 await update_job(self.db_session, user_id=user.id, job_id=job_id, status=JobStatusEnum.FAILED)
             return ParseBillsResponse(job_id=job_id, data=data)
 
+        ocr_flag = get_ocr_enabled_for_job()
         # Grab text from PDFs
         event_loop = asyncio.get_event_loop()
-        pages_text = await event_loop.run_in_executor(_process_pool_executor, process_pdf_pages, pdf_metadata)
+        pages_text = await event_loop.run_in_executor(
+            _process_pool_executor,
+            process_pdf_pages,
+            pdf_metadata,
+            ocr_flag,
+        )
 
         parsed = await self.parse_pdfs(user_id=user.id, job_id=job_id, pages_text=pages_text)
         
@@ -209,7 +215,10 @@ class ParseService:
 
         return json.loads(output.data.json())  # type: ignore
 
-def process_pdf_pages(pdf_metadata: Dict[UUID, Tuple[str, List[Bills], Optional[str]]]) -> Dict[UUID, Any]:
+def process_pdf_pages(
+    pdf_metadata: Dict[UUID, Tuple[str, List[Bills], Optional[str]]],
+    ocr_enabled: bool = True,
+) -> Dict[UUID, Any]:
         """
         Child-process worker: S3 download + OCR here; parent passes object_key and bill rows only.
         NOTE: entries are sorted by their splits.
@@ -229,7 +238,11 @@ def process_pdf_pages(pdf_metadata: Dict[UUID, Tuple[str, List[Bills], Optional[
                         )
                         buffer.seek(0)
                         # fetch text for this entries pages
-                        entry_text = process_pdf(buffer.getvalue(), pages=(entry.page_start, entry.page_end))
+                        entry_text = process_pdf(
+                            buffer.getvalue(),
+                            pages=(entry.page_start, entry.page_end),
+                            ocr_enabled=ocr_enabled,
+                        )
                         assert isinstance(entry_text, str), f"Expected string for entry_text, got {type(entry_text)}"
 
                     bills[entry.id] = (entry_text, entry.bill_type_enum, (entry.page_start, entry.page_end))

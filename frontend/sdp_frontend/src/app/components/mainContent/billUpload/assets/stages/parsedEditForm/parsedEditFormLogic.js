@@ -27,13 +27,13 @@ export function coalesceParsedBillKind(validationKind, billTypeName) {
 }
 
 /**
- * Gas / fuel / water only have a `total` validation section. When it fails, show the long
- * mismatch copy on one anchor row only (see `singleTotalValidationMismatchAnchorKey`).
+ * Electricity, gas, fuel, and water use a single `total` validation section. When it fails,
+ * show the long mismatch copy on one anchor row only (see `singleTotalValidationMismatchAnchorKey`).
  */
 export function gasWaterFuelWaterSingleTotalMismatchActive(validation, billTypeName) {
   if (!validation?.sections) return false;
   const k = coalesceParsedBillKind(validation?.kind, billTypeName);
-  if (k !== "gas" && k !== "fuel" && k !== "water") return false;
+  if (k !== "electricity" && k !== "gas" && k !== "fuel" && k !== "water") return false;
   return sectionWantsMismatchExplanation(validation.sections.total);
 }
 
@@ -46,12 +46,8 @@ export function showFieldLevelMismatchExplainer(
   if (!mismatchEntry) return false;
   if (!consolidateSingleTotalSection) return true;
   if (mismatchEntry.sectionKey !== "total") return true;
-  const anchor = singleTotalMessageAnchorKey || "total_current_charges";
-  return (
-    Array.isArray(pathSegments) &&
-    pathSegments.length === 1 &&
-    String(pathSegments[0]) === anchor
-  );
+  // Total validation issues are shown only in the top banner, not under individual fields.
+  return false;
 }
 
 /** Coerce API `confidence` to a finite number in [0, 1], or null. */
@@ -108,7 +104,20 @@ export function buildMismatchFieldConfig(validation, billTypeName) {
     config[sectionKey] = { sectionKey, section, paths };
   };
 
-  // Tie UI to charge groupings (subtotals stay in JSON but are hidden at root).
+  if (kind === "electricity") {
+    addSection("total", [
+      "total_current_charges",
+      "supply_charges",
+      "delivery_charges",
+      "other_charges",
+      "sales_tax",
+      "late_fees",
+      "fixed_fees",
+    ]);
+    return config;
+  }
+
+  // Non-electricity: gas/water/fuel may use grouped rows (supply/delivery/other) when present.
   addSection("supply", ["supply_charges"]);
   addSection("delivery", ["delivery_charges"]);
   addSection("other", ["other_charges", "sales_tax", "late_fees"]);
@@ -141,22 +150,22 @@ export function formatMismatchAmount(n) {
   return `$${n.toFixed(2)}`;
 }
 
-/** Appended to total-section mismatch lines (all bill kinds). */
-export const MISMATCH_TOTAL_CURRENT_NOTE = " NOTE: total_current_charges may be wrong.";
-
 export function mismatchMessageForSection(sectionKey, section, validationKind) {
   if (!section) return "";
   const sumLabel = formatMismatchAmount(section.actual);
   const subtotalLabel = formatMismatchAmount(section.expected);
   const vk = String(validationKind ?? "").toLowerCase();
   if (sectionKey === "total") {
+    if (vk === "electricity") {
+      return `Sum of supply charges, delivery charges, other charges, sales tax, late fees, and fixed fees (${sumLabel}) does not match total current charges (${subtotalLabel}).`;
+    }
     if (vk === "gas" || vk === "fuel") {
-      return `Sum of usage charges, other charges, sales tax, and late fees (${sumLabel}) does not match total current charges (${subtotalLabel}).${MISMATCH_TOTAL_CURRENT_NOTE}`;
+      return `Sum of usage charges, other charges, sales tax, and late fees (${sumLabel}) does not match total current charges (${subtotalLabel}).`;
     }
     if (vk === "water") {
-      return `Sum of water costs, other charges, sales tax, and late fees (${sumLabel}) does not match total current charges (${subtotalLabel}).${MISMATCH_TOTAL_CURRENT_NOTE}`;
+      return `Sum of water costs, other charges, sales tax, and late fees (${sumLabel}) does not match total current charges (${subtotalLabel}).`;
     }
-    return `Calculated total (${sumLabel}) does not match total current charges (${subtotalLabel}).${MISMATCH_TOTAL_CURRENT_NOTE}`;
+    return `Calculated total (${sumLabel}) does not match total current charges (${subtotalLabel}).`;
   }
   if (sectionKey === "supply") {
     return `Total of supply items (${sumLabel}) does not match the supply subtotal (${subtotalLabel}).`;
@@ -168,6 +177,17 @@ export function mismatchMessageForSection(sectionKey, section, validationKind) {
     return `Total of other charges (${sumLabel}) does not match the other subtotal (${subtotalLabel}).`;
   }
   return `Total (${sumLabel}) does not match subtotal (${subtotalLabel}).`;
+}
+
+/**
+ * Full message for total validation when it should be shown at the top of the form.
+ */
+export function parsedBillTopValidationAlert(validation, billTypeName) {
+  const total = validation?.sections?.total;
+  if (!total || typeof total !== "object") return null;
+  if (!sectionWantsMismatchExplanation(total)) return null;
+  const kind = coalesceParsedBillKind(validation?.kind, billTypeName);
+  return mismatchMessageForSection("total", total, kind);
 }
 
 /** Key / Type / Value row in the add-field modal: same visual height for input vs native select. */
@@ -484,17 +504,22 @@ export function getMismatchFieldEntryForPath(pathSegments, mismatchFieldConfig) 
   return null;
 }
 
-/** Which validation section (supply / delivery / other / total) a root field belongs to. */
+/** Which validation section a root field belongs to (electricity: total only; others may use supply/delivery/other). */
 export function validationSectionKeyForRootField(key, kind) {
   const k = String(key);
   const kn = String(kind ?? "").toLowerCase();
   if (kn === "electricity") {
-    if (k === "supply_charges") return "supply";
-    if (k === "delivery_charges") return "delivery";
-    if (k === "other_charges" || k === "sales_tax" || k === "late_fees") {
-      return "other";
+    if (
+      k === "total_current_charges" ||
+      k === "supply_charges" ||
+      k === "delivery_charges" ||
+      k === "other_charges" ||
+      k === "sales_tax" ||
+      k === "late_fees" ||
+      k === "fixed_fees"
+    ) {
+      return "total";
     }
-    if (k === "fixed_fees" || k === "total_current_charges") return "total";
     return null;
   }
   if (kn === "gas" || kn === "fuel") {
@@ -542,6 +567,9 @@ export function mismatchHighlightForSectionConfidence(confidence) {
 }
 
 export function highlightForRootField(validation, key, kind, mismatchEntry) {
+  if (!validation) {
+    return PARSED_MISMATCH_HIGHLIGHT_NEUTRAL;
+  }
   const sk = validationSectionKeyForRootField(key, kind);
   if (sk != null) {
     return mismatchHighlightForSectionConfidence(

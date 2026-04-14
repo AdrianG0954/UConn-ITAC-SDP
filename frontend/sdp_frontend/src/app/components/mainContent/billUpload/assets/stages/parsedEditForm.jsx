@@ -23,7 +23,6 @@ import {
   billingPeriodDateFromInput,
   buildMismatchFieldConfig,
   coalesceParsedBillKind,
-  confidenceForValidationSection,
   defaultOpenForParsedCollapsible,
   displayForNumericParsedField,
   EDIT_FIELD_MODAL_CONTROL,
@@ -43,19 +42,19 @@ import {
   mismatchMessageForSection,
   orderedParsedBillRootEntries,
   parsedBillNumberInputFromRaw,
+  parsedBillTopValidationAlert,
   parsedFieldKeyLabel,
   showFieldLevelMismatchExplainer,
-  validationSectionKeyForRootField,
 } from "./parsedEditForm/parsedEditFormLogic.js";
 import {
   AddFieldPseudoRow,
   KeyLabelRow,
   ParsedConfidenceInfoIconButton,
   ParsedConfidenceInfoModalBody,
-  ParsedFieldConfidenceBadge,
   RemoveXButton,
   RenameKeyButton,
 } from "./parsedEditForm/ParsedEditFormParts.jsx";
+import { billHasParseError } from "../humanVerifyJobHelpers";
 
 export default function ParsedEditForm({
   json_data,
@@ -72,8 +71,7 @@ export default function ParsedEditForm({
   const [addMode, setAddMode] = useState("text");
   const [addValue, setAddValue] = useState("");
   const [addError, setAddError] = useState("");
-  const [parsedConfidenceInfoOpen, setParsedConfidenceInfoOpen] =
-    useState(false);
+  const [parsedBillInfoOpen, setParsedBillInfoOpen] = useState(false);
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletePath, setDeletePath] = useState(null);
@@ -86,6 +84,15 @@ export default function ParsedEditForm({
 
   const defaultSectionOpen = false;
 
+  useEffect(() => {
+    if (!parsedBillInfoOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setParsedBillInfoOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [parsedBillInfoOpen]);
+
   const setPathOpen = (pathKey, defaultOpen, updater) => {
     setOpenByPath((prev) => {
       const current = prev[pathKey] ?? defaultOpen;
@@ -94,15 +101,6 @@ export default function ParsedEditForm({
       return { ...prev, [pathKey]: next };
     });
   };
-
-  useEffect(() => {
-    if (!parsedConfidenceInfoOpen) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") setParsedConfidenceInfoOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [parsedConfidenceInfoOpen]);
 
   const bill = useMemo(() => {
     if (pdfindex == null || subPDFindex == null) return null;
@@ -118,30 +116,52 @@ export default function ParsedEditForm({
     [bill],
   );
 
+  const parseFailed = useMemo(() => billHasParseError(bill), [bill]);
+
+  /** Hide validation/confidence UI when parse failed; still show raw `parsed_bill` for fixes. */
+  const parsedBillValidationForUi = useMemo(
+    () => (parseFailed ? null : parsedBillValidation),
+    [parseFailed, parsedBillValidation],
+  );
+
   const effectiveParsedBillKind = useMemo(
     () =>
       coalesceParsedBillKind(
-        parsedBillValidation?.kind,
+        parsedBillValidationForUi?.kind,
         bill?.bill_type?.name,
       ),
-    [parsedBillValidation?.kind, bill?.bill_type?.name],
+    [parsedBillValidationForUi?.kind, bill?.bill_type?.name],
   );
 
   const mismatchFieldConfig = useMemo(
-    () => buildMismatchFieldConfig(parsedBillValidation, bill?.bill_type?.name),
-    [parsedBillValidation, bill?.bill_type?.name],
+    () =>
+      buildMismatchFieldConfig(parsedBillValidationForUi, bill?.bill_type?.name),
+    [parsedBillValidationForUi, bill?.bill_type?.name],
   );
 
-  const consolidateGasWaterFuelTotalMismatchMessage = useMemo(
+  const consolidateSingleTotalMismatchMessage = useMemo(
     () =>
       gasWaterFuelWaterSingleTotalMismatchActive(
-        parsedBillValidation,
+        parsedBillValidationForUi,
         bill?.bill_type?.name,
       ),
-    [parsedBillValidation, bill?.bill_type?.name],
+    [parsedBillValidationForUi, bill?.bill_type?.name],
   );
 
-  /** Gas / water / fuel: long total mismatch copy only on this root key (not usage/other). */
+  const topValidationAlert = useMemo(
+    () =>
+      parsedBillTopValidationAlert(
+        parsedBillValidationForUi,
+        bill?.bill_type?.name,
+      ),
+    [parsedBillValidationForUi, bill?.bill_type?.name],
+  );
+
+  useEffect(() => {
+    if (parseFailed) setParsedBillInfoOpen(false);
+  }, [parseFailed]);
+
+  /** Electricity / gas / water / fuel: total mismatch is shown in the top banner only. */
   const singleTotalValidationMismatchAnchorKey = "total_current_charges";
 
   const handleChange = (path, value) => {
@@ -250,18 +270,10 @@ export default function ParsedEditForm({
       mismatchFieldConfig,
     );
     const rootHl = highlightForRootField(
-      parsedBillValidation,
+      parsedBillValidationForUi,
       key,
       effectiveParsedBillKind,
       sectionMismatch,
-    );
-    const rootSectionKey =
-      currentPath.length === 1
-        ? validationSectionKeyForRootField(key, effectiveParsedBillKind)
-        : null;
-    const rootSectionConfidence = confidenceForValidationSection(
-      parsedBillValidation,
-      rootSectionKey,
     );
     const defaultOpenForSection = defaultOpenForParsedCollapsible(
       sectionMismatch,
@@ -273,11 +285,6 @@ export default function ParsedEditForm({
         <CollapsibleSection
           title={parsedFieldKeyLabel(key)}
           titleTooltip={String(key)}
-          titleBadge={
-            rootSectionKey != null ? (
-              <ParsedFieldConfidenceBadge confidence={rootSectionConfidence} />
-            ) : null
-          }
           titleAddon={
             showFieldEditPencil ? (
               <RenameKeyButton
@@ -311,7 +318,7 @@ export default function ParsedEditForm({
         >
           {showFieldLevelMismatchExplainer(
             sectionMismatch,
-            consolidateGasWaterFuelTotalMismatchMessage,
+            consolidateSingleTotalMismatchMessage,
             currentPath,
             singleTotalValidationMismatchAnchorKey,
           ) ? (
@@ -393,7 +400,7 @@ export default function ParsedEditForm({
         const rootHl = billingDateMissing
           ? null
           : highlightForRootField(
-              parsedBillValidation,
+              parsedBillValidationForUi,
               key,
               effectiveParsedBillKind,
               mismatchEntry,
@@ -404,14 +411,6 @@ export default function ParsedEditForm({
         const nullInputClass = billingDateMissing
           ? `${BILLING_DATE_MISSING_INPUT} placeholder:text-red-400`
           : `${rootHl.input} placeholder:text-zinc-400`;
-        const rootSectionKey =
-          currentPath.length === 1
-            ? validationSectionKeyForRootField(key, effectiveParsedBillKind)
-            : null;
-        const rootSectionConfidence = confidenceForValidationSection(
-          parsedBillValidation,
-          rootSectionKey,
-        );
         const allowRowStructureEdit =
           showFieldEditPencil && !isParsedBillRootPath(currentPath);
         return (
@@ -423,11 +422,6 @@ export default function ParsedEditForm({
               onOpenRename={openRenameModal}
             >
               <div className="flex shrink-0 items-center gap-2">
-                {rootSectionKey != null ? (
-                  <ParsedFieldConfidenceBadge
-                    confidence={rootSectionConfidence}
-                  />
-                ) : null}
                 {allowRowStructureEdit ? (
                   <RemoveXButton
                     path={currentPath}
@@ -439,7 +433,7 @@ export default function ParsedEditForm({
             </KeyLabelRow>
             {showFieldLevelMismatchExplainer(
               mismatchEntry,
-              consolidateGasWaterFuelTotalMismatchMessage,
+              consolidateSingleTotalMismatchMessage,
               currentPath,
               singleTotalValidationMismatchAnchorKey,
             ) ? (
@@ -593,18 +587,10 @@ export default function ParsedEditForm({
         mismatchFieldConfig,
       );
       const rootHl = highlightForRootField(
-        parsedBillValidation,
+        parsedBillValidationForUi,
         key,
         effectiveParsedBillKind,
         scalarMismatchEntry,
-      );
-      const rootSectionKey =
-        currentPath.length === 1
-          ? validationSectionKeyForRootField(key, effectiveParsedBillKind)
-          : null;
-      const rootSectionConfidence = confidenceForValidationSection(
-        parsedBillValidation,
-        rootSectionKey,
       );
       const scalarRowClass = rootHl.row;
       const scalarInputClass = rootHl.input;
@@ -619,11 +605,6 @@ export default function ParsedEditForm({
             onOpenRename={openRenameModal}
           >
             <div className="flex shrink-0 items-center gap-2">
-              {rootSectionKey != null ? (
-                <ParsedFieldConfidenceBadge
-                  confidence={rootSectionConfidence}
-                />
-              ) : null}
               {allowRowStructureEdit ? (
                 <RemoveXButton
                   path={currentPath}
@@ -635,7 +616,7 @@ export default function ParsedEditForm({
           </KeyLabelRow>
           {showFieldLevelMismatchExplainer(
             scalarMismatchEntry,
-            consolidateGasWaterFuelTotalMismatchMessage,
+            consolidateSingleTotalMismatchMessage,
             currentPath,
             singleTotalValidationMismatchAnchorKey,
           ) ? (
@@ -685,28 +666,24 @@ export default function ParsedEditForm({
       ) : null}
       {parsedBillRoot ? (
         <div className="min-w-0 space-y-0">
-          {parsedBillValidation &&
-          Object.keys(parsedBillValidation.sections || {}).length > 0 ? (
+          {topValidationAlert ? (
+            <div
+              className={`mb-3 ${PARSED_MISMATCH_HIGHLIGHT_RED.sectionBanner}`}
+              role="alert"
+            >
+              {topValidationAlert}
+            </div>
+          ) : null}
+          {parsedBillValidationForUi &&
+          Object.keys(parsedBillValidationForUi.sections || {}).length > 0 ? (
             <div className={PARSED_CONFIDENCE_SUMMARY_STRIP}>
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-extrabold tracking-tight text-text_color underline decoration-2 decoration-black underline-offset-4">
-                    Parse confidence info:
-                  </span>
-                  <ParsedConfidenceInfoIconButton
-                    onClick={() => setParsedConfidenceInfoOpen(true)}
-                  />
-                </div>
-                <p className="text-xs leading-snug text-text_color/65">
-                  <strong className="font-semibold text-text_color/80">
-                    Confidence is shown per root-level key;
-                  </strong>{" "}
-                  <strong className="font-semibold text-text_color/80">
-                    keys in the same validation group share the same score.
-                  </strong>{" "}
-                  Not every field is checked for confidence—only amounts that
-                  feed the validation rules (see info).
-                </p>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="text-base font-extrabold tracking-tight text-text_color underline decoration-2 decoration-black underline-offset-4">
+                  Parse Confidence Info
+                </span>
+                <ParsedConfidenceInfoIconButton
+                  onClick={() => setParsedBillInfoOpen(true)}
+                />
               </div>
             </div>
           ) : null}
@@ -850,6 +827,42 @@ export default function ParsedEditForm({
         </div>
       ) : null}
 
+      {parsedBillInfoOpen ? (
+        <div
+          className={PARSED_MODAL_OVERLAY}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="parsed-bill-info-title"
+          onClick={() => setParsedBillInfoOpen(false)}
+        >
+          <div
+            className={`${PARSED_MODAL_PANEL} flex max-h-[min(75vh,40rem)] flex-col overflow-hidden`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="parsed-bill-info-title"
+              className="mb-3 shrink-0 text-lg font-semibold text-black"
+            >
+              Parse bill validation
+            </h3>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed">
+              <ParsedConfidenceInfoModalBody
+                utilityKind={effectiveParsedBillKind}
+              />
+            </div>
+            <div className="mt-6 flex shrink-0 justify-end">
+              <button
+                type="button"
+                className="cursor-pointer rounded-md bg-zinc-900 px-4 py-2 text-sm text-white hover:bg-zinc-950"
+                onClick={() => setParsedBillInfoOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {renameModalOpen ? (
         <div className={PARSED_MODAL_OVERLAY}>
           <div className={PARSED_MODAL_PANEL}>
@@ -951,42 +964,6 @@ export default function ParsedEditForm({
                   </button>
                 </>
               )}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {parsedConfidenceInfoOpen ? (
-        <div
-          className={PARSED_MODAL_OVERLAY}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="parsed-confidence-info-title"
-          onClick={() => setParsedConfidenceInfoOpen(false)}
-        >
-          <div
-            className={`${PARSED_MODAL_PANEL} flex max-h-[min(75vh,40rem)] flex-col overflow-hidden`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3
-              id="parsed-confidence-info-title"
-              className="mb-3 shrink-0 text-lg font-semibold text-black"
-            >
-              How parsed confidence is calculated
-            </h3>
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed">
-              <ParsedConfidenceInfoModalBody
-                utilityKind={effectiveParsedBillKind}
-              />
-            </div>
-            <div className="mt-6 flex shrink-0 justify-end">
-              <button
-                type="button"
-                className="cursor-pointer rounded-md bg-zinc-900 px-4 py-2 text-sm text-white hover:bg-zinc-950"
-                onClick={() => setParsedConfidenceInfoOpen(false)}
-              >
-                Close
-              </button>
             </div>
           </div>
         </div>

@@ -72,7 +72,6 @@ export function AnalysisModalTabPanels({
                 {activeTab === "overview" ? (
                   <div className="grid shrink-0 gap-3 xl:grid-cols-[1.08fr_0.92fr]">
                     <section className={`${PANEL} min-h-[28rem] overflow-hidden bg-background/55 pb-6`}>
-                      <SectionHeader title="Utility Cost Breakdown" />
                       {costRows.length > 0 ? (
                         <AnalysisPlot
                           data={(() => {
@@ -97,6 +96,9 @@ export function AnalysisModalTabPanels({
                                   colors: costRows.map((_, idx) => PIE_COLORS[idx % PIE_COLORS.length]),
                                   line: { color: WHITE, width: 2 },
                                 },
+                                textfont: { color: WHITE },
+                                insidetextfont: { color: WHITE },
+                                outsidetextfont: { color: WHITE },
                                 sort: false,
                               },
                             ];
@@ -170,13 +172,17 @@ export function AnalysisModalTabPanels({
                     <div className="grid shrink-0 gap-3 xl:grid-cols-2">
                     {hasElectricityMonthly ? (
                       <section className={`${PANEL} min-h-[20rem] overflow-hidden bg-background/55 pb-6`}>
-                        <SectionHeader title="Electricity Consumption" />
                         <AnalysisPlot
-                          data={buildLineChartData(monthlyRows, "month", "kwh_usage", "Usage")}
+                          data={buildLineChartData(
+                            monthlyRows,
+                            "month",
+                            "kwh_usage",
+                            "Electricity Consumption (kWh)",
+                          )}
                           layout={{
                             title: "Electricity Consumption",
                             xaxis: { title: "Month" },
-                            yaxis: { title: "kWh", tickformat: ",.0f" },
+                            yaxis: { title: "Electricity Consumption (kWh)", tickformat: ",.0f" },
                           }}
                           className="h-full min-h-[18rem] w-full"
                           title="Electricity Consumption"
@@ -187,13 +193,17 @@ export function AnalysisModalTabPanels({
 
                     {hasElectricityMonthly ? (
                       <section className={`${PANEL} min-h-[20rem] overflow-hidden bg-background/55 pb-6`}>
-                        <SectionHeader title="Electricity Demand" />
                         <AnalysisPlot
-                          data={buildLineChartData(monthlyRows, "month", "kw_demand", "Usage")}
+                          data={buildLineChartData(
+                            monthlyRows,
+                            "month",
+                            "kw_demand",
+                            "Electricity Demand (kW)",
+                          )}
                           layout={{
                             title: "Electricity Demand",
                             xaxis: { title: "Month" },
-                            yaxis: { title: "kW", tickformat: ",.2f" },
+                            yaxis: { title: "Electricity Demand (kW)", tickformat: ",.2f" },
                           }}
                           className="h-full min-h-[18rem] w-full"
                           title="Electricity Demand"
@@ -204,13 +214,17 @@ export function AnalysisModalTabPanels({
 
                     {hasGasMonthly ? (
                       <section className={`${PANEL} min-h-[20rem] overflow-hidden bg-background/55 pb-6`}>
-                        <SectionHeader title="Natural Gas Consumption" />
                         <AnalysisPlot
-                          data={buildLineChartData(monthlyRows, "month", "gas_mmbtu", "Usage")}
+                          data={buildLineChartData(
+                            monthlyRows,
+                            "month",
+                            "gas_mmbtu",
+                            "Natural Gas Consumption (MMBtu)",
+                          )}
                           layout={{
                             title: "Natural Gas Consumption",
                             xaxis: { title: "Month" },
-                            yaxis: { title: "Gas Usage (MMBtu)", tickformat: ",.2f" },
+                            yaxis: { title: "Natural Gas Consumption (MMBtu)", tickformat: ",.2f" },
                           }}
                           className="h-full min-h-[18rem] w-full"
                           title="Natural Gas Consumption"
@@ -221,13 +235,17 @@ export function AnalysisModalTabPanels({
 
                     {hasFuelMonthly ? (
                       <section className={`${PANEL} min-h-[20rem] overflow-hidden bg-background/55 pb-6`}>
-                        <SectionHeader title="Fuel Consumption" />
                         <AnalysisPlot
-                          data={buildLineChartData(monthlyRows, "month", "fuel_mmbtu", "Usage")}
+                          data={buildLineChartData(
+                            monthlyRows,
+                            "month",
+                            "fuel_mmbtu",
+                            "Fuel Consumption (MMBtu)",
+                          )}
                           layout={{
                             title: "Fuel Consumption",
                             xaxis: { title: "Month" },
-                            yaxis: { title: "Fuel Usage (MMBtu)", tickformat: ",.2f" },
+                            yaxis: { title: "Fuel Consumption (MMBtu)", tickformat: ",.2f" },
                           }}
                           className="h-full min-h-[18rem] w-full"
                           title="Fuel Consumption"
@@ -238,16 +256,20 @@ export function AnalysisModalTabPanels({
 
                     {hasWaterMonthly ? (
                       <section className={`${PANEL} min-h-[20rem] overflow-hidden bg-background/55 pb-6`}>
-                        <SectionHeader title="Water Usage" />
                         <AnalysisPlot
-                          data={buildLineChartData(monthlyRows, "month", "water_kgal", "Usage")}
+                          data={buildLineChartData(
+                            monthlyRows,
+                            "month",
+                            "water_kgal",
+                            "Water Consumption (kGAL)",
+                          )}
                           layout={{
-                            title: "Water Usage",
+                            title: "Water Consumption",
                             xaxis: { title: "Month" },
-                            yaxis: { title: "Water Usage (kGAL)", tickformat: ",.2f" },
+                            yaxis: { title: "Water Consumption (kGAL)", tickformat: ",.2f" },
                           }}
                           className="h-full min-h-[18rem] w-full"
-                          title="Water Usage"
+                          title="Water Consumption"
                           exportFileName="water-usage"
                         />
                       </section>

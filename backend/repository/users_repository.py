@@ -70,7 +70,7 @@ class UserRepository:
             is_active: Optional[bool] = None,
             reset_password: Optional[bool] = None,
             must_change_password: Optional[bool] = None,
-            session_version: Optional[int] = None
+            session_version: Optional[int] = None,
         ) -> Optional[UUID]:
         """
         Updates user with with new information
@@ -95,6 +95,9 @@ class UserRepository:
             updates['must_change_password'] = must_change_password
         if session_version is not None:
             updates['session_version'] = session_version
+
+        if not updates:
+            return user_id
 
         stmt = update(Users).where(Users.id == user_id).values(**updates).returning(Users.id)
         res = await self.db_session.execute(stmt)

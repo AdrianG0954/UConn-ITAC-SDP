@@ -55,8 +55,8 @@ export function ParsedConfidenceInfoIconButton({ onClick }) {
       type="button"
       onClick={onClick}
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-darker_foregrund/40 bg-foreground/20 text-text_color hover:bg-foreground/35"
-      aria-label="How parsed confidence is calculated"
-      title="How parsed confidence is calculated"
+      aria-label="Parse bill validation details"
+      title="Parse bill validation details"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -85,60 +85,51 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
     <>
       <p className="font-semibold text-black">Electricity</p>
       <p>
-        We sum each charge section and compare it to the matching subtotal. The
-        parse prompt excludes fixed fees from supply/delivery—put them in{" "}
-        <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-          fixed_fees
-        </code>{" "}
-        for the total check. NOTE:{" "}
-        <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-          total_current_charges
-        </code>{" "}
-        may be wrong even when line items look right.
+        One total check. We sum the parts below (each included when present) and
+        compare to the amount on the bill:
       </p>
-      <ul className="ml-4 list-disc space-y-1">
+      <ul className="ml-4 list-disc space-y-2">
         <li>
-          <strong>Supply</strong> —{" "}
+          All charges under{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             supply_charges
-          </code>{" "}
-          vs{" "}
-          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-            sub_total_supply_charges
           </code>
         </li>
         <li>
-          <strong>Delivery</strong> —{" "}
+          All charges under{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             delivery_charges
-          </code>{" "}
-          vs{" "}
-          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-            sub_total_delivery_charges
           </code>
         </li>
         <li>
-          <strong>Other</strong> —{" "}
+          All charges under{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             other_charges
-          </code>{" "}
-          + <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">sales_tax</code> +{" "}
-          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">late_fees</code> vs{" "}
-          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-            sub_total_other_charges
           </code>
         </li>
         <li>
-          <strong>Total</strong> — supply + delivery + other +{" "}
+          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
+            sales_tax
+          </code>
+        </li>
+        <li>
+          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
+            late_fees
+          </code>
+        </li>
+        <li>
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             fixed_fees
-          </code>{" "}
-          vs{" "}
-          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-            total_current_charges
           </code>
         </li>
       </ul>
+      <p>
+        Compared to{" "}
+        <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
+          total_current_charges
+        </code>
+        . Mismatch text appears at the top of the form.
+      </p>
     </>
   );
 
@@ -153,7 +144,7 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
           </code>
         </li>
         <li>
-          All numeric line items under{" "}
+          All charges under{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             other_charges
           </code>
@@ -174,11 +165,7 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
         <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
           total_current_charges
         </code>
-        . Mismatch text appears on that row. NOTE:{" "}
-        <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-          total_current_charges
-        </code>{" "}
-        may be wrong.
+        . Mismatch text appears at the top of the form.
       </p>
     </>
   );
@@ -192,13 +179,13 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
       </p>
       <ul className="ml-4 list-disc space-y-2">
         <li>
-          All numeric line items under{" "}
+          All charges under{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             costs
           </code>
         </li>
         <li>
-          All numeric line items under{" "}
+          All charges under{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
             other_charges
           </code>
@@ -219,11 +206,7 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
         <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
           total_current_charges
         </code>
-        . Mismatch text appears on that row. NOTE:{" "}
-        <code className="rounded bg-zinc-100 px-1 py-0.5 text-[13px]">
-          total_current_charges
-        </code>{" "}
-        may be wrong.
+        . Mismatch text appears at the top of the form.
       </p>
     </>
   );
@@ -231,8 +214,12 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
   return (
     <div className="space-y-3 text-sm leading-relaxed text-black/80">
       <p>
-        We do not check every parsed field for confidence—only the amounts that
-        feed the validation rules for this bill type (below).
+        We do not validate every parsed field—only the amounts that feed the
+        checks for this bill type (below).
+      </p>
+      <p>
+        Parse confidence treats totals as a full match when the computed sum is
+        within <strong>±$5.00</strong> of the bill value.
       </p>
       {kind === "electricity" ? (
         electricityRules
@@ -247,23 +234,6 @@ export function ParsedConfidenceInfoModalBody({ utilityKind }) {
           validation data is not available yet.
         </p>
       )}
-
-      <p className="border-t border-zinc-200 pt-3">
-        When both sides of a check are present and match to the{" "}
-        <strong>cent</strong>, that section scores <strong>100%</strong>. If
-        either side is missing, fields in that group show a dash (—)
-        instead of a percentage.
-      </p>
-      <p>
-        If the numbers differ, we use the <strong>relative gap</strong> between
-        them. Very small gaps count as fine; larger gaps lower the score on a
-        smooth curve (roughly, a 5% relative gap maps toward the low end).
-      </p>
-      <p>
-        The percentage on a field is the score for{" "}
-        <strong>its validation group</strong>, so fields in the same group
-        show the same value.
-      </p>
     </div>
   );
 }

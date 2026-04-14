@@ -17,23 +17,34 @@ from backend.core.helpers import (
     find_bill_date
 )
 
-def process_pdf(pdf_source: bytes, pages: Union[tuple[int, int], None] = None) -> Union[Dict[str, JobBillInfo], str]:
+def process_pdf(
+    pdf_source: bytes,
+    pages: Union[tuple[int, int], None] = None,
+    *,
+    ocr_enabled: bool = True,
+) -> Union[Dict[str, JobBillInfo], str]:
     """
     Process a PDF from bytes.
     
     Args:
         pdf_source: PDF bytes
         pages: Optional tuple of (start_page, end_page) to process specific pages
+        ocr_enabled: When False, use embedded PDF text only (no PaddleOCR).
     
     Returns:
         A dict mapping bills to their page split, text, and type. (to return to user)
     """
     with pymupdf.open(stream=pdf_source) as doc:
         if pages:
-            return extract_text_from_pages(doc, pages)
-        return extract_text_from_pdf(doc)
+            return extract_text_from_pages(doc, pages, dpi=200, ocr_enabled=ocr_enabled)
+        return extract_text_from_pdf(doc, dpi=200, ocr_enabled=ocr_enabled)
 
-def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 200) -> Dict[str, JobBillInfo]:
+def extract_text_from_pdf(
+    doc: pymupdf.Document,
+    dpi: int = 200,
+    *,
+    ocr_enabled: bool = True,
+) -> Dict[str, JobBillInfo]:
     bill_splits = {}
     bill_text = ""
     start_page, curr_page = 0, 0
@@ -47,18 +58,19 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 200) -> Dict[str, Jo
         
         if embedded_text:
             page_text += embedded_text + "\n"
-            images = page.get_images(full=True)
+            if ocr_enabled:
+                images = page.get_images(full=True)
 
-            for img_info in images:
-                xref = img_info[0]                    # the XREF of the image
-                base_image = doc.extract_image(xref)  # extract the image
-                image_bytes = base_image["image"]     # the actual bytes
+                for img_info in images:
+                    xref = img_info[0]                    # the XREF of the image
+                    base_image = doc.extract_image(xref)  # extract the image
+                    image_bytes = base_image["image"]     # the actual bytes
 
-                with Image.open(BytesIO(image_bytes)) as image:
-                    img_array = np.array(image.convert("RGB"))
-                res = get_ocr_client().predict(img_array)[0]['rec_texts']
-                ocr_result.extend(res)
-        else:
+                    with Image.open(BytesIO(image_bytes)) as image:
+                        img_array = np.array(image.convert("RGB"))
+                    res = get_ocr_client().predict(img_array)[0]['rec_texts']
+                    ocr_result.extend(res)
+        elif ocr_enabled:
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
             with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as image:
@@ -104,13 +116,20 @@ def extract_text_from_pdf(doc: pymupdf.Document, dpi: int = 200) -> Dict[str, Jo
 
     return bill_splits
 
-def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 200) -> str:
+def extract_text_from_pages(
+    doc: Document,
+    pages: tuple[int, int],
+    dpi: int = 200,
+    *,
+    ocr_enabled: bool = True,
+) -> str:
     """
     Extract text from specified pages of a PDF using embedded text and OCR as needed.
 
     Args:
         - doc: Document object representing the PDF
         - pages: Tuple indicating the start and end page numbers (inclusive)
+        - ocr_enabled: When False, embedded text only (no OCR on images or rendered pages).
     Returns:
         - Extracted text as a single string
     """
@@ -121,20 +140,21 @@ def extract_text_from_pages(doc: Document, pages: tuple[int, int], dpi: int = 20
 
         if embedded_text:
             text += embedded_text + "\n"
-            images = page.get_images(full=True)
+            if ocr_enabled:
+                images = page.get_images(full=True)
 
-            for img_info in images:
-                xref = img_info[0]  # the XREF of the image
-                base_image = doc.extract_image(xref)  # extract the image
-                image_bytes = base_image["image"]     # the actual bytes
+                for img_info in images:
+                    xref = img_info[0]  # the XREF of the image
+                    base_image = doc.extract_image(xref)  # extract the image
+                    image_bytes = base_image["image"]     # the actual bytes
 
-                with Image.open(BytesIO(image_bytes)) as image:
-                    # Perform OCR on the image
-                    img_array = np.array(image.convert("RGB"))
-                res = get_ocr_client().predict(img_array)[0]['rec_texts']
-                text += " ".join(res) + "\n"
+                    with Image.open(BytesIO(image_bytes)) as image:
+                        # Perform OCR on the image
+                        img_array = np.array(image.convert("RGB"))
+                    res = get_ocr_client().predict(img_array)[0]['rec_texts']
+                    text += " ".join(res) + "\n"
 
-        else:
+        elif ocr_enabled:
             # Render page as image and use OCR
             pix = page.get_pixmap(dpi=dpi) # type: ignore
             with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as image:

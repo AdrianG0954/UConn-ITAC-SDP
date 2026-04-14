@@ -74,6 +74,16 @@ BATCH_OPENAI_CLIENT = get_batch_openai_client
 OCR_CLIENT = get_ocr_client  
 MODEL = "gpt-5-mini"
 
+# Global runtime toggle for PaddleOCR (admin sets via API; affects all users on this API process).
+# Passed explicitly into ProcessPoolExecutor jobs so workers see the value from the parent process.
+OCR_ENABLED: bool = True
+
+
+def get_ocr_enabled_for_job() -> bool:
+    """Read the current global OCR flag (call in the API process right before run_in_executor)."""
+    return bool(OCR_ENABLED)
+
+
 SECRET_KEY = cast(str,os.getenv("SECRET_KEY"))
 assert SECRET_KEY is not None, "SECRET_KEY must be set in environment"
 

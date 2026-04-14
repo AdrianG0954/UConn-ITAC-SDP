@@ -23,6 +23,79 @@ export default function AdminViewHome() {
     sort_by: "",
     sort_direction: "",
   });
+  const [ocrEnabled, setOcrEnabled] = useState(null);
+  const [ocrLoading, setOcrLoading] = useState(true);
+  const [ocrSaving, setOcrSaving] = useState(false);
+  const [ocrError, setOcrError] = useState("");
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setOcrLoading(false);
+      setOcrEnabled(null);
+      return;
+    }
+
+    let isMounted = true;
+
+    const dispatchAuthExpired = async (response) => {
+      if (response.status !== 401 || typeof window === "undefined") {
+        return false;
+      }
+      const text = await response.text();
+      window.dispatchEvent(
+        new CustomEvent("auth-expired", {
+          detail: {
+            status: response.status,
+            message: text,
+          },
+        }),
+      );
+      return true;
+    };
+
+    const loadOcrStatus = async () => {
+      setOcrLoading(true);
+      setOcrError("");
+      try {
+        const response = await fetch(`${baseURL}/admin/ocr/status`, {
+          headers: defaultHeaders,
+        });
+        if (!response.ok) {
+          if (await dispatchAuthExpired(response)) {
+            return;
+          }
+          let message = "Failed to load OCR setting.";
+          try {
+            const errJson = await response.json();
+            message = errJson?.detail || message;
+          } catch {
+            const errText = await response.text();
+            message = errText || message;
+          }
+          throw new Error(message);
+        }
+        const data = await response.json();
+        if (isMounted) {
+          setOcrEnabled(Boolean(data?.ocr_enabled));
+        }
+      } catch (err) {
+        if (isMounted) {
+          setOcrError(err?.message || "Failed to load OCR setting.");
+          setOcrEnabled(null);
+        }
+      } finally {
+        if (isMounted) {
+          setOcrLoading(false);
+        }
+      }
+    };
+
+    loadOcrStatus();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [baseURL, defaultHeaders, isAdmin]);
 
   useEffect(() => {
     // Admin boolean is set in globalData.js, and upon that, the Admin panel will be hidden
@@ -182,6 +255,43 @@ export default function AdminViewHome() {
       }),
     );
     return true;
+  };
+
+  const setGlobalOcr = async (enable) => {
+    setOcrSaving(true);
+    setOcrError("");
+    try {
+      const params = new URLSearchParams({ enable: String(enable) });
+      const response = await fetch(
+        `${baseURL}/admin/ocr/configure?${params.toString()}`,
+        {
+          method: "POST",
+          headers: defaultHeaders,
+        },
+      );
+
+      if (!response.ok) {
+        if (await handleUnauthorized(response)) {
+          return;
+        }
+        let message = "Failed to update OCR setting.";
+        try {
+          const errJson = await response.json();
+          message = errJson?.detail || message;
+        } catch {
+          const errText = await response.text();
+          message = errText || message;
+        }
+        throw new Error(message);
+      }
+
+      const data = await response.json();
+      setOcrEnabled(Boolean(data?.ocr_enabled));
+    } catch (err) {
+      setOcrError(err?.message || "Failed to update OCR setting.");
+    } finally {
+      setOcrSaving(false);
+    }
   };
 
   const handleVerifyUser = async (userId) => {
@@ -482,9 +592,53 @@ export default function AdminViewHome() {
       <div className="mb-6">
         <h1 className="text-3xl font-semibold">Admin View</h1>
         <p className="text-sm text-black/70">
-          User accounts requiring admin attention.
+          User accounts requiring admin attention and global parsing options.
         </p>
       </div>
+
+      {isAdmin ? (
+        <div className="mb-6 rounded-2xl border-2 border-darker_foregrund bg-foreground p-6">
+          <h2 className="text-lg font-semibold">Global PDF text (OCR)</h2>
+          <p className="mt-1 max-w-3xl text-sm text-black/70">
+            When PaddleOCR is on, the server can read text from scanned or image
+            pages. When off, only embedded PDF text is used for everyone on this
+            API instance. Classify and parse jobs both respect this setting.
+          </p>
+          {ocrError ? (
+            <div className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {ocrError}
+            </div>
+          ) : null}
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            {ocrLoading ? (
+              <span className="text-sm text-black/60">Loading setting…</span>
+            ) : ocrEnabled === null ? (
+              <span className="text-sm text-black/60">
+                OCR setting is unavailable. Refresh the page to try again.
+              </span>
+            ) : (
+              <label className="inline-flex cursor-pointer select-none items-center gap-3">
+                <span className="text-sm font-medium text-black">
+                  PaddleOCR enabled
+                </span>
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  checked={ocrEnabled}
+                  disabled={ocrSaving}
+                  onChange={(e) => setGlobalOcr(e.target.checked)}
+                />
+                <span className="text-sm text-black/70">
+                  {ocrEnabled ? "On" : "Off"}
+                </span>
+              </label>
+            )}
+            {ocrSaving ? (
+              <span className="text-sm text-black/60">Saving…</span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {actionError ? (
         <div className="mb-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">

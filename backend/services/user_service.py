@@ -201,11 +201,12 @@ class UserService:
             if email is not None:
                 email = email.strip().lower()
 
-            updated_user_id = await self.users_repo.update_user(user_id=user.id, 
-                                                                first_name=req.first_name,
-                                                                last_name=req.last_name,
-                                                                email=email
-                                                                )
+            updated_user_id = await self.users_repo.update_user(
+                user_id=user.id,
+                first_name=req.first_name,
+                last_name=req.last_name,
+                email=email,
+            )
             if updated_user_id is None:
                 raise ValueError
 
@@ -281,10 +282,12 @@ class UserService:
         Gets a user's information based on their ID
         """
         try:
-            return GetUserResponse(first_name=user.first_name, 
-                                   last_name=user.last_name, 
-                                   email = user.email,
-                                   must_change_password=user.must_change_password)
+            return GetUserResponse(
+                first_name=user.first_name,
+                last_name=user.last_name,
+                email=user.email,
+                must_change_password=user.must_change_password,
+            )
         except Exception as e:
             # Log specific message
             print(f"Get user failed: {str(e)}")

@@ -2,6 +2,15 @@
  * Shared helpers for classification/parsed human-verify flows and job resume.
  */
 
+/** True when this bill failed to parse (parse human-verify step). */
+export function billHasParseError(bill) {
+  return (
+    Boolean(bill?.error) ||
+    bill?.status === "failed" ||
+    Boolean(bill?.error_message)
+  );
+}
+
 /** Tailwind classes for a small badge showing model confidence (0–1) in classification UI. */
 export function classificationConfidenceBadgeClass(confidence) {
   if (typeof confidence !== "number" || !Number.isFinite(confidence)) {

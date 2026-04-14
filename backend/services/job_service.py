@@ -7,7 +7,7 @@ from fastapi import UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import _process_pool_executor, get_async_s3_client, get_bucket_name, get_sync_s3_client
+from backend.config import _process_pool_executor, get_async_s3_client, get_bucket_name, get_sync_s3_client, get_ocr_enabled_for_job
 from backend.core.bill_parser import process_pdf
 from backend.db_models.bills import BillStatusEnum
 from backend.db_models.jobs import JobStatusEnum
@@ -26,6 +26,12 @@ from backend.repository.image_repository import ImageObjectsRepository
 from backend.repository.job_repository import JobRepository
 from backend.repository.query_objects.delete_job import delete_job_query
 from backend.services.helpers import create_bill, update_job, get_image_object
+
+EMPTY_CLASSIFICATION_MESSAGE = (
+    "No bill text could be extracted from this PDF. "
+    "Enable OCR in Admin settings, or use a PDF with embedded (selectable) text."
+)
+
 
 class JobService:
     def __init__(self, db_session: AsyncSession):
@@ -73,7 +79,11 @@ class JobService:
         await self.db_session.flush()
 
         try:
-            result = await self.process_job(user_id=user.id, image_ids=image_ids, job_id=job_id)
+            result = await self.process_job(
+                user_id=user.id,
+                image_ids=image_ids,
+                job_id=job_id,
+            )
             status = (
                 JobStatusEnum.CLASSIFIED if not result.error else JobStatusEnum.FAILED
             )
@@ -93,7 +103,12 @@ class JobService:
 
         return result
 
-    async def process_job(self, user_id: UUID, image_ids: List[Tuple[str, UUID]], job_id: UUID) -> JobResponse:
+    async def process_job(
+        self,
+        user_id: UUID,
+        image_ids: List[Tuple[str, UUID]],
+        job_id: UUID,
+    ) -> JobResponse:
         """
         Process PDFs from Object Storage and creates worker processes.
         Returns a JobResponse containing the classification results.
@@ -117,9 +132,13 @@ class JobService:
             )
 
         # Process PDFs in a child process due to OCR
+        ocr_flag = get_ocr_enabled_for_job()
         event_loop = asyncio.get_event_loop()
         results = await event_loop.run_in_executor(
-            _process_pool_executor, process_pdf_batch, pdf_metadata
+            _process_pool_executor,
+            process_pdf_batch,
+            pdf_metadata,
+            ocr_flag,
         )
 
         bills = await self.create_bills_from_classifications(user_id=user_id, results=results, job_id=job_id)
@@ -210,9 +229,13 @@ class JobService:
         for image in images:
             pdf_metadata[image.id] = (image.pdf_name, image.object_key)
 
+        ocr_flag = get_ocr_enabled_for_job()
         event_loop = asyncio.get_event_loop()
         results = await event_loop.run_in_executor(
-            _process_pool_executor, process_pdf_batch, pdf_metadata
+            _process_pool_executor,
+            process_pdf_batch,
+            pdf_metadata,
+            ocr_flag,
         )
         data = await self.create_bills_from_classifications(user_id=user.id, results=results, job_id=job_id)
 
@@ -238,6 +261,12 @@ class JobService:
         resp = {}
         for image_id, result in results.items():
             if isinstance(result, dict):
+                if not result:
+                    resp[image_id] = ClassifyPdfResponse(
+                        error=True,
+                        error_message=EMPTY_CLASSIFICATION_MESSAGE,
+                    )
+                    continue
                 info: Dict[UUID, JobBillInfo] = {}
                 for _, bill_info in result.items():
                     bill_id = await create_bill(
@@ -270,7 +299,10 @@ class JobService:
         await update_job(self.db_session, user_id=user.id, job_id=job_id, name=req.name)
 
 
-def process_pdf_batch(pdf_metadata: Dict[UUID, Tuple[str, str]]) -> Dict[UUID, Union[Dict[str, JobBillInfo], str]]:
+def process_pdf_batch(
+    pdf_metadata: Dict[UUID, Tuple[str, str]],
+    ocr_enabled: bool = True,
+) -> Dict[UUID, Union[Dict[str, JobBillInfo], str]]:
     """
     Processes a batch of PDFs and returns the classification results and billing arguments.
     This function is to be run in a child process ONLY.
@@ -288,7 +320,7 @@ def process_pdf_batch(pdf_metadata: Dict[UUID, Tuple[str, str]]) -> Dict[UUID, U
                         Fileobj=buffer
                     )
                     buffer.seek(0)
-                    classification = process_pdf(buffer.getvalue())
+                    classification = process_pdf(buffer.getvalue(), ocr_enabled=ocr_enabled)
                     assert isinstance(classification, dict), f"Expected dict from process_pdf, got {type(classification)}"
                     res[image_id] = classification
                 except Exception as e:
