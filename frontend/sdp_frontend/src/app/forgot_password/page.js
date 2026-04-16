@@ -1,7 +1,6 @@
 "use client";
 
 import { useContext, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { GlobalDataContext } from "@/data/globalData";
 
@@ -53,19 +52,8 @@ export default function ForgotPasswordPage() {
         onSubmit={handleForgotPassword}
         className="w-full max-w-md bg-background p-8 rounded-xl shadow-lg flex flex-col items-center justify-center"
       >
-        <div className="relative flex items-center mb-6 w-full">
-          <div className="cursor-pointer">
-            <Image
-              src="/ITAC_LOGO.png"
-              alt="Itac Logo"
-              width={100}
-              height={0}
-            />
-          </div>
-
-          <h1 className="absolute left-1/2 -translate-x-1/2 text-2xl font-semibold">
-            Forgot password
-          </h1>
+        <div className="mb-6 w-full text-center">
+          <h1 className="text-2xl font-semibold">Forgot password</h1>
         </div>
 
         <p className="mb-4 w-full text-sm text-black/70">
