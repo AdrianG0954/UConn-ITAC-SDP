@@ -1,11 +1,13 @@
 "use client";
+
 import PdfListItem from "../cards/PdfListItem";
 import { useState, useMemo, useEffect, useRef } from "react";
-import { CloseIcon } from "@/svg_icons";
+import { CloseIcon, LoadingCircle } from "@/svg_icons";
 import ClassificationHumanVerify from "./classificationHumanVerify";
-import { LoadingCircle } from "@/svg_icons";
-import { motion } from "framer-motion";
+import HumanVerifyModalPortal from "../modals/HumanVerifyModalPortal";
+import HumanVerifyThreeColumnLayout from "../verify/HumanVerifyThreeColumnLayout";
 import { createPortal } from "react-dom";
+import { TrashIcon } from "@heroicons/react/24/solid";
 
 export default function UploadFilesStageOne({
   uploadedPDFFiles,
@@ -20,6 +22,7 @@ export default function UploadFilesStageOne({
   const [cCode, setCCode] = useState("");
   const [jobName, setJobName] = useState("");
   const [localFiles, setLocalFiles] = useState(uploadedPDFFiles);
+  const [deletePdfIndex, setDeletePdfIndex] = useState(null);
   const appendInputRef = useRef(null);
 
   const isFormValid = Boolean(jobName && cCode);
@@ -77,19 +80,24 @@ export default function UploadFilesStageOne({
     };
   }, [pdfUrl]);
 
-  return (
-    <>
-      {data !== null ? (
-        <ClassificationHumanVerify
-          data={data}
-          setPopUpView={setPopUpView}
-          api={api}
-          setParsedResponse={setParsedResponse}
-        />
-      ) : data === null && loading === true ? (
-        typeof document === "undefined"
-          ? null
-          : createPortal(
+  // 👉 Move to Classification step
+  if (data !== null) {
+    return (
+      <ClassificationHumanVerify
+        data={data}
+        setPopUpView={setPopUpView}
+        api={api}
+        setParsedResponse={setParsedResponse}
+      />
+    );
+  }
+
+  // 👉 Loading screen
+  if (loading) {
+    return (
+
+
+      createPortal(
               <div className="fixed inset-0 z-[11000] flex items-center justify-center bg-black/50">
                 <div className="flex h-[min(80dvh,32rem)] w-full max-w-lg items-center justify-center">
                   <LoadingCircle className="aspect-square w-32 stroke-background" />
@@ -97,132 +105,163 @@ export default function UploadFilesStageOne({
               </div>,
               document.body,
             )
-      ) : (
-        typeof document === "undefined"
-          ? null
-          : createPortal(
-              <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-3 sm:p-4 md:p-6">
-                <div className="relative flex h-[min(92dvh,56rem)] w-full max-w-[min(98vw,92rem)] flex-col gap-3 md:h-[min(90dvh,52rem)] md:flex-row md:items-stretch md:gap-4 lg:gap-6">
 
-                  {/* ── File list panel ── */}
-                  <div className="flex max-h-36 shrink-0 flex-row gap-2 overflow-x-auto rounded-xl border-2 border-darker_foregrund bg-foreground p-3 md:max-h-none md:h-full md:w-52 md:flex-col md:overflow-y-auto lg:w-56">
-                    <h1 className="text-text_color mb-2 hidden text-xl font-bold md:block md:text-2xl">
-                      Preview
-                    </h1>
 
-                    <div className="flex flex-row gap-2 md:flex-col md:gap-0">
-                      {localFiles.map((item, index) => (
-                        <div key={index} className="group relative">
-                          <PdfListItem
-                            item={item}
-                            index={index}
-                            pdfindex={pdfindex}
-                            setPDFindex={setPDFindex}
-                          />
-                          <button
-                            type="button"
-                            aria-label={`Remove ${item.name}`}
-                            onClick={() => removeFile(index)}
-                            className="absolute -right-1 -top-1 hidden h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white text-xs group-hover:flex"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ))}
-                    </div>
 
-                    <input
-                      ref={appendInputRef}
-                      type="file"
-                      accept="application/pdf"
-                      multiple
-                      className="hidden"
-                      onChange={handleAppendFiles}
-                    />
-                    <motion.button
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                      type="button"
-                      onClick={() => appendInputRef.current?.click()}
-                      className="mt-0 hidden md:flex shrink-0 w-full items-center justify-center gap-1 rounded-lg border-2 border-dashed border-darker_foregrund  text-sm text-text_color opacity-70 hover:opacity-100 cursor-pointer"
-                    >
-                      <span className="text-lg leading-none">+</span> Add PDFs
-                    </motion.button>
 
-                    <button
-                      type="button"
-                      onClick={() => appendInputRef.current?.click()}
-                      className="md:hidden shrink-0 flex h-full min-w-[4rem] items-center justify-center rounded-lg border-2 border-dashed border-darker_foregrund text-text_color opacity-70"
-                    >
-                      <span className="text-2xl leading-none">+</span>
-                    </button>
-                  </div>
+    );
+  }
 
-                  {/* ── PDF preview ── */}
-                  <div className="flex min-h-[42vh] flex-1 flex-col md:min-h-0">
-                    <iframe
-                      src={pdfUrl ?? undefined}
-                      title={localFiles[pdfindex]?.name}
-                      className="h-full min-h-[42vh] w-full rounded-xl border-2 border-darker_foregrund bg-zinc-800 md:min-h-0"
-                    />
-                  </div>
+  function confirmRemovePdf() {
+    if (deletePdfIndex === null) return;
+    removeFile(deletePdfIndex);
+    setDeletePdfIndex(null);
+  }
 
-                  {/* ── Form + submit ── */}
-                  <div className="flex w-full shrink-0 flex-col gap-6 md:w-64 lg:w-72">
-                    <div className="space-y-6 rounded-xl border-2 border-darker_foregrund bg-foreground p-4 text-start text-text_color sm:p-5">
-                      <div>
-                        <h1 className="text-xl text-text_color">Name:</h1>
-                        <input
-                          className="w-full border border-text_color rounded-lg p-2 bg-background"
-                          value={jobName}
-                          onChange={(e) => setJobName(e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <h1 className="text-xl text-text_color">Company ID:</h1>
-                        <input
-                          className="w-full border border-text_color rounded-lg p-2 bg-background"
-                          value={cCode}
-                          onChange={(e) => setCCode(e.target.value)}
-                        />
-                        <p className="mt-1 text-xs text-text_color opacity-50">
-                          Must be unique per company
-                        </p>
-                      </div>
-                    </div>
+  return (
+    <HumanVerifyModalPortal>
+      <>
+      <HumanVerifyThreeColumnLayout
+        sidebar={
+          <>
+            <h2 className="mb-3 text-xl font-semibold text-text_color md:text-2xl">PDFs</h2>
 
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      className={`flex items-center justify-center h-12 w-full border-4 rounded-lg border-darker_foregrund
-                        ${
-                          isFormValid
-                            ? "bg-foreground cursor-pointer opacity-100"
-                            : "bg-foreground opacity-50 cursor-not-allowed"
-                        }`}
-                      onClick={processing}
-                    >
-                      <h1 className="text-xl text-text_color font-semibold">
-                        Create Job
-                      </h1>
-                    </motion.button>
-                  </div>
+            <div className="flex flex-col gap-2 overflow-y-auto pr-1">
+              {localFiles.map((item, index) => (
+                <div key={index} className="group relative">
+                  <PdfListItem
+                    item={item}
+                    index={index}
+                    pdfindex={pdfindex}
+                    setPDFindex={setPDFindex}
+                  />
 
-                  {/* ── Close button ── */}
                   <button
                     type="button"
-                    aria-label="Close"
-                    onClick={() => setPopUpView("")}
-                    className="absolute top-2 right-2"
+                    aria-label={`Remove ${item.name}`}
+                    onClick={() => setDeletePdfIndex(index)}
+                    className="absolute right-2 top-2 cursor-pointer rounded-md p-1 text-red-400 hover:bg-red-500/10 hover:text-red-300"
                   >
-                    <CloseIcon className="h-8 w-8 cursor-pointer fill-white sm:h-10 sm:w-10" />
+                    <TrashIcon className="h-4 w-4" />
                   </button>
-
                 </div>
-              </div>,
-              document.body,
-            )
+              ))}
+            </div>
+
+            <input
+              ref={appendInputRef}
+              type="file"
+              accept="application/pdf"
+              multiple
+              className="hidden"
+              onChange={handleAppendFiles}
+            />
+
+            <button
+              onClick={() => appendInputRef.current?.click()}
+              className="mt-3 w-full rounded-xl border-2 border-dashed border-darker_foregrund px-4 py-2 text-sm text-black cursor-pointer"
+            >
+              + Add PDFs
+            </button>
+          </>
+        }
+        pdf={
+          pdfUrl ? (
+            <iframe
+              src={pdfUrl}
+              title={localFiles[pdfindex]?.name}
+              className="h-full w-full rounded-xl bg-zinc-900/80"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-black/60">
+              No PDF selected
+            </div>
+          )
+        }
+        rightPanel={
+          <div className="text-black">
+            {/* HEADER */}
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold text-text_color md:text-2xl">
+                Create Job
+              </h2>
+              <button onClick={() => setPopUpView("")}>
+                <CloseIcon className="h-8 w-8 fill-black sm:h-9 sm:w-9" />
+              </button>
+            </div>
+
+            {/* FORM */}
+            <div className="flex flex-col gap-5">
+              <div>
+                <label className="text-sm text-black">Job Name</label>
+                <input
+                  className="mt-1 w-full rounded border border-zinc-400 bg-white px-3 py-2 text-black"
+                  value={jobName}
+                  onChange={(e) => setJobName(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="text-sm text-black">Company ID</label>
+                <input
+                  className="mt-1 w-full rounded border border-zinc-400 bg-white px-3 py-2 text-black"
+                  value={cCode}
+                  onChange={(e) => setCCode(e.target.value)}
+                />
+                <p className="mt-1 text-xs text-black/70">
+                  Must be unique per company
+                </p>
+              </div>
+            </div>
+
+            {/* SUBMIT */}
+            <button
+              onClick={processing}
+              disabled={!isFormValid}
+              className={[
+                "mt-6 w-full rounded-xl px-6 py-3 text-sm font-bold shadow-lg ",
+                isFormValid
+                  ? "bg-background text-black hover:opacity-90 cursor-pointer"
+                  : "bg-background/50 text-black/50 cursor-not-allowed",
+              ].join(" ")}
+            >
+              Create Job
+            </button>
+          </div>
+        }
+      />
+
+      {deletePdfIndex !== null && (
+        <div className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 text-black shadow-lg">
+            <div className="mb-4 flex items-center gap-3">
+              <TrashIcon className="h-8 w-8 text-red-600" />
+              <h3 className="text-lg font-semibold">Delete PDF?</h3>
+            </div>
+            <p className="mb-6 text-sm">
+              This PDF will be removed from your upload list and will need to be
+              added again if deleted by mistake.
+            </p>
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                className="cursor-pointer rounded-md bg-zinc-200 px-4 py-2"
+                onClick={() => setDeletePdfIndex(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="cursor-pointer rounded-md bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+                onClick={confirmRemovePdf}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
       )}
-    </>
+      </>
+    </HumanVerifyModalPortal>
   );
 }

@@ -1,9 +1,22 @@
 /**
  * Pure helpers for utility analysis modal (CSV, row builders, chart data).
+ *
+ * Chart styling matches the ITAC standalone Plotly HTML (utility analysis reference):
+ * ROYAL_BLUE / NAVY / WHITE, PIE_COLORS gradient, Arial + 12px in Plotly (PNG export
+ * cannot embed Source Sans 3), grid #E0E2E6, line 2.5 / marker 7, title font size 15.
  */
 export const ROYAL_BLUE = "#013ECD";
 export const NAVY = "#000E2F";
 export const WHITE = "#FFFFFF";
+/** ITAC CSS --grey; available for UI copy if needed */
+export const GREY = "#7C878E";
+
+/** Plotly layout: Arial stack + 12px; export pipeline uses 1200×800 ×2 → 2400×1600. */
+export const CHART_FONT_FAMILY = "Arial, Helvetica, sans-serif";
+export const CHART_FONT_SIZE = 12;
+/** ITAC line chart grid (and axis frame tone). */
+export const GRID_COLOR = "#E0E2E6";
+
 export const PIE_COLORS = [
   "#013ECD",
   "#2A63D6",

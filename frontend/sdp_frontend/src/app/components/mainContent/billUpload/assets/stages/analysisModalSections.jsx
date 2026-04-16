@@ -3,6 +3,8 @@
 import AnalysisPlot from "../analysisPlot";
 import { PANEL } from "../utils/humanVerifyModalTokens";
 import {
+  CHART_FONT_FAMILY,
+  CHART_FONT_SIZE,
   NAVY,
   PIE_COLORS,
   WHITE,
@@ -76,11 +78,14 @@ export function AnalysisModalTabPanels({
                         <AnalysisPlot
                           data={(() => {
                             const values = costRows.map((row) => row[1]);
+                            const total = values.reduce((sum, v) => sum + Number(v || 0), 0);
                             const text = values.map((value) => {
-                              return `$${Number(value || 0).toLocaleString(undefined, {
+                              const v = Number(value || 0);
+                              const pct = total > 0 ? ((v / total) * 100).toFixed(1) : "0.0";
+                              return `$${v.toLocaleString(undefined, {
                                 minimumFractionDigits: 0,
                                 maximumFractionDigits: 0,
-                              })}`;
+                              })} (${pct}%)`;
                             });
                             return [
                               {
@@ -91,31 +96,43 @@ export function AnalysisModalTabPanels({
                                 textinfo: "label+text",
                                 textposition: "auto",
                                 hovertemplate: "%{label}<br>%{value:$,.2f} (%{percent})<extra></extra>",
+                                textfont: {
+                                  size: CHART_FONT_SIZE,
+                                  family: CHART_FONT_FAMILY,
+                                  color: WHITE,
+                                },
                                 marker: {
                                   colors: costRows.map((_, idx) => PIE_COLORS[idx % PIE_COLORS.length]),
                                   line: { color: WHITE, width: 2 },
                                 },
-                                textfont: { color: WHITE },
-                                insidetextfont: { color: WHITE },
-                                outsidetextfont: { color: WHITE },
                                 sort: false,
                               },
                             ];
                           })()}
                           layout={{
-                            title: "Utility Cost Breakdown",
-                            margin: { l: 30, r: 30, t: 48, b: 80 },
-                            font: { family: "Arial, Helvetica, sans-serif", size: 12, color: NAVY },
+                            title: "Annual Utility Cost Breakdown",
+                            margin: { t: 40, b: 80, l: 30, r: 30 },
+                            font: {
+                              family: CHART_FONT_FAMILY,
+                              size: CHART_FONT_SIZE,
+                              color: NAVY,
+                            },
                             legend: {
                               orientation: "h",
                               x: 0.5,
                               xanchor: "center",
-                              y: -0.12,
+                              y: -0.15,
                               yanchor: "top",
+                              traceorder: "normal",
+                              font: {
+                                size: CHART_FONT_SIZE,
+                                color: NAVY,
+                                family: CHART_FONT_FAMILY,
+                              },
                             },
                           }}
                           className="h-full min-h-[28rem] w-full"
-                          title="Utility Cost Breakdown"
+                          title="Annual Utility Cost Breakdown"
                           exportFileName="utility-cost-breakdown"
                         />
                       ) : (
