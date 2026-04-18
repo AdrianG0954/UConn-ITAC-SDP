@@ -9,12 +9,16 @@ from backend.models.prompts import (
 from backend.models.bill_keywords import (
     UtilityType,
     electricity_bill_keywords,
+    electricity_normalization,
     water_bill_keywords,
+    water_normalization,
     gas_bill_keywords,
+    gas_normalization,
     fuel_bill_keywords,
+    fuel_normalization,
 )
 
-# sorted keywords for faster matching
+# we sort to match longer keywords first (so we dont count a keyword twice).
 ELEC_KEYS = sorted(electricity_bill_keywords.keys(), key=len, reverse=True)
 WATER_KEYS = sorted(water_bill_keywords.keys(), key=len, reverse=True)
 GAS_KEYS = sorted(gas_bill_keywords.keys(), key=len, reverse=True)
@@ -49,18 +53,26 @@ def determine_bill_type(page_text: str) -> tuple[UtilityType, float]:
 
     elec_matches = re.findall(elec_regex, cleaned_text, re.IGNORECASE)
     for match in elec_matches:
+        if match in electricity_normalization:
+            match = electricity_normalization[match]
         elec_score += electricity_bill_keywords.get(match, 0)
 
     water_matches = re.findall(water_regex, cleaned_text, re.IGNORECASE)
     for match in water_matches:
+        if match in water_normalization:
+            match = water_normalization[match]
         water_score += water_bill_keywords.get(match, 0)
 
     gas_matches = re.findall(gas_regex, cleaned_text, re.IGNORECASE)
     for match in gas_matches:
+        if match in gas_normalization:
+            match = gas_normalization[match]
         gas_score += gas_bill_keywords.get(match, 0)
 
     fuel_matches = re.findall(fuel_regex, cleaned_text, re.IGNORECASE)
     for match in fuel_matches:
+        if match in fuel_normalization:
+            match = fuel_normalization[match]
         fuel_score += fuel_bill_keywords.get(match, 0)
 
     scores = {
