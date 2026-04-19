@@ -25,7 +25,8 @@ export default function GlobalDataProvider({ children }) {
   const [MainContentPage, setMainContentPage] = useState(
     MAIN_CONTENT_PAGE.BILL_UPLOAD,
   );
-  const baseURL = "http://127.0.0.1:8080";
+  console.log("Using API base URL:", process.env.NEXT_PUBLIC_DOMAIN_NAME_URL);
+  const baseURL = process.env.NEXT_PUBLIC_DOMAIN_NAME_URL || "http://127.0.0.1:80";
   const [userFirstName, setUserFirstName] = useState("");
   const [userLastName, setUserLastName] = useState("");
   const [userEmail, setUserEmail] = useState("");

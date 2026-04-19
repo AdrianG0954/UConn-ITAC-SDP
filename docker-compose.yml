@@ -92,12 +92,31 @@ services:
     restart: unless-stopped
     build:
       context: ./frontend
+      args:
+        NEXT_PUBLIC_DOMAIN_NAME_URL: http://localhost:80 # This URL must reflect the domain name used to access the frontend
+        
     ports:
       - "3000:3000"
     depends_on:
       backend:
         condition: service_healthy
 
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      nextjs-frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+
+
+
 # define named volumes (commenting out for testing)
 # volumes:
 #   sdp_test_db_data:
+

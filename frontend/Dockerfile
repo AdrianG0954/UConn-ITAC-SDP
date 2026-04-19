@@ -1,20 +1,18 @@
-# Use smaller image
 FROM node:20-slim
 
-# Set working directory
 WORKDIR /app/sdp_frontend
 
-# Copy only package files first (for caching)
 COPY sdp_frontend/package*.json ./
-
-# Install dependencies (cached unless package.json changes)
 RUN npm ci
 
-# Now copy the rest of the app
 COPY sdp_frontend/ .
 
-# Expose port
+# 👇 inject build-time env
+ARG NEXT_PUBLIC_DOMAIN_NAME_URL
+ENV NEXT_PUBLIC_DOMAIN_NAME_URL=$NEXT_PUBLIC_DOMAIN_NAME_URL
+
+RUN npm run build
+
 EXPOSE 3000
 
-# Start app
-CMD ["npm", "run", "dev"]
+CMD ["npm", "run", "start"]
