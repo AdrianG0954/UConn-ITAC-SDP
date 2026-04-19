@@ -48,8 +48,6 @@ water_normalization = {
     "water usage": "water usage",
     "water use": "water usage",
 
-    "cubic feet": "cubic feet",
-
     "wastewater": "wastewater",
     "waste water": "wastewater",
 
@@ -102,42 +100,41 @@ electricity_bill_keywords = {
     "kilowatt": 5, 
     "kilovolt ampere": 5,
     "kilovolt reactive": 5,
+    "energy usage": 5,
+    "energy charge": 5,
     "peak demand": 4,
     "off peak": 4,
     "on peak": 4,
     "interim": 4,
-    "time of use": 5,
-    "energy usage": 4,
-    "energy charge": 4,
+    "time of use": 3,
     "electricity": 2, 
 }
 
 water_bill_keywords = {
-    "cubic feet": 5,
     "water usage": 5,
-    "wastewater": 4,
+    "wastewater": 5,
     "sewage": 4,
     "hydrant": 3,
     "sewer": 3,
-    "water": 2,
+    "water": 1,
 }
 
 gas_bill_keywords = {
     "methane": 5,
     "therms": 5,
     "gas usage": 5,
-    "natural gas": 5,
     "centum cubic feet": 5,
     "one million british thermal units": 5,
     "thousand cubic feet": 5,
     "gas supply": 4,
     "gas cost adjustment": 3,
-    "gas": 2,
+    "natural gas": 2,
+    "gas": 1,
 }
 
 fuel_bill_keywords = {
     "liquefied petroleum gas": 5,
-    "fuel": 5,
-    "gasoline": 4,
     "propane": 5,
+    "gasoline": 3,
+    "fuel": 1,
 }
