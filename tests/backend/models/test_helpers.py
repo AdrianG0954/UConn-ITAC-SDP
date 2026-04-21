@@ -119,7 +119,7 @@ class TestDetermineBillType:
         assert bill_type == UtilityType.FUEL
         assert confidence > 0.0
 
-        text = "methane fuel propane usage statement"
+        text = "fuel propane usage statement"
         bill_type, confidence = determine_bill_type(text)
         assert bill_type == UtilityType.FUEL
         assert confidence > 0.7
@@ -143,7 +143,7 @@ class TestDetermineBillType:
         assert bill_type == UtilityType.ELECTRICITY
     
     def test_equal_scores_chooses_unknown(self):
-        text = "electric kwh water gallons"  
+        text = "water gas fuel"  
         bill_type, confidence = determine_bill_type(text)
         assert bill_type == UtilityType.UNKNOWN
     

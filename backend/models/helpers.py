@@ -19,10 +19,10 @@ from backend.models.bill_keywords import (
 )
 
 # we sort to match longer keywords first (so we dont count a keyword twice).
-ELEC_KEYS = sorted(electricity_bill_keywords.keys(), key=len, reverse=True)
-WATER_KEYS = sorted(water_bill_keywords.keys(), key=len, reverse=True)
-GAS_KEYS = sorted(gas_bill_keywords.keys(), key=len, reverse=True)
-FUEL_KEYS = sorted(fuel_bill_keywords.keys(), key=len, reverse=True)
+ELEC_KEYS = sorted(electricity_normalization.keys(), key=len, reverse=True)
+WATER_KEYS = sorted(water_normalization.keys(), key=len, reverse=True)
+GAS_KEYS = sorted(gas_normalization.keys(), key=len, reverse=True)
+FUEL_KEYS = sorted(fuel_normalization.keys(), key=len, reverse=True)
 
 def determine_bill_schema(billType: UtilityType) -> tuple:
     if billType == UtilityType.ELECTRICITY:
@@ -53,27 +53,23 @@ def determine_bill_type(page_text: str) -> tuple[UtilityType, float]:
 
     elec_matches = re.findall(elec_regex, cleaned_text, re.IGNORECASE)
     for match in elec_matches:
-        if match in electricity_normalization:
-            match = electricity_normalization[match]
-        elec_score += electricity_bill_keywords.get(match, 0)
+        normalized = electricity_normalization[match]
+        elec_score += electricity_bill_keywords.get(normalized, 0)
 
     water_matches = re.findall(water_regex, cleaned_text, re.IGNORECASE)
     for match in water_matches:
-        if match in water_normalization:
-            match = water_normalization[match]
-        water_score += water_bill_keywords.get(match, 0)
+        normalized = water_normalization[match]
+        water_score += water_bill_keywords.get(normalized, 0)
 
     gas_matches = re.findall(gas_regex, cleaned_text, re.IGNORECASE)
     for match in gas_matches:
-        if match in gas_normalization:
-            match = gas_normalization[match]
-        gas_score += gas_bill_keywords.get(match, 0)
+        normalized = gas_normalization[match]
+        gas_score += gas_bill_keywords.get(normalized, 0)
 
     fuel_matches = re.findall(fuel_regex, cleaned_text, re.IGNORECASE)
     for match in fuel_matches:
-        if match in fuel_normalization:
-            match = fuel_normalization[match]
-        fuel_score += fuel_bill_keywords.get(match, 0)
+        normalized = fuel_normalization[match]
+        fuel_score += fuel_bill_keywords.get(normalized, 0)
 
     scores = {
         UtilityType.ELECTRICITY: elec_score,
