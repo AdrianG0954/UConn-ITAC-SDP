@@ -8,6 +8,8 @@ services:
     env_file:
       - .env
     command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
     healthcheck:
       test: ["CMD", "curl", "-f", "${MINIO_ENDPOINT}/minio/health/live"]
       interval: 30s
@@ -22,11 +24,11 @@ services:
       - .env
     entrypoint: >
       /bin/sh -c "
-      sleep 5;
-      /usr/bin/mc alias set dockerminio ${MINIO_ENDPOINT} ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD};
-      /usr/bin/mc mb --ignore-existing dockerminio/sdp13-test;
-      exit 0;
-      "
+        sleep 5;
+        /usr/bin/mc alias set dockerminio ${MINIO_ENDPOINT} ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD};
+        /usr/bin/mc mb --ignore-existing dockerminio/sdp13-test;
+        exit 0;
+        "
     depends_on:
       minio:
         condition: service_healthy
@@ -44,8 +46,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    # volumes:
-    #   - sdp_test_db_data:/var/lib/postgresql # use defined volume
+    volumes:
+      - sdp_test_db_data:/var/lib/postgresql/data
 
   redis:
     image: redis:7-alpine
@@ -58,8 +60,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    # volumes:
-    #   - redis_data:/data
+    volumes:
+      - redis_data:/data
 
   backend:
     restart: unless-stopped
@@ -83,18 +85,14 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-    volumes:
-      - .:/app # only use for development
     shm_size: "8gb"
 
-  # Next.js frontend (Service for building Next.js app into a static frontend)
   nextjs-frontend:
     restart: unless-stopped
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_DOMAIN_NAME_URL: http://localhost:80 # This URL must reflect the domain name used to access the frontend
-        
+        NEXT_PUBLIC_DOMAIN_NAME_URL: http://localhost:80
     ports:
       - "3000:3000"
     depends_on:
@@ -109,14 +107,10 @@ services:
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
     depends_on:
-      nextjs-frontend:
-        condition: service_healthy
       backend:
         condition: service_healthy
 
-
-
-# define named volumes (commenting out for testing)
-# volumes:
-#   sdp_test_db_data:
-
+volumes:
+  sdp_test_db_data:
+  redis_data:
+  minio_data:

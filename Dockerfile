@@ -32,4 +32,4 @@ ENTRYPOINT ["./entrypoint.sh"]
 EXPOSE 8080
 
 # Run the application (no --reload for production)
-CMD ["uvicorn", "backend.endpoints.core_logic:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
+CMD ["uvicorn", "backend.endpoints.core_logic:app", "--host", "0.0.0.0", "--port", "8080"]
