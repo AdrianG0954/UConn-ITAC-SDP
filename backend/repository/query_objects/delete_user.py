@@ -26,9 +26,9 @@ async def delete_user_query(db_session: AsyncSession, user_id: UUID) -> None:
                     # Concurrently delete images from S3
                     async with TaskGroup() as tg:
                          for job in jobs:
-                            images = await image_repo.get_images_from_job_id(job.id)
+                            images = await image_repo.get_images_from_job_id(user_id, job.id)
                             for image in images:
-                                tg.create_task(delete_images(image.object_key, s3_client))
+                                tg.create_task(delete_images(s3_client, image.object_key))
             except Exception as e:
                     print(f"Error occurred while deleting images from S3: {str(e)}")
                     raise 
