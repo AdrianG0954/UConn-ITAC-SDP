@@ -1,4 +1,4 @@
-# SDP_13
+# UConn Senior Design Project Team Number 13
 
 Bill parsing and processing system with OCR capabilities.
 

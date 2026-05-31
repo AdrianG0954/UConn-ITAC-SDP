@@ -227,24 +227,26 @@ def process_pdf_pages(
         try:
             for image_id, (object_key, entries, additional_context) in pdf_metadata.items():
                 bills: Dict[UUID, Tuple[str, Optional[UtilityType], Tuple[int, int]]] = {}
-                for entry in entries:
-                    # fetch PDF bytes from S3
-                    with BytesIO() as buffer:
-                        s3_client.download_fileobj(
-                            Bucket=get_bucket_name(),
-                            Key=object_key,
-                            Fileobj=buffer,
-                        )
-                        buffer.seek(0)
+
+                # fetch PDF bytes from S3
+                with BytesIO() as buffer:
+                    s3_client.download_fileobj(
+                        Bucket=get_bucket_name(),
+                        Key=object_key,
+                        Fileobj=buffer,
+                    )
+                    buffer_value = buffer.getvalue()
+                    for entry in entries:
                         # fetch text for this entries pages
                         entry_text = process_pdf(
-                            buffer.getvalue(),
+                            buffer_value,
                             pages=(entry.page_start, entry.page_end),
                             ocr_enabled=ocr_enabled,
                         )
                         assert isinstance(entry_text, str), f"Expected string for entry_text, got {type(entry_text)}"
 
-                    bills[entry.id] = (entry_text, entry.bill_type_enum, (entry.page_start, entry.page_end))
+                        bills[entry.id] = (entry_text, entry.bill_type_enum, (entry.page_start, entry.page_end))
+
                 res[image_id] = {
                     "additional_context": additional_context,
                     "bills": bills,
